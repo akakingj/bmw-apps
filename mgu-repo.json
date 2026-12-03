@@ -4,6 +4,7 @@
     "path": "apps/*",
     "exclude": [
       "adas_feature_probe",
+      "alexp50_store_update_reader",
       "ambient_studio_full",
       "drive_hud_full",
       "front_camera_cluster",

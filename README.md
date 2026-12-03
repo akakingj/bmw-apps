@@ -18,11 +18,10 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 | --- | --- | --- |
 | DPF Monitor | `dpf_monitor` | Read-only soot, current regeneration progress, next-regeneration time/distance estimate, temperatures, pressure and history. |
 | Rear Comfort | `rear_comfort` | Rear climate, comfort seats, massage, shades and entertainment for the G12. |
-| Store Update Reader | `alexp50_store_update_reader` | Refreshes the configured Store sources and shows version-matched release notes for installed updates. |
 
 ## Archived apps
 
-The source and historical releases below remain available on GitHub. These apps are excluded from the Store catalog.
+The source and historical releases below remain available on GitHub. The current Store catalog no longer offers these apps for installation or updates. If they are already on your head unit, they will still appear under **Installed** until you remove them there.
 
 <details>
 <summary>Show archived apps</summary>
@@ -39,6 +38,7 @@ The source and historical releases below remain available on GitHub. These apps 
 | Ride Height Studio | `ride_height` | Requests the factory VDP Standard or High state and keeps a measured-height plan. Parked use only. |
 | Road Trip Computer | `road_trip_computer` | Trip history, fuel use, price per litre, trip cost, range, temperature and elevation. Uses its own ID and does not replace Live Data or M Vitals. |
 | Start/Stop Insight | `start_stop_insight` | Read-only current/recent Start/Stop inhibition states and available electrical-load channels. |
+| Store Update Reader | `alexp50_store_update_reader` | Retired now that the Store shows version history itself. |
 | Telemetry Studio | `telemetry_studio` | Read-only engine, thermal, tyre, chassis and xDrive telemetry. |
 | Vehicle Health Center | `vehicle_health` | Read-only tyres, fluids, service, Check Control, DPF and current faults. |
 | Vehicle Network | `vehicle_network` | Passive MGU network inventory and ENET laptop IPv4 guidance. |
