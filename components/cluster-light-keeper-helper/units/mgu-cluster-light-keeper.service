@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep the verified Cluster Functions camera colour profile
+ConditionPathIsDirectory=/var/opt/mgu-cluster-light-keeper/current
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/keeper.js
+TimeoutStartSec=10s
+Nice=8
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=full

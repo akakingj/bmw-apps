@@ -1,5 +1,12 @@
 {
   "apps": {
+    "cluster_light_keeper": {
+      "title": "Cluster Light Keeper",
+      "description": "Keeps your verified green 2, red 0 profile through Cluster Functions updates",
+      "author": "alexp50",
+      "icon": "cluster_light_keeper.png",
+      "iconSha256": "88ea8ac20ed184422d91dcb5130c639be434444ae94e8d249e818255621dffb5"
+    },
     "dpf_monitor": {
       "title": "DPF Monitor",
       "description": "Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates",

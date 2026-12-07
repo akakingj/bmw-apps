@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Cluster Functions camera colour profile while iDrive is awake
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=40s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

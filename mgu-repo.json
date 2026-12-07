@@ -36,6 +36,7 @@
     {"id": "hotspot-studio-helper", "path": "components/hotspot-studio-helper"},
     {"id": "vehicle-network-observer", "path": "components/vehicle-network-observer"},
     {"id": "waze-hud-control", "path": "components/waze-hud-control"},
-    {"id": "remote-telemetry-bridge", "path": "components/remote-telemetry-bridge"}
+    {"id": "remote-telemetry-bridge", "path": "components/remote-telemetry-bridge"},
+    {"id": "mgu-cluster-light-keeper", "path": "components/cluster-light-keeper-helper"}
   ]
 }

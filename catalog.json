@@ -3,6 +3,31 @@
   "name": "AlexP50 BMW Apps",
   "components": [
     {
+      "id": "cluster_light_keeper",
+      "kind": "app",
+      "version": "0.1.0",
+      "title": "Cluster Light Keeper",
+      "description": "Keeps your verified green 2, red 0 profile through Cluster Functions updates",
+      "mguHmi": [
+        "ID7"
+      ],
+      "artifact": {
+        "name": "cluster_light_keeper@0.1.0.tgz",
+        "size": 805791,
+        "sha256": "8fcb4bf8cfd210090c05cbb73d60bbc3d43043a8f8cca39e4b0af74aa4eb1c63",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.1.0/cluster_light_keeper@0.1.0.tgz"
+      },
+      "uninstallable": true,
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0",
+        "mgu-cluster-light-keeper": "0.1.0"
+      },
+      "author": "alexp50",
+      "icon": "cluster_light_keeper.png",
+      "iconSha256": "88ea8ac20ed184422d91dcb5130c639be434444ae94e8d249e818255621dffb5"
+    },
+    {
       "id": "dpf_monitor",
       "kind": "app",
       "version": "0.4.0",
@@ -49,6 +74,26 @@
       "author": "alexp50",
       "icon": "rear_comfort.png",
       "iconSha256": "1e4729deebc48e40735de3ed7ae9c6eea046f1f93a4fc6df1931889c2a2ac1af"
+    },
+    {
+      "id": "mgu-cluster-light-keeper",
+      "kind": "tool",
+      "version": "0.1.0",
+      "title": "Cluster Light Keeper background check",
+      "description": "Restores the verified Cluster Functions camera colour profile after its settings reset",
+      "mguHmi": [
+        "ID7"
+      ],
+      "artifact": {
+        "name": "mgu-cluster-light-keeper@0.1.0.tgz",
+        "size": 4495,
+        "sha256": "a5047040396ce556386b400310cbb8dd05379041ff462483ab49eeaceaa81e5a",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.1.0/mgu-cluster-light-keeper@0.1.0.tgz"
+      },
+      "uninstallable": true,
+      "requires": {
+        "mgu-deploy": "0.8.39"
+      }
     },
     {
       "id": "hotspot-studio-helper",

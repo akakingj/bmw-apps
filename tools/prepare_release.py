@@ -122,7 +122,10 @@ def main() -> None:
         description = source_manifest.get("description") or manifest.get("description", "")
         requires = dict(manifest.get("requires") or {})
         if kind == "app":
-            requires = {**APP_REQUIRES, **SPECIAL_REQUIRES.get(component_id, {}), **requires}
+            requires = {
+                **APP_REQUIRES, **SPECIAL_REQUIRES.get(component_id, {}),
+                **(source_manifest.get("requires") or {}), **requires,
+            }
         filename = os.path.basename(path)
         release_tag = f"{component_id}@{manifest['version']}"
         if component_id in RAW_ARTIFACTS:

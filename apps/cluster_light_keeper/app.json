@@ -1,0 +1,19 @@
+{
+  "id": "cluster_light_keeper",
+  "title": "Cluster Light Keeper",
+  "description": "Keeps your verified green 2, red 0 profile through Cluster Functions updates",
+  "version": "0.1.0",
+  "vendor": "alexp50",
+  "loggingId": "OACL",
+  "requires": {"mgu-cluster-light-keeper": "0.1.0"},
+  "signals": {},
+  "screens": [
+    {"name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false}
+  ],
+  "settings": [
+    {"key": "layout", "label": "Screen layout", "type": "choice", "default": "full", "options": [["full", "Full screen"]]},
+    {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto", "options": [["auto", "Automatic"]]}
+  ],
+  "config": {"fullScreenRequired": true},
+  "bundleOapSdk": false
+}

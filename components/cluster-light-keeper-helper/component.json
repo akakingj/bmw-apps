@@ -1,0 +1,17 @@
+{
+  "id": "mgu-cluster-light-keeper",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Cluster Light Keeper background check",
+  "description": "Restores the verified Cluster Functions camera colour profile after its settings reset",
+  "mguHmi": ["ID7"],
+  "requires": {"mgu-deploy": "0.8.39"},
+  "uninstallable": true,
+  "files": [{"path": "keeper.js", "mode": "0644"}],
+  "units": [
+    {"name": "mgu-cluster-light-keeper.service"},
+    {"name": "mgu-cluster-light-keeper.timer"}
+  ],
+  "enable": [{"unit": "mgu-cluster-light-keeper.timer", "target": "timers.target"}],
+  "recmgr": ["mgu-cluster-light-keeper"]
+}
