@@ -16,6 +16,14 @@ const PHASES = Object.freeze({
     error: ['The background check hit a problem', 'The helper will retry on its next check.', '#eeb66d'],
 });
 
+const GONG_PHASES = Object.freeze({
+    ready: ['Gong request ready. Takes effect the next time Cluster Functions starts.', '#53d897'],
+    unsupported: ['Gong: this build or its audio interface was not recognized.', '#eeb66d'],
+    retry: ['Gong: waiting to recheck the installed build.', '#eeb66d'],
+    error: ['Gong: the check could not finish. The helper will retry.', '#eeb66d'],
+});
+const GONG_WAITING = ['Gong: waiting for the background check.', '#adbaca'];
+
 function readStatus() {
     try {
         if (fs.statSync(STATUS).size > 4096) return {};
@@ -56,6 +64,8 @@ mgu.run({start(ctx) {
             const build = version(s.lastRestored, '');
             cv.text(build ? 'Last restored on ' + build + '. Cluster Functions may need to reopen to read it.' :
                 'Checks automatically while iDrive is awake. You can close this screen.', 88, 403, 25, '#adbaca');
+            const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
+            cv.text(gong[0], 88, 440, 23, gong[1]);
             canvas = cv;
         }
         // iDrive may request a new frame when the screen is reopened.

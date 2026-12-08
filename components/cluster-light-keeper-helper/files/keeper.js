@@ -4,12 +4,18 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const cp = require('child_process');
+const vm = require('vm');
 
 const APP = 'robertn_waze_cluster';
 const SETTING = 'greenLightCodes';
 const PROFILE = 'b';
 const TOOL = 'mgu-cluster-light-keeper';
 const JSON_LIMIT = 128 * 1024;
+const SOURCE_LIMIT = 48 * 1024;
+const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
+const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
+const NEW_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
+const GONG_CALL = "this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL),";
 
 function locations(varOpt) {
     const oap = path.join(varOpt, 'public', 'oap');
@@ -20,6 +26,7 @@ function locations(varOpt) {
         deployLock: path.join(varOpt, 'mgu-deploy', 'lock'),
         pin: path.join(tool, 'profile.json'),
         status: path.join(tool, 'status.json'),
+        gongBackup: path.join(tool, 'gong-original.json'),
     };
 }
 function inspect(file) {
@@ -31,31 +38,36 @@ function requireReal(p, type) {
     if (!st[type]() || fs.realpathSync(p) !== p) throw new Error('Unexpected path type or link');
     return st;
 }
-function json(file, optional) {
+function fileSnapshot(file, limit, optional) {
     const before = inspect(file);
     if (!before && optional) return null;
-    if (!before || !before.isFile() || before.size > JSON_LIMIT || fs.realpathSync(file) !== file)
-        throw new Error('Expected a small regular JSON file');
+    if (!before || !before.isFile() || before.size > limit || fs.realpathSync(file) !== file)
+        throw new Error('Expected a small regular file');
     const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
     const fd = fs.openSync(file, flags);
     let st, raw;
     try {
         st = fs.fstatSync(fd);
-        if (!st.isFile() || st.size > JSON_LIMIT || st.ino !== before.ino || st.dev !== before.dev)
-            throw new Error('JSON file changed during open');
-        const buffer = Buffer.alloc(JSON_LIMIT + 1);
+        if (!st.isFile() || st.size > limit || st.ino !== before.ino || st.dev !== before.dev)
+            throw new Error('File changed during open');
+        const buffer = Buffer.alloc(limit + 1);
         let size = 0;
-        while (size <= JSON_LIMIT) {
+        while (size <= limit) {
             const n = fs.readSync(fd, buffer, size, buffer.length - size, null);
             if (!n) break;
             size += n;
         }
-        if (size > JSON_LIMIT) throw new Error('Oversized JSON file');
+        if (size > limit) throw new Error('Oversized file');
         raw = buffer.slice(0, size);
     } finally { fs.closeSync(fd); }
-    const value = JSON.parse(raw.toString('utf8'));
+    return { raw, st };
+}
+function json(file, optional) {
+    const snapshot = fileSnapshot(file, JSON_LIMIT, optional);
+    if (!snapshot) return null;
+    const value = JSON.parse(snapshot.raw.toString('utf8'));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object');
-    return { value, raw, st };
+    return Object.assign({ value }, snapshot);
 }
 function same(a, b) {
     return !a || !b ? a === b : a.st.ino === b.st.ino && a.st.dev === b.st.dev &&
@@ -84,6 +96,8 @@ function target(p) {
     requireReal(kit, 'isDirectory');
     const spec = ['spec.json', 'app-spec.json'].map(n=>path.join(kit,n)).find(f=>inspect(f));
     return { uid, version: pkg.version, settings: path.join(data,'settings.json'),
+        gongSource: path.join(source, 'javascript', 'green_light.js'),
+        gongSchema: path.join(home, 'someipInterfaces', GONG_SCHEMA),
         compatible: !!spec && profileSupported(json(spec).value) };
 }
 function learn(value) {
@@ -113,23 +127,21 @@ function record(p, fname, value, mode) {
         else fs.linkSync(tmp,fname);
     } finally { if(inspect(tmp))fs.unlinkSync(tmp); }
 }
-/* The temporary file is in the root-owned tool directory on the same data
- * filesystem as the OAP settings. No application can replace it before ACL
- * and owner handling. The existing settings ACL and file mode are preserved. */
-function replaceSetting(p,t,current,value,stable) {
-    const dest=t.settings, bytes=Buffer.from(JSON.stringify(value,null,1)+'\n');
-    if(fs.statSync(p.tool).dev!==fs.statSync(path.dirname(dest)).dev)throw new Error('Settings and keeper are on separate volumes');
-    const tmp = path.join(p.tool,'.cluster-setting-'+process.pid+'-'+crypto.randomBytes(6).toString('hex'));
+/* Stage replacements in the protected keeper directory. Preserve the target's
+ * ownership, mode and ACL, then check for concurrent changes before publishing. */
+function replaceFile(p, uid, dest, current, bytes, stable, readCurrent) {
+    if(fs.statSync(p.tool).dev!==fs.statSync(path.dirname(dest)).dev)throw new Error('Target and keeper are on separate volumes');
+    const tmp = path.join(p.tool,'.cluster-file-'+process.pid+'-'+crypto.randomBytes(6).toString('hex'));
     try {
         const fd=fs.openSync(tmp,'wx',0o600);
         try {
             fs.writeFileSync(fd,bytes);
-            fs.fchownSync(fd,current?current.st.uid:t.uid,current?current.st.gid:t.uid);
+            fs.fchownSync(fd,current?current.st.uid:uid,current?current.st.gid:uid);
             fs.fchmodSync(fd,current?current.st.mode&0o777:0o660);
             fs.fsyncSync(fd);
         } finally { fs.closeSync(fd); }
         if(current) {
-            if (!same(current,json(dest,true))) return false;
+            if (!same(current,readCurrent())) return false;
             const acl=cp.execFileSync('/usr/bin/getfacl',['-c','-p','-n',dest],{encoding:'utf8',timeout:1500});
             cp.execFileSync('/usr/bin/setfacl',['-n','--set-file=-',tmp],{input:acl,timeout:1500});
             const st=fs.statSync(tmp);
@@ -145,7 +157,7 @@ function replaceSetting(p,t,current,value,stable) {
                 fs.chmodSync(tmp,0o660);
             }
         }
-        if (!stable() || !same(current,json(dest,true))) return false;
+        if (!stable() || !same(current,readCurrent())) return false;
         if(current)fs.renameSync(tmp,dest);
         else {
             try { fs.linkSync(tmp,dest); }
@@ -153,6 +165,54 @@ function replaceSetting(p,t,current,value,stable) {
         }
         return true;
     } finally {if(inspect(tmp))fs.unlinkSync(tmp);}
+}
+function replaceSetting(p,t,current,value,stable) {
+    return replaceFile(p,t.uid,t.settings,current,Buffer.from(JSON.stringify(value,null,1)+'\n'),
+        stable,()=>json(t.settings,true));
+}
+function gongSchemaSupported(spec) {
+    const method = spec && spec.methods && spec.methods.requestGong;
+    const fields = method && method.schema && method.schema.e;
+    return Array.isArray(fields) &&
+        fields.some(f => f && f.n==='duration' && f.t==='Enum' && f.e && f.e.SINGLE===0) &&
+        fields.some(f => f && f.n==='type' && f.t==='Enum' && f.e && f.e.SAMPLE_GONG===16);
+}
+function replaceGong(p,t,current,next,stable) {
+    return replaceFile(p,t.uid,t.gongSource,current,Buffer.from(next,'utf8'),
+        stable,()=>fileSnapshot(t.gongSource,SOURCE_LIMIT,true));
+}
+function maintainGong(p,t,stable,apply) {
+    try {
+        const current = fileSnapshot(t.gongSource,SOURCE_LIMIT,true);
+        const schema = json(t.gongSchema,true);
+        if (!current || !schema || !gongSchemaSupported(schema.value)) return { phase:'unsupported' };
+        if (process.platform!=='win32' && ((current.st.mode&0o7002) ||
+            [0,12201,t.uid].indexOf(current.st.uid)<0)) return { phase:'unsupported' };
+
+        const text=current.raw.toString('utf8');
+        if (!current.raw.equals(Buffer.from(text,'utf8')) || text.split(GONG_CALL).length!==2)
+            return { phase:'unsupported' };
+        const definitions=text.split(/\r?\n/).filter(line=>/^(?:const|let|var)\s+GONG_CALL\b/.test(line));
+        if (definitions.length!==1) return { phase:'unsupported' };
+        if (definitions[0]===NEW_GONG) return { phase:'ready' };
+        if (definitions[0]!==OLD_GONG || text.split(OLD_GONG).length!==2) return { phase:'unsupported' };
+
+        const next=text.replace(OLD_GONG,NEW_GONG);
+        // Parse only. The timer never runs app code or plays the gong.
+        new vm.Script(next,{filename:'green_light.js'});
+        const canPatch=()=>stable() && same(schema,json(t.gongSchema,true));
+        if (!canPatch() || !same(current,fileSnapshot(t.gongSource,SOURCE_LIMIT,true))) return { phase:'retry' };
+
+        // Keep the most recent original in root-owned storage before editing.
+        const backup={schema:1,app:APP,version:t.version,uid:t.uid,original:text};
+        if (Buffer.byteLength(JSON.stringify(backup)+'\n')>JSON_LIMIT) return { phase:'unsupported' };
+        record(p,p.gongBackup,backup,0o600);
+        if (!apply(p,t,current,next,canPatch)) return { phase:'retry' };
+        return { phase:'ready', patched:true };
+    } catch (e) {
+        console.error('Cluster Light Keeper: gong check failed: '+(e.code||e.message));
+        return { phase:'error' };
+    }
 }
 function status(p,phase,version,pinned,details) {
     const s = { phase, version:version||null, pinned:!!pinned, profile:pinned?'Green 2, red 0':null };
@@ -173,39 +233,45 @@ function run(p, ops) {
     const pinFile=json(p.pin,true), pin=pinFile&&pinFile.value;
     if(pinFile && (pin.schema!==1 || pin.profile!==PROFILE || pin.app!==APP ||
         (process.platform!=='win32'&&pinFile.st.uid!==0)))throw new Error('Invalid saved profile');
-    if(!t.compatible)return status(p,'unsupported',t.version,pin);
-    let settings;
-    try{settings=json(t.settings,true);}catch(_){return status(p,'settings_unreadable',t.version,pin);}
-    if(settings&&process.platform!=='win32'&&settings.st.uid!==t.uid&&settings.st.uid!==12201)
-        return status(p,'settings_unreadable',t.version,pin);
-    const v=settings?settings.value:{};
-    const learned=learn(v.greenLightLearned);
-    const stable=()=>{
+    const stableInstall=(forProfile)=>{
         if(inspect(p.deployLock))return false;
         try{
             const again=target(p);
-            return !!again&&again.uid===t.uid&&again.version===t.version&&again.compatible;
+            return !!again&&again.uid===t.uid&&again.version===t.version&&(!forProfile||again.compatible);
         }catch(_){return false;}
     };
+    const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong);
+    const report=(phase,pinned,details)=>{
+        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase},details));
+        return gong.patched?Object.assign({gongPatched:true},s):s;
+    };
+    if(!t.compatible)return report('unsupported',pin);
+    let settings;
+    try{settings=json(t.settings,true);}catch(_){return report('settings_unreadable',pin);}
+    if(settings&&process.platform!=='win32'&&settings.st.uid!==t.uid&&settings.st.uid!==12201)
+        return report('settings_unreadable',pin);
+    const v=settings?settings.value:{};
+    const learned=learn(v.greenLightLearned);
+    const stable=()=>stableInstall(true);
     if(!pin){
-        if(v[SETTING]!==PROFILE||learned!=='confirmed')return status(p,'waiting_confirmation',t.version,false);
+        if(v[SETTING]!==PROFILE||learned!=='confirmed')return report('waiting_confirmation',false);
         if(!stable()||!same(settings,json(t.settings,true)))return {phase:'retry'};
         record(p,p.pin,{schema:1,app:APP,profile:PROFILE,restored:0,lastRestored:null},0o600);
-        return status(p,'watching',t.version,true,{restored:0,lastRestored:null});
+        return report('watching',true,{restored:0,lastRestored:null});
     }
     const count=Number.isInteger(pin.restored)&&pin.restored>=0?pin.restored:0;
     const last=typeof pin.lastRestored==='string'?pin.lastRestored:null;
-    if(learned==='conflict')return status(p,'different_mapping',t.version,true,{restored:count,lastRestored:last});
-    if(v[SETTING]===PROFILE)return status(p,'watching',t.version,true,{restored:count,lastRestored:last});
+    if(learned==='conflict')return report('different_mapping',true,{restored:count,lastRestored:last});
+    if(v[SETTING]===PROFILE)return report('watching',true,{restored:count,lastRestored:last});
     const next=Object.assign(Object.create(null),v,{[SETTING]:PROFILE});
     try {
         if(!stable()||!apply(p,t,settings,next,stable))return {phase:'retry'};
     } catch (e) {
         console.error('Cluster Light Keeper: settings write failed: '+(e.code||e.message));
-        return status(p,'error',t.version,true,{restored:count,lastRestored:last});
+        return report('error',true,{restored:count,lastRestored:last});
     }
     record(p,p.pin,{schema:1,app:APP,profile:PROFILE,restored:count+1,lastRestored:t.version},0o600);
-    const s=status(p,'watching',t.version,true,{restored:count+1,lastRestored:t.version});
+    const s=report('watching',true,{restored:count+1,lastRestored:t.version});
     return Object.assign({corrected:true},s);
 }
 if(require.main===module){
@@ -214,6 +280,7 @@ if(require.main===module){
     try{
         const s=run(p);
         if(s.corrected)console.log('Restored Cluster Functions camera profile B for '+s.version);
+        if(s.gongPatched)console.log('Patched the Cluster Functions gong request for '+s.version);
     }catch(e){console.error('Cluster Light Keeper: '+e.message);process.exitCode=1;}
 }
-module.exports={locations,run,learn,profileSupported,replaceSetting};
+module.exports={locations,run,learn,profileSupported,replaceSetting,replaceGong};

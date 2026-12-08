@@ -1,5 +1,5 @@
 [Unit]
-Description=Keep the verified Cluster Functions camera colour profile
+Description=Keep the verified Cluster Functions camera colour profile and gong
 ConditionPathIsDirectory=/var/opt/mgu-cluster-light-keeper/current
 
 [Service]

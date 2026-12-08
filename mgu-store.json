@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "Cluster Light Keeper",
-      "description": "Keeps your verified green 2, red 0 profile through Cluster Functions updates",
+      "description": "Preserves your verified camera colours and repairs the green-light gong after compatible Cluster Functions updates",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "88ea8ac20ed184422d91dcb5130c639be434444ae94e8d249e818255621dffb5"
