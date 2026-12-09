@@ -78,17 +78,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "title": "Cluster Light Keeper background check",
       "description": "Restores the verified camera colour profile and fixes the gong request in compatible Cluster Functions builds",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.1.1.tgz",
-        "size": 5549,
-        "sha256": "57942ee859a27ea596b2699e155ef5e27b04460f758071962aef1c9a55449ec8",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.1.1/mgu-cluster-light-keeper@0.1.1.tgz"
+        "name": "mgu-cluster-light-keeper@0.1.2.tgz",
+        "size": 6085,
+        "sha256": "630d5ddfc027a741266afd0e53a31a6e531692be94d4f0627deba569eedb0656",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.1.2/mgu-cluster-light-keeper@0.1.2.tgz"
       },
       "uninstallable": true,
       "requires": {

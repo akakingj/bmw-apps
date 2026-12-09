@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "title": "Cluster Light Keeper background check",
   "description": "Restores the verified camera colour profile and fixes the gong request in compatible Cluster Functions builds",
   "mguHmi": ["ID7"],

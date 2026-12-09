@@ -32,6 +32,14 @@ const root = fs.realpathSync(fs.mkdtempSync(path.join(tempBase, 'cluster-light-k
 assert.strictEqual(path.dirname(root), tempBase);
 assert.ok(path.basename(root).indexOf('cluster-light-keeper-') === 0);
 const p = keeper.locations(root);
+// Optional fixture root on the car's app volume, distinct from keeper state.
+if (process.argv[4]) {
+    const appRoot = fs.realpathSync(process.argv[4]);
+    assert.notStrictEqual(fs.statSync(root).dev, fs.statSync(appRoot).dev);
+    const appPaths = keeper.locations(appRoot);
+    p.oap = appPaths.oap;
+    p.registry = appPaths.registry;
+}
 let checks = 0;
 
 function mkdir(dir) {
@@ -42,6 +50,12 @@ function mkdir(dir) {
 function put(file, value) {
     mkdir(path.dirname(file));
     fs.writeFileSync(file, JSON.stringify(value));
+    if (process.platform !== 'win32' && path.basename(file) === 'settings.json') {
+        const uid = Number(path.basename(path.dirname(path.dirname(file))).slice(4));
+        assert(Number.isInteger(uid) && uid >= 12203 && uid <= 12450);
+        fs.chownSync(file, uid, uid);
+        fs.chmodSync(file, 0o660);
+    }
 }
 function get(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 function install(uid, version, spec, alternate) {

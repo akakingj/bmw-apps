@@ -127,11 +127,48 @@ function record(p, fname, value, mode) {
         else fs.linkSync(tmp,fname);
     } finally { if(inspect(tmp))fs.unlinkSync(tmp); }
 }
-/* Stage replacements in the protected keeper directory. Preserve the target's
- * ownership, mode and ACL, then check for concurrent changes before publishing. */
+function replacementStage(p, dest) {
+    const targetDev = requireReal(path.dirname(dest), 'isDirectory').dev;
+    if (fs.statSync(p.tool).dev === targetDev) {
+        return { file:path.join(p.tool,'.cluster-file-'+process.pid+'-'+crypto.randomBytes(6).toString('hex')),
+            close:()=>{} };
+    }
+
+    // MGU mounts public app data separately. Stage on that volume without
+    // putting root's temporary file in a directory writable by the target app.
+    const volume = path.dirname(p.oap);
+    if (process.platform !== 'linux' || process.getuid() !== 0 ||
+        requireReal(volume, 'isDirectory').dev !== targetDev) {
+        throw new Error('No safe staging directory on the target volume');
+    }
+    const dir = fs.mkdtempSync(path.join(volume, '.cluster-light-keeper-'));
+    const created = fs.lstatSync(dir);
+    const isStage = st => st && st.isDirectory() && st.dev === targetDev &&
+        st.ino === created.ino && st.uid === 0 && (st.mode & 0o7777) === 0o700;
+    const removeStage = () => {
+        if (isStage(inspect(dir))) fs.rmdirSync(dir);
+    };
+    let fd;
+    try {
+        if (!isStage(created)) throw new Error('Unsafe staging directory');
+        fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+        if (!isStage(fs.fstatSync(fd))) throw new Error('Staging directory changed');
+        // Pin the private directory through the write and the ACL subprocesses.
+        return {
+            file: '/proc/' + process.pid + '/fd/' + fd + '/replacement',
+            close: () => { try { fs.closeSync(fd); } finally { removeStage(); } }
+        };
+    } catch (e) {
+        try { if (fd !== undefined) fs.closeSync(fd); } finally { removeStage(); }
+        throw e;
+    }
+}
+
+/* Preserve the target's ownership, mode and ACL, then check for concurrent
+ * changes before publishing an atomic replacement on the same volume. */
 function replaceFile(p, uid, dest, current, bytes, stable, readCurrent) {
-    if(fs.statSync(p.tool).dev!==fs.statSync(path.dirname(dest)).dev)throw new Error('Target and keeper are on separate volumes');
-    const tmp = path.join(p.tool,'.cluster-file-'+process.pid+'-'+crypto.randomBytes(6).toString('hex'));
+    const stage = replacementStage(p, dest);
+    const tmp = stage.file;
     try {
         const fd=fs.openSync(tmp,'wx',0o600);
         try {
@@ -164,7 +201,10 @@ function replaceFile(p, uid, dest, current, bytes, stable, readCurrent) {
             catch(e){if(e.code==='EEXIST')return false;throw e;}
         }
         return true;
-    } finally {if(inspect(tmp))fs.unlinkSync(tmp);}
+    } finally {
+        try { if (inspect(tmp)) fs.unlinkSync(tmp); }
+        finally { stage.close(); }
+    }
 }
 function replaceSetting(p,t,current,value,stable) {
     return replaceFile(p,t.uid,t.settings,current,Buffer.from(JSON.stringify(value,null,1)+'\n'),
