@@ -1,0 +1,16 @@
+[Unit]
+Description=Play one Cluster Light Keeper MINI_POC notification
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/mini-server.js
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+RuntimeMaxSec=14s
+TimeoutStopSec=2s

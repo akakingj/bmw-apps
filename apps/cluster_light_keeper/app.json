@@ -1,19 +1,15 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
-  "description": "Preserves your camera colours and gong fix, with a parked MINI_POC sound preview",
-  "version": "0.1.2",
+  "description": "Plays MINI_POC when the light turns green and preserves your camera colour profile",
+  "version": "0.1.3",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.1.1"},
+  "requires": {"mgu-cluster-light-keeper": "0.1.3"},
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "Verify zero speed for the parked sound preview",
       "statusCarSpeed2": "rs"
-    },
-    "de.bmw.infrastructure.VehicleInformation": {
-      "_optional": "Verify Park for the sound preview",
-      "DataPowerTrain2": "s"
     },
     "org.genivi.am.commandinterface.CommandControl": {
       "_optional": "Allocate and release a one-shot overlay audio route",
@@ -26,8 +22,7 @@
     }
   },
   "screens": [
-    {"name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false,
-      "buttons": [["BTN_MINI_PREVIEW", "Play MINI_POC"]]}
+    {"name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false}
   ],
   "settings": [
     {"key": "layout", "label": "Screen layout", "type": "choice", "default": "full", "options": [["full", "Full screen"]]},

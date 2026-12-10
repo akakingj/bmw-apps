@@ -20,7 +20,7 @@ const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
 const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
 const NEW_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
 const SOURCE = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : OLD_GONG + "\n" +
-    "function call() { return this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL), 2500); }\n";
+    "function call() { return Promise.resolve(this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL), 2500)); }\n";
 const FIXED_SOURCE = SOURCE.replace(OLD_GONG,NEW_GONG);
 const INTERFACE = {methods:{requestGong:{schema:{e:[
     {n:'duration',t:'Enum',e:{SINGLE:0}},
@@ -214,6 +214,19 @@ try {
     assert.strictEqual(native.gongPatched,undefined);
     assert.strictEqual(fs.readFileSync(race,'utf8'),FIXED_SOURCE);
     assert.strictEqual(fs.readFileSync(p.gongBackup,'utf8'),backupBefore);
+
+    // Install over the previous Keeper fix, and reapply after a Store update.
+    const opts = {authorizeMini:uid=>uid===12342};
+    assert.strictEqual(keeper.run(p,opts).mini,true);
+    const withMini = fs.readFileSync(race,'utf8');
+    assert.ok(withMini.includes('mini-client.js') && withMini.includes('clip.play(fallback)'));
+    assert.ok(withMini.includes(NEW_GONG), 'Original gong stays available for fallback');
+    assert.strictEqual(keeper.run(p,opts).gongPatched,undefined);
+    assert.strictEqual(keeper.run(p,{authorizeMini:()=>false}).mini,false);
+    assert.strictEqual(fs.readFileSync(race,'utf8'),withMini);
+    installGong(12342,SOURCE,INTERFACE);
+    assert.strictEqual(keeper.run(p,opts).mini,true);
+    assert.strictEqual(fs.readFileSync(race,'utf8'),withMini);
     console.log(checks + ' keeper checks passed (Node ' + process.version + ')');
 } finally {
     fs.fchownSync = originalChown;

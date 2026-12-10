@@ -8,6 +8,8 @@ The same check repairs the green-light gong when the installed Cluster Functions
 
 **Gong request ready** means the fix is on disk. It takes effect the next time Cluster Functions starts. The background helper does not restart Cluster Functions or verify that the car's speakers played the gong. If settings were restored while the app was running, the next app start will load them too. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
 
-## MINI_POC preview
+## Automatic MINI_POC
 
-With the car in Park and iDrive awake, tap **Play MINI_POC**. This tests the exact MINI recording stored on the head unit. The app requests a short overlay and releases its own connection afterwards. A successful request still needs a listening check; it does not prove that the speakers played it. This preview leaves the automatic green-light gong and the BMW sound theme as they are.
+Keeper 0.1.3 requests the exact MINI_POC recording from the head unit when Cluster Functions signals green after red. No preview button is required. The clip uses BMW's overlay audio route and leaves the factory sound set alone. If the route is unavailable, the file differs from the verified recording, or the player rejects the request, Cluster Functions uses its existing gong.
+
+After updating Keeper and its background tool, restart iDrive so the new socket can start. Wait for Keeper to show **MINI_POC enabled**, then reopen Cluster Functions if it already loaded the old source. The status shows that the hook is installed; audio playback depends on the head unit's overlay support.

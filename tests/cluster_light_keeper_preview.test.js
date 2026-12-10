@@ -69,7 +69,7 @@ async function exercise(opts) {
     assert.deepStrictEqual((await exercise({unknown:true})).mutations.map(([name])=>name),['connect']);
     assert.match((await exercise({refuse:true})).result,/declined the file/);
     const moved = await exercise({selectDrive:true});
-    assert.match(moved.result,/Preview stopped/);
+    assert.match(moved.result,/Playback stopped/);
     assert.strictEqual(moved.mutations[moved.mutations.length-1][0],'disconnect');
     console.log('MINI_POC overlay preview: 8 simulated cases passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

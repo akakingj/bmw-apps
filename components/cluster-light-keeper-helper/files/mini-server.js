@@ -1,0 +1,82 @@
+'use strict';
+// The socket is writable only by the installed Cluster Functions UID.
+// Drop to the registered Keeper app user before loading its audio code.
+const fs = require('fs');
+const path = require('path');
+const OAP = '/var/opt/public/oap';
+const SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
+const LOCK = '/var/opt/mgu-deploy/lock';
+
+function readJSON(file) {
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.size > 32768 || fs.realpathSync(file) !== file)
+        throw new Error('SDK metadata unavailable');
+    return JSON.parse(fs.readFileSync(file,'utf8'));
+}
+
+function installed(id) {
+    const registry = path.join(OAP,'oap_12201','data','apps',id+'.json');
+    const uid = Number(readJSON(registry).userId);
+    if (!Number.isInteger(uid) || uid < 12203 || uid > 12450) throw new Error('Unexpected app UID');
+    const source = path.join(OAP,'oap_'+uid,'source');
+    const p = readJSON(path.join(source,'package.json'));
+    if (p.name !== id) throw new Error('Unexpected app package');
+    return {uid, source, version:p.version};
+}
+
+function reply(s) {
+    try { return fs.writeSync(1,s+'\n') === s.length+1; } catch (_) { return false; }
+}
+
+async function play(line, closed) {
+    let started = false, answered = false;
+    function answer(s) { if (!answered) { answered = true; reply(s); } }
+    try {
+        if (process.getuid() !== 0 || !/^\d{13}$/.test(line) || fs.existsSync(LOCK))
+            throw new Error('Request unavailable');
+        const eventAt = Number(line);
+        const deadline = eventAt + 1650;
+        const expired = () => closed() || Date.now() >= deadline || Date.now() < eventAt - 100;
+        if (expired()) throw new Error('Stale request');
+        const socket = fs.lstatSync(SOCKET), caller = installed('robertn_waze_cluster');
+        if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
+            throw new Error('Unexpected sender access');
+        const keeper = installed('cluster_light_keeper');
+        if (keeper.version !== '0.1.3' || keeper.uid === caller.uid) throw new Error('Update Keeper first');
+        process.setgroups([]);
+        process.setgid(keeper.uid);
+        process.setuid(keeper.uid);
+        const sig = require(path.join(keeper.source,'javascript','kit','signals.js'));
+        const audio = require(path.join(keeper.source,'javascript','mini-preview.js'));
+        if (!sig.hasNative()) throw new Error('Audio SDK unavailable');
+        const log = {warn(s) { console.error(String(s).slice(0,200)); }};
+        await audio.preview({signals:sig,log},expired,undefined,undefined,{
+            automatic:true,
+            beforeRequest() {
+                if (expired() || !reply('TRY')) throw new Error('Caller disconnected');
+                started = true;
+            },
+            accepted() { answer('OK'); },
+            rejected() { answer('NO'); }
+        });
+        if (!started) answer('NO');
+    } catch (e) {
+        if (!started) answer('NO');
+        console.error('MINI_POC: '+e.message);
+    }
+}
+
+let input = '', reading = true, closed = false;
+const timer = setTimeout(() => { if (reading) { reply('NO'); process.exit(0); } }, 1200);
+process.stdin.setEncoding('ascii');
+process.stdin.on('end',() => { closed = true; });
+process.stdin.on('error',() => { closed = true; });
+process.stdin.on('data',chunk => {
+    if (!reading) return;
+    input += chunk;
+    if (input.length > 14) { reading = false; reply('NO'); process.exit(0); }
+    if (!input.endsWith('\n')) return;
+    reading = false;
+    clearTimeout(timer);
+    play(input.slice(0,-1),()=>closed).then(() => process.exit(0), () => process.exit(1));
+});

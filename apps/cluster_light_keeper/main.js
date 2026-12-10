@@ -2,7 +2,6 @@
 
 const fs = require('fs');
 const mgu = require('./kit/mgu');
-const mini = require('./mini-preview');
 
 const STATUS = '/var/opt/mgu-cluster-light-keeper/status.json';
 const WAITING = ['Waiting for the first check', 'The background check starts on the next full iDrive boot.', '#eeb66d'];
@@ -38,24 +37,7 @@ function version(value, fallback) {
 }
 
 mgu.run({start(ctx) {
-    let s = {}, key = '', lastKey, canvas, lastRead = 0, visible = true, epoch = 0, busy = false;
-    let previewStatus = 'Parked preview only. The automatic gong stays as it is.';
-    function testMini() {
-        if (busy || !visible || ctx.preview) return;
-        const testEpoch = epoch;
-        busy = true;
-        previewStatus = 'Checking Park and BMW overlay audio...';
-        canvas = null;
-        mini.preview(ctx, () => !visible || epoch !== testEpoch)
-            .then(message => { previewStatus = message; }, () => { previewStatus = 'MINI_POC preview failed.'; })
-            .then(() => { busy = false; canvas = null; });
-    }
-    ctx.ui.onClick('BTN_MINI_PREVIEW', testMini);
-    ctx.ui.onVisible((screen, on) => {
-        if (screen !== 'MAIN') return;
-        visible = on;
-        if (!on) epoch++;
-    });
+    let s = {}, key = '', lastKey, canvas, lastRead = 0;
     ctx.onLayout(() => { canvas = null; });
     ctx.loop('MAIN', 1, () => {
         if (Date.now() - lastRead >= 1000) {
@@ -84,12 +66,9 @@ mgu.run({start(ctx) {
                 'Checks automatically while iDrive is awake.', 88, 365, 23, '#adbaca');
             const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
             cv.text(gong[0], 88, 405, 20, gong[1]);
-            cv.text(previewStatus.slice(0, 82), 88, 457, 21, '#bfd4e8');
-            if (cv.own) {
-                cv.roundRect(1115, 422, 396, 52, 9, busy ? '#324250' : '#1f4d75');
-                cv.text(busy ? 'Checking...' : 'Play MINI_POC', 1141, 455, 25, '#f2f6fa');
-                if (!busy) cv.target(1115, 422, 396, 52, testMini, 'mini-poc-preview');
-            }
+            cv.text(s.mini ? 'MINI_POC enabled for green lights. If unavailable, the original gong is used.' :
+                'Using the original green-light gong while the MINI_POC route is unavailable.',
+                88, 457, 21, '#bfd4e8');
             canvas = cv;
         }
         // iDrive may request a new frame when the screen is reopened.

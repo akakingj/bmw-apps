@@ -35,14 +35,16 @@ function list(reply, key, alternate) {
     return rows;
 }
 
-async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay) {
+async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, options = {}) {
     if (!verify()) return 'This firmware has no matching MINI_POC file.';
     const sig = ctx.signals;
     const subscriptions = [];
     let parkAt = -Infinity, speedAt = -Infinity, park = false, stopped = false;
     let am, player, lease, submitted = false;
-    const safe = () => !cancelled() && park && stopped &&
-        Date.now() - parkAt < 2500 && Date.now() - speedAt < 2500;
+    const automatic = options.automatic === true;
+    const motionOK = () => stopped && Date.now() - speedAt < 2500 &&
+        (automatic || (park && Date.now() - parkAt < 2500));
+    const safe = () => !cancelled() && motionOK();
     const links = async () => list(await sig.call(am,'getListMainConnections',{},T),
         'listMainConnections','listConnections');
     const ours = row => lease && connID(row) === lease.id &&
@@ -56,9 +58,13 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay) {
     let result = 'MINI_POC requested. Did you hear the clip?';
     try {
         subscriptions.push(await sig.watch(VEHICLE,'1',{
-            statusCarSpeed2(v) { stopped = !!v && v.speedVehicleCentreOfGravity === 0; speedAt = Date.now(); }
+            statusCarSpeed2(v) {
+                const raw = v && v.speedVehicleCentreOfGravity;
+                stopped = automatic ? Number.isFinite(raw) && raw >= 0 && raw <= 640 : raw === 0;
+                speedAt = Date.now();
+            }
         },ctx.log));
-        subscriptions.push(await sig.watch(INFO,'1',{
+        if (!automatic) subscriptions.push(await sig.watch(INFO,'1',{
             DataPowerTrain2(v) {
                 let raw = v && v.statusGearSelectionDrive;
                 if (raw && typeof raw === 'object') raw = raw.value === undefined ? raw._value : raw.value;
@@ -67,7 +73,7 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay) {
             }
         },ctx.log));
         for (let i=0; i<10 && !safe() && !cancelled(); i++) await sleep(120);
-        if (!safe()) throw new Error('Put the car in Park with iDrive awake');
+        if (!safe()) throw new Error(automatic ? 'Fresh low-speed reading required' : 'Put the car in Park with iDrive awake');
         am = await sig.proxy(COMMAND,'1');
         player = await sig.proxy(PLAYER,'OapGenericOverlay');
         const sources = list(await sig.call(am,'getListMainSources',{},T),'listMainSources');
@@ -93,18 +99,23 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay) {
             if (rows.some(row => ours(row) && connected(row))) { ready = true; break; }
             await sleep(100);
         }
-        if (!ready || !safe()) throw new Error('Overlay connection did not become ready in Park');
+        if (!ready || !safe()) throw new Error('Overlay connection did not become ready');
+        if (options.beforeRequest) options.beforeRequest();
         submitted = true;
         const reply = await sig.call(player,'playFile',{path:FILE,languageCode:0},T);
-        if (!reply || (reply.EntError !== 'OK' && reply.EntError !== 0))
+        if (!reply || (reply.EntError !== 'OK' && reply.EntError !== 0)) {
+            if (reply && reply.EntError !== undefined && options.rejected) options.rejected();
             throw new Error('BMW’s overlay player declined the file');
+        }
+        if (options.accepted) options.accepted();
+        const keepPlaying = automatic ? motionOK : safe;
         for (let i=0; i<6; i++) {
             await sleep(120);
-            if (!safe()) throw new Error('Preview stopped');
+            if (!keepPlaying()) throw new Error('Playback stopped');
             if (i % 2 === 0) {
                 const rows = await links();
-                if (!safe() || competing(rows) || !rows.some(row => ours(row) && connected(row)))
-                    throw new Error('Preview stopped when the audio route changed');
+                if (!keepPlaying() || competing(rows) || !rows.some(row => ours(row) && connected(row)))
+                    throw new Error('Playback stopped when the audio route changed');
             }
         }
     } catch (e) {

@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "Cluster Light Keeper",
-      "description": "Preserves your camera colours and gong fix, with a parked MINI_POC sound preview",
+      "description": "Plays MINI_POC when the light turns green and preserves your camera colour profile",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "88ea8ac20ed184422d91dcb5130c639be434444ae94e8d249e818255621dffb5"

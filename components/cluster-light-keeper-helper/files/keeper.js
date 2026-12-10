@@ -16,6 +16,23 @@ const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
 const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
 const NEW_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
 const GONG_CALL = "this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL),";
+const STOCK_CALL = 'Promise.resolve(' + GONG_CALL + ' 2500))';
+const MINI_CALL = 'Promise.resolve((() => { const fallback = () => ' + GONG_CALL +
+    " 2500); let clip; try { clip = require('/var/opt/mgu-cluster-light-keeper/current/mini-client.js'); } " +
+    'catch (_) { return fallback(); } return clip.play(fallback); })())';
+const MINI_SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
+
+function authorizeMini(uid) {
+    if (process.platform !== 'linux') return false;
+    try {
+        const dir = requireReal(path.dirname(MINI_SOCKET),'isDirectory');
+        const socket = requireReal(MINI_SOCKET,'isSocket');
+        if (dir.uid !== 0 || (dir.mode & 0o022) || (socket.mode & 0o777) !== 0o600) return false;
+        if (socket.uid !== uid) fs.chownSync(MINI_SOCKET,uid,0);
+        const after = fs.lstatSync(MINI_SOCKET);
+        return after.isSocket() && after.uid === uid && after.ino === socket.ino && after.dev === socket.dev;
+    } catch (_) { return false; }
+}
 
 function locations(varOpt) {
     const oap = path.join(varOpt, 'public', 'oap');
@@ -221,7 +238,7 @@ function replaceGong(p,t,current,next,stable) {
     return replaceFile(p,t.uid,t.gongSource,current,Buffer.from(next,'utf8'),
         stable,()=>fileSnapshot(t.gongSource,SOURCE_LIMIT,true));
 }
-function maintainGong(p,t,stable,apply) {
+function maintainGong(p,t,stable,apply,mini) {
     try {
         const current = fileSnapshot(t.gongSource,SOURCE_LIMIT,true);
         const schema = json(t.gongSchema,true);
@@ -234,10 +251,14 @@ function maintainGong(p,t,stable,apply) {
             return { phase:'unsupported' };
         const definitions=text.split(/\r?\n/).filter(line=>/^(?:const|let|var)\s+GONG_CALL\b/.test(line));
         if (definitions.length!==1) return { phase:'unsupported' };
-        if (definitions[0]===NEW_GONG) return { phase:'ready' };
-        if (definitions[0]!==OLD_GONG || text.split(OLD_GONG).length!==2) return { phase:'unsupported' };
-
-        const next=text.replace(OLD_GONG,NEW_GONG);
+        const def=definitions[0];
+        if (def!==NEW_GONG && (def!==OLD_GONG || text.split(OLD_GONG).length!==2))
+            return { phase:'unsupported' };
+        let next=def===OLD_GONG ? text.replace(OLD_GONG,NEW_GONG) : text;
+        if (mini && next.split(STOCK_CALL).length===2)
+            next=next.replace(STOCK_CALL,MINI_CALL);
+        const automatic=!!mini && next.split(MINI_CALL).length===2;
+        if (next===text) return { phase:'ready',mini:automatic };
         // Parse only. The timer never runs app code or plays the gong.
         new vm.Script(next,{filename:'green_light.js'});
         const canPatch=()=>stable() && same(schema,json(t.gongSchema,true));
@@ -248,7 +269,7 @@ function maintainGong(p,t,stable,apply) {
         if (Buffer.byteLength(JSON.stringify(backup)+'\n')>JSON_LIMIT) return { phase:'unsupported' };
         record(p,p.gongBackup,backup,0o600);
         if (!apply(p,t,current,next,canPatch)) return { phase:'retry' };
-        return { phase:'ready', patched:true };
+        return { phase:'ready', patched:true,mini:automatic };
     } catch (e) {
         console.error('Cluster Light Keeper: gong check failed: '+(e.code||e.message));
         return { phase:'error' };
@@ -280,9 +301,12 @@ function run(p, ops) {
             return !!again&&again.uid===t.uid&&again.version===t.version&&(!forProfile||again.compatible);
         }catch(_){return false;}
     };
-    const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong);
+    const mini=stableInstall(false) && (
+        ops&&ops.authorizeMini ? ops.authorizeMini(t.uid) :
+        p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeMini(t.uid));
+    const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong,mini);
     const report=(phase,pinned,details)=>{
-        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase},details));
+        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini},details));
         return gong.patched?Object.assign({gongPatched:true},s):s;
     };
     if(!t.compatible)return report('unsupported',pin);
