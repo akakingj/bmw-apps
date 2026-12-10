@@ -5,17 +5,17 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "title": "Cluster Light Keeper",
-      "description": "Preserves your verified camera colours and repairs the green-light gong after compatible Cluster Functions updates",
+      "description": "Preserves your camera colours and gong fix, with a parked MINI_POC sound preview",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.1.1.tgz",
-        "size": 805998,
-        "sha256": "5bd473eb65c3ee99f323a7cb6b3daf19407f6cd4e3a95d2c75a024c39871502b",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.1.1/cluster_light_keeper@0.1.1.tgz"
+        "name": "cluster_light_keeper@0.1.2.tgz",
+        "size": 810470,
+        "sha256": "4c689d04b78d9cc1da1949cc98970ccab0d46ae555dbe1d9873beb7411534e62",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.1.2/cluster_light_keeper@0.1.2.tgz"
       },
       "uninstallable": true,
       "requires": {

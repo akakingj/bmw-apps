@@ -1,7 +1,7 @@
 # AlexP50 BMW iDrive 7 apps
 
 ## Applications
-* **Cluster Light Keeper** `0.1.1` — Preserves your verified camera colours and repairs the green-light gong after compatible Cluster Functions updates
+* **Cluster Light Keeper** `0.1.2` — Adds a parked MINI_POC sound preview; retains the current green-light gong and camera colour protection
 * **DPF Monitor** `0.4.0` — Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates
 * **Rear Comfort** `0.5.6` — G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment
 
