@@ -1,9 +1,9 @@
 {
   "id": "hotspot-studio-helper",
   "kind": "tool",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "title": "Hotspot Studio helper",
-  "description": "Shares the MGU LTE uplink with BMW's hotspot and provides a guarded single-client ENET gateway",
+  "description": "Pairs one BMW-ENET laptop with a temporary HTTPS proxy over the MGU USB modem",
   "mguHmi": [
     "ID7"
   ],

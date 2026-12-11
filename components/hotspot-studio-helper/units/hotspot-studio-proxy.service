@@ -1,5 +1,5 @@
 [Unit]
-Description=Userspace Internet and ENET proxy for the BMW hotspot
+Description=Paired HTTPS proxy over BMW-ENET and the MGU USB modem
 After=network.target mgu-uplink.service hotspot-studio-helper.service
 Wants=mgu-uplink.service hotspot-studio-helper.service
 
@@ -7,6 +7,8 @@ Wants=mgu-uplink.service hotspot-studio-helper.service
 Type=simple
 User=nobody
 Group=tm_oap_app
+RuntimeDirectory=hotspot-studio-proxy
+RuntimeDirectoryMode=0755
 ExecStart=/var/opt/mgu-python/current/bin/python3 /var/opt/hotspot-studio-helper/current/hotspot_studio_proxy.py
 Restart=always
 RestartSec=3

@@ -1,14 +1,15 @@
 # AlexP50 BMW iDrive 7 apps
 
 ## Applications
-* **Cluster Light Keeper** `0.1.3` — Requests MINI_POC automatically on green, with the existing gong as fallback
+* **Cluster Light Keeper** `0.1.3` — Plays MINI_POC when the light turns green and preserves your camera colour profile
 * **DPF Monitor** `0.4.0` — Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates
+* **Hotspot Studio** `0.1.6` — Share Huawei LTE with one laptop on BMW-ENET without changing direct diagnostics
 * **Rear Comfort** `0.5.6` — G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment
 
 ## Required tools
 * **Night Vision cluster helper** `0.2.1` — Mirrors BMW's protected Night Vision or parking-camera surface into the instrument cluster
-* **Hotspot Studio helper** `0.1.7` — Shares the MGU LTE uplink with BMW's hotspot and provides a guarded single-client ENET gateway
-* **Cluster Light Keeper background check** `0.1.3` — Maintains the camera profile and installs the automatic MINI_POC hook in compatible Cluster Functions builds
+* **Hotspot Studio helper** `0.1.8` — Pairs one BMW-ENET laptop with a temporary HTTPS proxy over the MGU USB modem
+* **Cluster Light Keeper background check** `0.1.3` — Restores the camera profile and enables MINI_POC with the original gong as fallback
 * **Remote telemetry bridge** `0.3.0` — Publishes parked-car telemetry, warm-up, trips, health and service data and executes authenticated climate commands through mgu-uplink
 * **Vehicle network observer** `0.1.2` — Creates the passive network inventory consumed by the Vehicle Network app
 * **Waze HUD controller** `0.3.0` — Applies and persists the Waze HUD geometry selected in the Waze HUD app

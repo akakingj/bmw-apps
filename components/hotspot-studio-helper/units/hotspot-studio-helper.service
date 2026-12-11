@@ -1,5 +1,5 @@
 [Unit]
-Description=BMW hotspot internet sharing and guarded ENET gateway
+Description=BMW-ENET Huawei Internet session control
 After=network.target mgu-uplink.service
 Wants=mgu-uplink.service
 
@@ -8,9 +8,8 @@ Type=simple
 User=root
 Group=tm_oap_app
 RuntimeDirectory=hotspot-studio
-RuntimeDirectoryMode=0770
-ExecStart=/var/opt/mgu-python/current/bin/python3 /var/opt/hotspot-studio-helper/current/hotspot_studio_helper.py --serve
-ExecStopPost=/var/opt/mgu-python/current/bin/python3 /var/opt/hotspot-studio-helper/current/hotspot_studio_helper.py --cleanup
+RuntimeDirectoryMode=0755
+ExecStart=/var/opt/mgu-python/current/bin/python3 /var/opt/hotspot-studio-helper/current/hotspot_studio_helper.py
 Restart=always
 RestartSec=3
 

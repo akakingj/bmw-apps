@@ -52,6 +52,31 @@
       "iconSha256": "05d736b1573e0e5603de7ba5417abc8c1b609ee1287c650463e3bf04e3c285d9"
     },
     {
+      "id": "hotspot_studio",
+      "kind": "app",
+      "version": "0.1.6",
+      "title": "Hotspot Studio",
+      "description": "Share Huawei LTE with one laptop on BMW-ENET without changing direct diagnostics",
+      "mguHmi": [
+        "ID7"
+      ],
+      "artifact": {
+        "name": "hotspot_studio@0.1.6.tgz",
+        "size": 1098399,
+        "sha256": "6b6d9aea2eff3fd908cfbfe8c3937044789f7b8866f8d1189d609c6d6492b97f",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot_studio@0.1.6/hotspot_studio@0.1.6.tgz"
+      },
+      "uninstallable": true,
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0",
+        "hotspot-studio-helper": "0.1.8"
+      },
+      "author": "alexp50",
+      "icon": "hotspot_studio.png",
+      "iconSha256": "47ab652dd92b4ae2aea8d2501b38ebb148d5be9548a5b35635ebed3232e16365"
+    },
+    {
       "id": "rear_comfort",
       "kind": "app",
       "version": "0.5.6",
@@ -98,17 +123,17 @@
     {
       "id": "hotspot-studio-helper",
       "kind": "tool",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "title": "Hotspot Studio helper",
-      "description": "Shares the MGU LTE uplink with BMW's hotspot and provides a guarded single-client ENET gateway",
+      "description": "Pairs one BMW-ENET laptop with a temporary HTTPS proxy over the MGU USB modem",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "hotspot-studio-helper@0.1.7.tgz",
-        "size": 9437,
-        "sha256": "a2350a9d330008649f3cbe948f48d018be3a97f5cf179a5ab0305b1198ab135a",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot-studio-helper@0.1.7/hotspot-studio-helper@0.1.7.tgz"
+        "name": "hotspot-studio-helper@0.1.8.tgz",
+        "size": 10842,
+        "sha256": "04fa7640c9f82d6bedbea42e723f0a681294c64dbea56989d99a69d3deebdf78",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot-studio-helper@0.1.8/hotspot-studio-helper@0.1.8.tgz"
       },
       "uninstallable": true,
       "requires": {

@@ -4,28 +4,32 @@ const net = require('net');
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
-const ParkGuard = require('./guard');
 
 const W = 1600, H = 520;
-const PAGES = ['Internet', 'Clients', 'Coding', 'Details'];
-const C = { green:'#34d987', cyan:'#27d8ff', blue:'#4c8dff', amber:'#ffb52e', red:'#ff4b55' };
-const clean = (v) => String(v || '').replace(/\s+/g, ' ').trim();
-const short = (v, n) => { const s = String(v || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const PAGES = ['Internet', 'Laptops'];
+const C = { green: '#34d987', cyan: '#27d8ff', blue: '#4c8dff', amber: '#ffb52e', red: '#ff4b55' };
+const short = (v, n) => {
+    const s = String(v || '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+};
+const peerKey = (peer) => peer.ip + '/' + String(peer.mac || '').toLowerCase();
+const sessionKey = (proxy) => proxy.active ? [proxy.address, proxy.port, proxy.client, proxy.expiresAt].join('/') : '';
 
 mgu.run({ async start(ctx) {
     const socketPath = (ctx.spec.config && ctx.spec.config.socket) || '/run/hotspot-studio/control.sock';
-    const guard = new ParkGuard(ctx.signals, ctx.log);
-    let page = 0, state = null, selected = 0, notice = '', busy = false, polling = false, visible = true, lastPoll = 0;
-    let hits = [];
+    let page = 0, state = null, selectedKey = '', credential = null, notice = '', busy = false, polling = false;
+    let visible = true, lastPoll = 0, actionEpoch = 0, hits = [];
 
     function send(message) {
         return new Promise((resolve, reject) => {
             let sock, buffer = '', done = false;
-            const timer = setTimeout(() => finish(new Error('Hotspot helper did not answer')), 4000);
-            function finish(error, value) {
-                if (done) return; done = true; clearTimeout(timer);
-                try { if (sock) sock.end(); } catch (_) {}
-                if (error) reject(error); else resolve(value);
+            const timer = setTimeout(() => finish(new Error('Hotspot Studio helper did not answer')), 4000);
+            function finish(error, reply) {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                if (sock) sock.destroy();
+                if (error) reject(error); else resolve(reply);
             }
             try {
                 sock = net.connect(socketPath);
@@ -33,154 +37,213 @@ mgu.run({ async start(ctx) {
                 sock.on('connect', () => sock.write(JSON.stringify(message) + '\n'));
                 sock.on('data', (chunk) => {
                     buffer += chunk;
-                    if (buffer.indexOf('\n') < 0) return;
-                    try {
-                        const reply = JSON.parse(buffer.split('\n')[0]);
-                        if (!reply.ok) finish(new Error(reply.error || 'Hotspot request failed'));
-                        else finish(null, reply.state);
-                    } catch (e) { finish(e); }
+                    if (buffer.length > 65536) return finish(new Error('Hotspot Studio helper reply was too large'));
+                    const end = buffer.indexOf('\n');
+                    if (end < 0) return;
+                    let reply;
+                    try { reply = JSON.parse(buffer.slice(0, end)); }
+                    catch (_) { return finish(new Error('Invalid Hotspot Studio helper reply')); }
+                    if (!reply || !reply.ok) return finish(new Error(short(reply && reply.error, 120) || 'Hotspot Studio request was refused'));
+                    if (!reply.state || !reply.state.enet || !reply.state.proxy)
+                        return finish(new Error('Update the Hotspot Studio helper for BMW-ENET support'));
+                    finish(null, reply);
                 });
-                sock.on('error', (e) => finish(new Error('Hotspot helper unavailable: ' + (e.code || e.message))));
-            } catch (e) { finish(e); }
+                sock.on('error', () => finish(new Error('Hotspot Studio helper is unavailable')));
+                sock.on('end', () => finish(new Error('Hotspot Studio helper closed the connection')));
+            } catch (_) { finish(new Error('Hotspot Studio helper is unavailable')); }
         });
     }
 
-    async function request(message, success) {
+    const enet = () => state && state.enet || {};
+    const uplink = () => state && state.uplink || {};
+    const proxy = () => state && state.proxy || {};
+    const clients = () => Array.isArray(enet().clients) ? enet().clients.filter((peer) => peer && net.isIPv4(peer.ip)) : [];
+    const selectedClient = () => clients().find((peer) => peerKey(peer) === selectedKey);
+    const enetAddress = () => String(enet().address || '').split('/')[0];
+    const canStart = () => !!(selectedClient() && enetAddress() && uplink().state === 'online');
+    const errorText = () => short(proxy().error || (state && state.error), 116);
+    const listening = () => proxy().active === true && proxy().listening === true && !errorText();
+
+    function updateState(next) {
+        state = next;
+        if (!selectedClient()) selectedKey = '';
+        if (credential && credential.session !== sessionKey(proxy())) credential = null;
+    }
+
+    async function request(message) {
         if (busy) return;
-        busy = true; notice = 'Working…';
-        try { state = await send(message); notice = success || 'Done'; }
-        catch (e) { notice = e.message; ctx.log.warn(e.message); }
+        busy = true;
+        actionEpoch++;
+        notice = 'Working…';
+        credential = null;
+        try {
+            const reply = await send(message);
+            updateState(reply.state);
+            const c = reply.credentials;
+            if (message.action === 'start' && proxy().active && visible && c &&
+                typeof c.username === 'string' && typeof c.password === 'string' && c.password) {
+                credential = { session: sessionKey(proxy()), username: c.username, password: c.password };
+            }
+            notice = errorText() || (message.action === 'stop' ? 'Sharing stopped' : '');
+        } catch (e) { notice = e.message; }
         finally { busy = false; lastPoll = Date.now(); }
     }
+
     async function poll() {
         if (busy || polling) return;
         polling = true;
-        try { state = await send({ action:'status' }); notice = state.error || ''; }
-        catch (e) { notice = e.message; }
-        finally { lastPoll = Date.now(); polling = false; }
+        const epoch = actionEpoch;
+        try {
+            const reply = await send({ action: 'status' });
+            if (epoch === actionEpoch) {
+                updateState(reply.state);
+                if (errorText()) notice = errorText();
+                else if (notice === 'Hotspot Studio helper is unavailable' || notice === 'Hotspot Studio helper did not answer') notice = '';
+            }
+        } catch (e) {
+            if (epoch === actionEpoch) {
+                notice = e.message;
+                credential = null;
+                state = null;
+            }
+        } finally { lastPoll = Date.now(); polling = false; }
     }
-    const clients = () => state && state.hotspot && state.hotspot.clients || [];
-    const selectedClient = () => { const list = clients(); if (!list.length) return null; selected %= list.length; return list[selected]; };
-    const mode = () => state && state.mode || 'off';
-    const modeColor = () => mode() === 'coding' ? C.amber : mode() === 'internet' ? C.green : C.red;
 
-    function button(cv, x, y, w, h, label, fn, color, active) {
-        cv.roundRect(x, y, w, h, 9, active ? color : withAlpha(color, 0.13));
-        cv.text(label, x + w / 2, y + h / 2 + 9, 24, active ? '#0b1119' : color, { align:'center', font:'bold' });
-        hits.push({ x, y, w, h, fn });
+    function start() {
+        if (busy) return;
+        const peer = selectedClient();
+        if (!peer) { page = 1; notice = 'Select your laptop before starting a session'; return; }
+        if (!canStart()) { notice = 'Wait for BMW-ENET and the Huawei uplink'; return; }
+        page = 0;
+        request({ action: 'start', client: peer.ip });
     }
-    function field(cv, t, x, y, w, label, value, color, detail) {
-        cv.roundRect(x, y, w, 145, 10, withAlpha(color, 0.08)); cv.fillRect(x, y, 5, 145, color);
-        cv.text(label.toUpperCase(), x + 20, y + 33, 17, t.dim, { font:'bold' });
-        cv.text(short(value || '--', 30), x + 20, y + 83, 34, color, { font:'bold' });
-        cv.text(short(detail || '', 44), x + 20, y + 121, 18, t.dim);
+
+    function stop() { if (proxy().active) request({ action: 'stop' }); }
+
+    function button(cv, x, y, w, h, label, fn, color, enabled) {
+        cv.roundRect(x, y, w, h, 9, withAlpha(color, enabled ? 0.18 : 0.06));
+        cv.text(label, x + w / 2, y + h / 2 + 8, 24, enabled ? color : withAlpha(color, 0.48),
+            { align: 'center', font: 'bold' });
+        if (enabled) hits.push({ x, y, w, h, fn });
     }
-    function internetPage(cv, t) {
-        const up = state && state.uplink || {}, hot = state && state.hotspot || {};
-        cv.text('BMW hotspot Internet and ENET gateway', 34, 87, 34, t.text, { font:'bold' });
-        cv.text('Huawei Internet uses explicit proxies; Coding Gateway relays one client to ENET.', 34, 119, 20, t.dim);
-        field(cv, t, 32, 143, 500, 'LTE uplink', up.state === 'online' ? 'ONLINE' : String(up.state || 'OFFLINE').toUpperCase(),
-            up.state === 'online' ? C.green : C.amber, (up.interface || 'no interface') + '  •  ' + (up.address || 'no lease'));
-        field(cv, t, 550, 143, 500, 'BMW hotspot', hot.interface ? 'READY' : 'NOT FOUND', hot.interface ? C.cyan : C.amber,
-            (hot.interface || 'turn hotspot on') + '  •  ' + (hot.network || 'waiting for network'));
-        field(cv, t, 1068, 143, 500, 'Sharing mode', mode().toUpperCase(), modeColor(), clients().length + ' connected client' + (clients().length === 1 ? '' : 's'));
-        button(cv, 32, 326, 752, 75, 'Start Internet gateway', () => request({action:'internet',enabled:true}, 'Internet gateway enabled'), C.green, mode() !== 'off');
-        button(cv, 816, 326, 752, 75, 'Stop all sharing', () => request({action:'off'}, 'All sharing stopped'), C.red, mode() === 'off');
-        const proxy = state && state.proxy || {};
-        const ready = 'HTTP ' + (proxy.address || hot.address || '--') + ':' + (proxy.httpPort || 3128) +
-            '  •  SOCKS5 :' + (proxy.socksPort || 1088);
-        cv.text(state && state.error ? short(clean(state.error), 116) : ready, 34, 453, 22,
-            state && state.error ? C.red : t.dim, { font:state && state.error ? 'bold' : undefined });
-    }
-    function clientsPage(cv, t) {
-        const list = clients();
-        cv.text('BMW hotspot clients', 34, 87, 34, t.text, { font:'bold' });
-        cv.text('Select the one laptop allowed to reach the ZGW during a Coding Gateway session.', 34, 119, 20, t.dim);
-        if (!list.length) {
-            G.panel(cv, t, 32, 143, 1536, 280, 'No clients detected');
-            cv.text('Join the BMW built-in hotspot from the coding laptop, then press Refresh.', 64, 232, 29, C.amber, { font:'bold' });
-            cv.text('The helper identifies clients from the hotspot interface neighbour table.', 64, 284, 22, t.dim);
+
+    function internetPage(cv, t, showCredential) {
+        const p = proxy(), u = uplink(), peer = selectedClient();
+        const online = u.state === 'online';
+        cv.text('Huawei internet over BMW-ENET', 34, 86, 34, t.text, { font: 'bold' });
+        cv.text('Keep ISTA or E-Sys on direct ENET. Only HTTPS traffic configured to use the proxy goes through the Huawei.', 34, 119, 21, t.dim);
+        G.panel(cv, t, 32, 139, 730, 266, 'Laptop and Huawei uplink');
+        cv.text(online ? 'HUAWEI ONLINE' : 'WAITING FOR HUAWEI', 56, 205, 24, online ? C.green : C.amber, { font: 'bold' });
+        cv.text('MGU on ENET: ' + (enetAddress() || 'unavailable'), 56, 252, 24, t.text);
+        cv.text(peer ? 'Selected laptop: ' + peer.ip : 'No laptop selected', 56, 292, 24, t.text);
+        cv.text('Join BMW-ENET, then ping the MGU from the laptop.', 56, 339, 22, t.dim);
+        cv.text('Open Laptops and select the entry matching your laptop IP.', 56, 371, 21, t.dim);
+
+        G.panel(cv, t, 780, 139, 788, 266, 'HTTPS proxy session');
+        const status = listening() ? 'LISTENING • INTERNET NOT VERIFIED' :
+            p.active ? (errorText() ? 'PROXY NOT READY' : 'STARTING PROXY') : 'OFF';
+        cv.text(status, 804, 198, 22, listening() ? C.cyan : p.active ? C.amber : t.dim, { font: 'bold' });
+        if (p.active) {
+            const expiresAt = Number(p.expiresAt);
+            const minutes = Number.isFinite(expiresAt) ? Math.max(0, Math.ceil((expiresAt - Date.now() / 1000) / 60)) : null;
+            const remaining = minutes !== null ? '  •  ' + minutes + ' min remaining' : '';
+            cv.text((p.address || enetAddress() || '—') + ':' + (p.port || 3129) + '  •  Client ' + (p.client || '—'), 804, 239, 23, t.text);
+            if (showCredential) {
+                cv.text('Username: ' + credential.username, 804, 280, 24, t.text);
+                cv.text('Password: ' + credential.password, 804, 321, 29, C.cyan, { font: 'bold' });
+            } else {
+                cv.text(credential ? 'Waiting for the display to show the password.' : 'Password is shown only when generated.', 804, 284, 22, t.dim);
+                if (!credential) cv.text('Select the laptop and choose New password to replace it.', 804, 318, 21, t.dim);
+            }
+            cv.text('HTTPS to public IPv4 port 443' + remaining, 804, 371, 21, t.dim);
         } else {
-            list.slice(0, 5).forEach((peer, i) => {
-                const y = 143 + i * 60, chosen = i === selected;
-                cv.roundRect(32, y, 1536, 52, 8, chosen ? withAlpha(C.blue, 0.24) : withAlpha(t.text, 0.04));
-                cv.fillRect(32, y, 6, 52, chosen ? C.blue : t.edge);
-                cv.text(chosen ? 'SELECTED' : 'CLIENT ' + (i + 1), 58, y + 33, 18, chosen ? C.blue : t.dim, { font:'bold' });
-                cv.text(peer.ip, 300, y + 34, 25, t.text, { font:'bold' });
-                cv.text(peer.mac || '--', 770, y + 33, 21, t.dim);
-                cv.text(peer.interface || '--', 1518, y + 33, 20, t.dim, { align:'right' });
-                hits.push({ x:32, y, w:1536, h:52, fn:()=>{ selected=i; } });
-            });
+            cv.text('One laptop at a time, for up to 60 minutes.', 804, 255, 24, t.text);
+            cv.text('Enter the shown proxy address and login in a compatible app.', 804, 299, 21, t.dim);
+            cv.text('Stops when you end the session or iDrive restarts.', 804, 347, 21, t.dim);
         }
-        button(cv, 32, 456, 1536, 52, 'Select next client', () => { if (list.length) selected = (selected + 1) % list.length; }, C.blue, false);
+
+        if (p.active) {
+            button(cv, 32, 425, 730, 62, 'Stop sharing', stop, C.red, !busy);
+            button(cv, 780, 425, 788, 62, peer ? 'New password' : 'Select laptop', start, C.cyan, !busy);
+        } else {
+            button(cv, 32, 425, 730, 62, 'Select laptop', () => { page = 1; }, C.blue, !busy);
+            button(cv, 780, 425, 788, 62, 'Start Huawei internet', start, C.green, !busy && canStart());
+        }
     }
-    function codingPage(cv, t) {
-        const peer = selectedClient(), coding = state && state.coding;
-        const remaining = coding ? Math.max(0, Math.ceil((coding.expiresAt - Date.now() / 1000) / 60)) : 0;
-        cv.text('Guarded Coding Gateway', 34, 87, 34, t.text, { font:'bold' });
-        cv.text('One hotspot client receives ENET discovery and TCP/6801 relay. The session closes automatically.', 34, 119, 20, t.dim);
-        G.panel(cv, t, 32, 143, 745, 260, 'Authorized client');
-        cv.text(peer ? peer.ip : 'No client selected', 60, 224, 42, peer ? C.cyan : C.amber, { font:'bold' });
-        cv.text(peer ? peer.mac : 'Connect the laptop to BMW hotspot', 60, 266, 22, t.dim);
-        cv.text(guard.status, 60, 335, 24, guard.parked ? C.green : C.amber, { font:'bold' });
-        G.panel(cv, t, 793, 143, 775, 260, 'Vehicle gateway');
-        const proxy = state && state.proxy || {}, hot = state && state.hotspot || {};
-        cv.text(proxy.address || hot.address || '--', 821, 224, 42, C.blue, { font:'bold' });
-        cv.text('ISTA/E-Sys target  •  vehicle ZGW ' + (state && state.vehicle && state.vehicle.zgw || '--'), 821, 266, 22, t.dim);
-        cv.text(coding ? 'ACTIVE  •  ' + remaining + ' min remaining' : 'CLOSED', 821, 335, 27, coding ? C.amber : C.green, { font:'bold' });
-        if (coding) button(cv, 32, 426, 1536, 72, 'Close Coding Gateway now', () => request({action:'coding-off'}, 'Coding Gateway closed'), C.red, true);
-        else button(cv, 32, 426, 1536, 72, 'Open for ' + ctx.settings.display('codingMinutes'), () => {
-            if (!guard.parked) { notice = guard.status; return; }
-            if (!peer) { notice = 'Select a connected hotspot client'; return; }
-            request({action:'coding',client:peer.ip,minutes:Number(ctx.settings.get('codingMinutes')),parked:true}, 'Coding Gateway opened');
-        }, C.amber, false);
+
+    function laptopsPage(cv, t) {
+        const list = clients(), chosen = selectedClient(), index = list.indexOf(chosen);
+        cv.text('Select your laptop on BMW-ENET', 34, 86, 34, t.text, { font: 'bold' });
+        cv.text(enetAddress() ? 'If your laptop is missing, ping ' + enetAddress() + ' from it, then refresh.' :
+            'Connect the MikroTik to the car and join BMW-ENET. The MGU address will appear here.', 34, 119, 21, t.dim);
+        if (!list.length) {
+            G.panel(cv, t, 32, 150, 1536, 235, 'No ENET laptops seen');
+            cv.text('The list shows recent devices on the MGU’s ENET network.', 56, 239, 25, t.text);
+            cv.text('Check the laptop’s IP and select that exact entry when it appears.', 56, 281, 22, t.dim);
+        } else {
+            const offset = index < 0 ? 0 : Math.floor(index / 4) * 4;
+            list.slice(offset, offset + 4).forEach((row, i) => {
+                const y = 149 + i * 58, selected = peerKey(row) === selectedKey;
+                cv.roundRect(32, y, 1536, 51, 8, withAlpha(selected ? C.blue : t.text, selected ? 0.24 : 0.05));
+                cv.fillRect(32, y, 6, 51, selected ? C.blue : t.edge);
+                cv.text(selected ? 'SELECTED' : 'DEVICE ' + (offset + i + 1), 56, y + 33, 18, selected ? C.cyan : t.dim, { font: 'bold' });
+                cv.text(row.ip, 324, y + 34, 26, t.text, { font: 'bold' });
+                cv.text(row.mac || '—', 785, y + 33, 21, t.dim);
+                cv.text(row.interface || 'ENET', 1530, y + 33, 20, t.dim, { align: 'right' });
+                hits.push({ x: 32, y, w: 1536, h: 51, fn: () => { selectedKey = peerKey(row); notice = ''; } });
+            });
+            if (list.length > 4) cv.text((offset + 1) + '–' + Math.min(offset + 4, list.length) + ' of ' + list.length +
+                '  •  Use Next laptop to cycle', 34, 400, 18, t.dim);
+        }
+        button(cv, 32, 425, 730, 62, 'Refresh laptop list', poll, C.blue, !busy);
+        button(cv, 780, 425, 788, 62, proxy().active ? 'Start new session' : 'Start Huawei internet', start, C.green, !busy && canStart());
     }
-    function detailsPage(cv, t) {
-        const up = state && state.uplink || {}, hot = state && state.hotspot || {}, veh = state && state.vehicle || {};
-        cv.text('Connection details', 34, 87, 34, t.text, { font:'bold' });
-        const rows = [
-            ['LTE uplink', up.interface || '--', up.address || '--', up.device || up.state || '--'],
-            ['BMW hotspot', hot.interface || '--', hot.address || '--', hot.network || '--'],
-            ['Vehicle ENET', veh.interface || '--', veh.source || '--', 'ZGW ' + (veh.zgw || '--')],
-            ['Internet proxy', (state && state.proxy && state.proxy.address || '--') + ':' + (state && state.proxy && state.proxy.httpPort || 3128),
-                'SOCKS5 :' + (state && state.proxy && state.proxy.socksPort || 1088), state && state.rulesActive ? 'ACTIVE' : 'INACTIVE']
-        ];
-        G.table(cv, t, 32, 130, 1536,
-            [{label:'Path',w:280},{label:'Interface / state',w:350},{label:'Address',w:390},{label:'Detail',w:516}],
-            rows, {rowH:66,size:22,empty:'Waiting for helper'});
-        cv.text('Coding target: ' + (state && state.proxy && state.proxy.address || '--') + '. Discovery and TCP/6801 are relayed only for the selected client.', 34, 449, 21, C.amber, { font:'bold' });
-        cv.text('No ECU is recoded. No kernel forwarding, bridge or NAT rule is used.', 34, 487, 20, t.dim);
-    }
+
     async function render() {
         if (visible && Date.now() - lastPoll > 1000) poll();
-        const t = ctx.theme(), cv = ctx.canvas(W,H).clear(t.bg); hits = [];
-        [internetPage, clientsPage, codingPage, detailsPage][page](cv,t);
-        G.frame(cv,t,PAGES,page,[{text:mode().toUpperCase(),color:modeColor()},{text:'60 FPS',color:C.cyan}]);
-        if (notice) cv.text(short(clean(notice), 116), 1565, 505, 17, notice.indexOf('enabled') >= 0 || notice === 'Done' ? C.green : C.amber, {align:'right'});
-        await ctx.ui.image('MAIN_GFX',cv);
+        if (credential && Number(proxy().expiresAt) * 1000 <= Date.now()) credential = null;
+        const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
+        hits = [];
+        const showCredential = page === 0 && visible && proxy().active && credential &&
+            ctx.display && ctx.display.active('MAIN');
+        if (page === 0) internetPage(cv, t, showCredential); else laptopsPage(cv, t);
+        G.frame(cv, t, PAGES, page, [{ text: uplink().state === 'online' ? 'LTE ONLINE' : 'LTE OFFLINE',
+            color: uplink().state === 'online' ? C.green : C.amber }]);
+        const label = errorText() || notice;
+        if (label) cv.text(short(label, 116), 1564, 512, 18, errorText() ? C.red : C.amber, { align: 'right' });
+        if (showCredential) {
+            // The kit can save software frames as PNGs, including its delayed fallback.
+            // Never provide a disk-backed fallback callback for a frame with credentials.
+            await ctx.display.present('MAIN_GFX', cv, () => Promise.resolve());
+        } else await ctx.ui.image('MAIN_GFX', cv);
     }
-    function nextClient() { const list=clients(); if(list.length) selected=(selected+1)%list.length; }
-    function primary() {
-        if (page === 0) request(mode()==='off'?{action:'internet',enabled:true}:{action:'off'});
-        else if (page === 1) nextClient();
-        else if (page === 2) {
-            if (state && state.coding) request({action:'coding-off'});
-            else {
-                const peer=selectedClient();
-                if(!guard.parked) notice=guard.status;
-                else if(!peer) notice='Select a connected hotspot client';
-                else request({action:'coding',client:peer.ip,minutes:Number(ctx.settings.get('codingMinutes')),parked:true});
-            }
-        } else poll();
+
+    function nextClient() {
+        const list = clients();
+        page = 1;
+        if (!list.length) { notice = 'No ENET laptops found'; return; }
+        const i = list.findIndex((row) => peerKey(row) === selectedKey);
+        selectedKey = peerKey(list[(i + 1) % list.length]);
+        notice = '';
     }
-    ctx.ui.onClick('BTN_PAGE',()=>{page=(page+1)%PAGES.length;});
-    ctx.ui.onClick('BTN_ACTION',primary);
-    ctx.ui.onClick('BTN_CLIENT',nextClient);
-    ctx.ui.onClick('BTN_REFRESH',poll);
-    ctx.onTab((i)=>{page=i;});
-    ctx.onTap((x,y)=>{const hit=hits.find((h)=>x>=h.x&&x<h.x+h.w&&y>=h.y&&y<h.y+h.h);if(hit)hit.fn();});
-    ctx.ui.onVisible((name,on)=>{if(name==='MAIN'){visible=on;if(on)poll();}});
-    ctx.loop('MAIN',60,render);
-    await guard.init();
+
+    ctx.ui.onClick('BTN_PAGE', () => { page = (page + 1) % PAGES.length; });
+    ctx.ui.onClick('BTN_ACTION', () => {
+        if (page === 0 && proxy().active) stop(); else start();
+    });
+    ctx.ui.onClick('BTN_CLIENT', nextClient);
+    ctx.ui.onClick('BTN_REFRESH', poll);
+    ctx.onTab((i) => { if (i >= 0 && i < PAGES.length) page = i; });
+    ctx.onTap((x, y) => {
+        const hit = hits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+        if (hit && !busy) hit.fn();
+    });
+    ctx.ui.onVisible((name, on) => {
+        if (name !== 'MAIN') return;
+        visible = on;
+        if (on) poll();
+        else credential = null;
+    });
+    ctx.loop('MAIN', 8, render);
     await poll();
 } });

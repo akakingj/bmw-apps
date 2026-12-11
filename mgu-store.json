@@ -14,6 +14,13 @@
       "icon": "dpf_monitor.png",
       "iconSha256": "05d736b1573e0e5603de7ba5417abc8c1b609ee1287c650463e3bf04e3c285d9"
     },
+    "hotspot_studio": {
+      "title": "Hotspot Studio",
+      "description": "Share Huawei LTE with one laptop on BMW-ENET without changing direct diagnostics",
+      "author": "alexp50",
+      "icon": "hotspot_studio.png",
+      "iconSha256": "47ab652dd92b4ae2aea8d2501b38ebb148d5be9548a5b35635ebed3232e16365"
+    },
     "rear_comfort": {
       "title": "Rear Comfort",
       "description": "G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment",
