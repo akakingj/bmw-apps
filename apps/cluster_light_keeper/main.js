@@ -66,8 +66,8 @@ mgu.run({start(ctx) {
                 'Checks automatically while iDrive is awake.', 88, 365, 23, '#adbaca');
             const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
             cv.text(gong[0], 88, 405, 20, gong[1]);
-            cv.text(s.mini ? 'MINI_POC enabled for green lights. If unavailable, the original gong is used.' :
-                'Using the original green-light gong while the MINI_POC route is unavailable.',
+            cv.text(s.mini ? 'POC selected for green lights. If unavailable, the original gong is used.' :
+                'Using the original green-light gong while the POC route is unavailable.',
                 88, 457, 21, '#bfd4e8');
             canvas = cv;
         }

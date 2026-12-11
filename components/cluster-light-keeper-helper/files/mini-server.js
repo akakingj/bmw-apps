@@ -29,7 +29,7 @@ function reply(s) {
 }
 
 async function play(line, closed) {
-    let started = false, answered = false;
+    let started = false, accepted = false, answered = false;
     function answer(s) { if (!answered) { answered = true; reply(s); } }
     try {
         if (process.getuid() !== 0 || !/^\d{13}$/.test(line) || fs.existsSync(LOCK))
@@ -42,27 +42,30 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        if (keeper.version !== '0.1.3' || keeper.uid === caller.uid) throw new Error('Update Keeper first');
-        process.setgroups([]);
+        if (keeper.version !== '0.1.4' || keeper.uid === caller.uid) throw new Error('Update Keeper first');
+        // Preserve access to the OEM routing socket without keeping root's groups.
+        const groups = fs.readFileSync('/etc/group','utf8');
+        process.setgroups(/^mgu_someip:/m.test(groups) ? ['mgu_someip'] : []);
         process.setgid(keeper.uid);
         process.setuid(keeper.uid);
         const sig = require(path.join(keeper.source,'javascript','kit','signals.js'));
         const audio = require(path.join(keeper.source,'javascript','mini-preview.js'));
         if (!sig.hasNative()) throw new Error('Audio SDK unavailable');
         const log = {warn(s) { console.error(String(s).slice(0,200)); }};
-        await audio.preview({signals:sig,log},expired,undefined,undefined,{
+        const result = await audio.preview({signals:sig,log},expired,undefined,undefined,{
             automatic:true,
             beforeRequest() {
                 if (expired() || !reply('TRY')) throw new Error('Caller disconnected');
                 started = true;
             },
-            accepted() { answer('OK'); },
+            accepted() { accepted = true; answer('OK'); },
             rejected() { answer('NO'); }
         });
         if (!started) answer('NO');
+        if (!accepted) console.error('POC: '+String(result).slice(0,200));
     } catch (e) {
         if (!started) answer('NO');
-        console.error('MINI_POC: '+e.message);
+        console.error('POC: '+e.message);
     }
 }
 

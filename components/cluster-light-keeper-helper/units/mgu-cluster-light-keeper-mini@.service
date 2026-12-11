@@ -1,8 +1,10 @@
 [Unit]
-Description=Play one Cluster Light Keeper MINI_POC notification
+Description=Play one Cluster Light Keeper POC notification
 
 [Service]
 Type=simple
+# The native SOME/IP addon is installed beside the MGU's system libraries.
+Environment=NODE_PATH=/usr/lib
 ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/mini-server.js
 StandardInput=socket
 StandardOutput=socket
@@ -10,7 +12,6 @@ StandardError=journal
 NoNewPrivileges=yes
 ProtectSystem=full
 ProtectHome=yes
-PrivateTmp=yes
 UMask=0077
 RuntimeMaxSec=14s
 TimeoutStopSec=2s

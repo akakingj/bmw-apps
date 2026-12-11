@@ -39,7 +39,7 @@ async function exercise(opts) {
                 return Object.assign(ok,{mainConnectionID:9});
             case 'playFile':
                 assert.strictEqual(p.instance,'OapGenericOverlay');
-                assert.ok(args.path.endsWith('/MINI_HOERZONE_WAV_48kHz/MINI_POC.wav'));
+                assert.deepStrictEqual(args,{path:'/mnt/dataro1/ent/mgu-ent-audio-SignalSoundFiles/BMW/BMW_HOERZONE__WAV_48kHz/BMW_POC.wav',languageCode:0});
                 if (opts.selectDrive) gear({statusGearSelectionDrive:'D'});
                 return {EntError:opts.refuse ? 'NOT_AVAILABLE' : 'OK'};
             case 'sendButtonEvent':
@@ -61,7 +61,7 @@ async function exercise(opts) {
 
 (async () => {
     const good = await exercise({});
-    assert.match(good.result,/MINI_POC requested/);
+    assert.match(good.result,/POC requested/);
     assert.deepStrictEqual(good.mutations.map(([name])=>name),
         ['connect','playFile','sendButtonEvent','sendButtonEvent','disconnect']);
     for (const opts of [{park:false},{speed:20},{file:false},{busy:true}])
@@ -71,5 +71,5 @@ async function exercise(opts) {
     const moved = await exercise({selectDrive:true});
     assert.match(moved.result,/Playback stopped/);
     assert.strictEqual(moved.mutations[moved.mutations.length-1][0],'disconnect');
-    console.log('MINI_POC overlay preview: 8 simulated cases passed.');
+    console.log('POC overlay preview: 8 simulated cases passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -3,8 +3,8 @@
 const fs = require('fs');
 const crypto = require('crypto');
 
-const FILE = '/mnt/dataro1/ent/mgu-ent-audio-SignalSoundFiles/MINI/MINI_HOERZONE_WAV_48kHz/MINI_POC.wav';
-const SHA = '175cd0f8c55d2712b33bdc4c2221592bdb68648e067145ecc3b3874f05c6fa02';
+const FILE = '/mnt/dataro1/ent/mgu-ent-audio-SignalSoundFiles/BMW/BMW_HOERZONE__WAV_48kHz/BMW_POC.wav';
+const SHA = 'eaf1cec72421d84960fe791646ac86d7e208ff83a3d5e9b391d48323072418fa';
 const COMMAND = 'org.genivi.am.commandinterface.CommandControl';
 const PLAYER = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
@@ -22,7 +22,7 @@ const amOK = r => r && (r.amError === 'E_OK' || r.amError === 0);
 function verifyAsset() {
     try {
         const st = fs.statSync(FILE);
-        if (!st.isFile() || st.size !== 41096) return false;
+        if (!st.isFile() || st.size !== 65492) return false;
         return crypto.createHash('sha256').update(fs.readFileSync(FILE)).digest('hex') === SHA;
     } catch (_) { return false; }
 }
@@ -36,7 +36,7 @@ function list(reply, key, alternate) {
 }
 
 async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, options = {}) {
-    if (!verify()) return 'This firmware has no matching MINI_POC file.';
+    if (!verify()) return 'This firmware has no matching POC file.';
     const sig = ctx.signals;
     const subscriptions = [];
     let parkAt = -Infinity, speedAt = -Infinity, park = false, stopped = false;
@@ -55,7 +55,7 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             try { await sub.shutdown(); } catch (_) { /* cleanup */ }
         }
     };
-    let result = 'MINI_POC requested. Did you hear the clip?';
+    let result = 'POC requested. Did you hear the clip?';
     try {
         subscriptions.push(await sig.watch(VEHICLE,'1',{
             statusCarSpeed2(v) {
@@ -109,7 +109,8 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
         }
         if (options.accepted) options.accepted();
         const keepPlaying = automatic ? motionOK : safe;
-        for (let i=0; i<6; i++) {
+        // The 662 ms BMW cue can start just after the player acknowledges it.
+        for (let i=0; i<7; i++) {
             await sleep(120);
             if (!keepPlaying()) throw new Error('Playback stopped');
             if (i % 2 === 0) {
@@ -119,7 +120,7 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             }
         }
     } catch (e) {
-        result = e && typeof e.message === 'string' ? e.message : 'MINI_POC preview unavailable.';
+        result = e && typeof e.message === 'string' ? e.message : 'POC preview unavailable.';
     } finally {
         if (lease) {
             try {

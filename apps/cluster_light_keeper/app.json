@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
-  "description": "Plays MINI_POC when the light turns green and preserves your camera colour profile",
-  "version": "0.1.3",
+  "description": "Plays POC when the light turns green and preserves your camera colour profile",
+  "version": "0.1.4",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.1.3"},
+  "requires": {"mgu-cluster-light-keeper": "0.1.4"},
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "Verify zero speed for the parked sound preview",
@@ -17,7 +17,7 @@
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "_instances": ["OapGenericOverlay"],
-      "_optional": "Play MINI_POC on the BMW overlay player",
+      "_optional": "Play POC on the BMW overlay player",
       "_methods": ["playFile", "sendButtonEvent"]
     }
   },

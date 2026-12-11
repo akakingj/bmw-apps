@@ -1,5 +1,5 @@
 [Unit]
-Description=Cluster Light Keeper MINI_POC notification socket
+Description=Cluster Light Keeper POC notification socket
 
 [Socket]
 ListenStream=/run/mgu-cluster-light-keeper-mini/clip.sock
