@@ -1,8 +1,34 @@
 # Hotspot Studio
 
-Share the MGU's Huawei LTE uplink with one laptop connected to the MikroTik's
-`BMW-ENET` network. ISTA and E-Sys keep their direct ENET connection through
-the MikroTik. Hotspot Studio does not relay or change diagnostic traffic.
+**Diagnostics** works through the BMW's built-in Wi-Fi hotspot. **Internet**
+shares the Huawei LTE uplink through the separate MikroTik `BMW-ENET` network.
+
+## Factory Wi-Fi diagnostics (read only)
+
+1. Park the car, keep iDrive awake and turn on the BMW's built-in Wi-Fi hotspot.
+   Join that hotspot from the laptop. The MikroTik and Huawei aren't needed
+   for this mode.
+2. Open **Diagnostics** in Hotspot Studio. Find your laptop's IPv4 address and
+   Wi-Fi MAC, then select that matching row. If it is missing, ping the MGU
+   hotspot address shown on this page from the laptop and refresh.
+3. Choose **Start read-only diagnostics**. Keep the Diagnostics screen open.
+   The helper expires the grant automatically, and stops renewing it when
+   Hotspot Studio loses visibility or no longer sees fresh Park and zero-speed
+   readings. Use **Stop diagnostics** when finished.
+4. In ISTA's manual ENET connection settings, use the hotspot address shown
+   as **ISTA manual ENET target**. **Listening** confirms only the local
+   listener; a successful VIN read in ISTA on the laptop is the vehicle test.
+
+Only selected read-only diagnostics, such as VIN and supported fault reads,
+are permitted. Fault clearing, coding, programming and service functions are
+blocked. ISTA versions or workflows that require other requests may stop; a
+complete ISTA vehicle test over the hotspot has not been verified. This is a
+custom diagnostic path, separate from the standard wired ENET/ICOM connection.
+
+## Huawei internet over the MikroTik
+
+Share the MGU's Huawei LTE uplink with one laptop on `BMW-ENET`. If using ISTA
+or E-Sys on that network, keep their direct ENET connection through the MikroTik.
 
 1. Connect the MikroTik to the car's ENET port and join `BMW-ENET` from the laptop.
    Hotspot Studio pairs only with the MikroTik's away-mode DHCP pool

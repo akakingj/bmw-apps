@@ -1,12 +1,23 @@
 {
   "id": "hotspot_studio",
   "title": "Hotspot Studio",
-  "description": "Share Huawei LTE with one laptop on BMW-ENET without changing direct diagnostics",
-  "version": "0.1.6",
-  "requires": {"hotspot-studio-helper": "0.1.8"},
+  "description": "Share Huawei LTE over BMW-ENET or pair a laptop for read-only ISTA on the factory hotspot",
+  "version": "0.1.7",
+  "requires": {"hotspot-studio-helper": "0.1.9"},
   "vendor": "alexp50",
   "loggingId": "OAB7",
   "iconGlyph": "NET",
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_instances": "1",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_instances": "1",
+      "statusGearboxDrive": "rs",
+      "DataPowerTrain2": "rs"
+    }
+  },
   "screens": [
     {
       "name": "MAIN",

@@ -1,9 +1,9 @@
 {
   "id": "hotspot-studio-helper",
   "kind": "tool",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "title": "Hotspot Studio helper",
-  "description": "Pairs one BMW-ENET laptop with a temporary HTTPS proxy over the MGU USB modem",
+  "description": "Offers a paired Huawei HTTPS proxy and separate parked read-only factory hotspot diagnostics",
   "mguHmi": [
     "ID7"
   ],
@@ -28,6 +28,11 @@
       "path": "hotspot_studio_proxy.py",
       "from": "files/hotspot_studio_proxy.py",
       "mode": "0755"
+    },
+    {
+      "path": "hotspot_studio_diag.py",
+      "mode": "0755",
+      "from": "files/hotspot_studio_diag.py"
     }
   ],
   "units": [
@@ -38,6 +43,10 @@
     {
       "name": "hotspot-studio-proxy.service",
       "from": "units/hotspot-studio-proxy.service"
+    },
+    {
+      "name": "hotspot-studio-diag.service",
+      "from": "units/hotspot-studio-diag.service"
     }
   ],
   "enable": [
@@ -48,10 +57,15 @@
     {
       "unit": "hotspot-studio-proxy.service",
       "target": "multi-user.target"
+    },
+    {
+      "unit": "hotspot-studio-diag.service",
+      "target": "multi-user.target"
     }
   ],
   "restart": [
     "hotspot-studio-helper.service",
-    "hotspot-studio-proxy.service"
+    "hotspot-studio-proxy.service",
+    "hotspot-studio-diag.service"
   ]
 }

@@ -284,12 +284,243 @@ def topology():
     return enet, active_uplink(lease, status, interfaces, time.time())
 
 
+
+DIAG_AUTH_FILE = os.path.join(RUN_DIR, "diag-authorization.json")
+DIAG_STATUS = "/run/hotspot-studio-diag/status.json"
+DIAG_SECONDS = 12 * 60
+PARK_HEARTBEAT = 5.0
+DISCOVERY_PORT = 6811
+DISCOVERY_PROBE = b"\0\0\0\0\0\x11"
+FACTORY_WIFI = "wlan_bridge"
+VEHICLE_NETWORKS = (CAR_NETWORK, ipaddress.IPv4Network("169.254.0.0/16"))
+FACTORY_NETWORK = ipaddress.IPv4Network("172.16.222.96/27")
+VIN_PATTERN = re.compile(rb"BMWVIN[A-HJ-NPR-Z0-9]{17}(?:$|BMW|[^A-HJ-NPR-Z0-9])")
+
+
+def read_arp():
+    try:
+        with open("/proc/net/arp", "r", encoding="ascii") as stream:
+            return stream.read(262144)
+    except (OSError, UnicodeError):
+        return ""
+
+
+def hotspot_laptops(arp, interface, network, own):
+    candidates = {}
+    for fields in (line.split() for line in arp.splitlines()):
+        if len(fields) != 6 or fields[-1] != interface:
+            continue
+        ip, kind, flags, address, _, _ = fields
+        ipaddr = ipv4(ip)
+        mac = address.lower()
+        if (not ipaddr or ipaddr not in network or ip == own
+                or ipaddr in (network.network_address, network.broadcast_address)
+                or not MAC.fullmatch(mac) or mac == "00:00:00:00:00:00"
+                or int(mac[:2], 16) & 1):
+            continue
+        try:
+            if int(kind, 16) != 1 or not (int(flags, 16) & 2):
+                continue
+        except ValueError:
+            continue
+        candidates.setdefault(ip, set()).add(mac)
+    return [{"ip": ip, "mac": next(iter(macs)), "interface": interface}
+            for ip, macs in sorted(candidates.items(), key=lambda row: ipv4(row[0]))
+            if len(macs) == 1][:48]
+
+
+def factory_wifi(interfaces, arp):
+    matches = [row for row in interfaces if row["name"] == FACTORY_WIFI
+               and row["network"] == FACTORY_NETWORK]
+    if len(matches) != 1:
+        return None
+    local = matches[0]
+    return {"address": local["address"], "interface": FACTORY_WIFI,
+            "network": local["network"],
+            "clients": hotspot_laptops(arp, FACTORY_WIFI, local["network"], local["address"])}
+
+
+def routed_direct(destination, interface, source):
+    output = ip_output("-4", "route", "get", destination)
+    fields = output.splitlines()[0].split() if output.strip() else []
+    try:
+        return (fields[0] == destination and "via" not in fields
+                and fields[fields.index("dev") + 1] == interface
+                and fields[fields.index("src") + 1] == source)
+    except (ValueError, IndexError):
+        return False
+
+
+def verified_identity(packet):
+    if not 6 < len(packet) <= 512:
+        return False
+    size, control = struct.unpack_from("!IH", packet)
+    if size != len(packet) - 6 or control != 0x11:
+        return False
+    return bool(VIN_PATTERN.search(packet[6:]))
+
+
+def discover_wired_gateway(interfaces):
+    # A single bounded discovery window, sourced only from the car's wired
+    # ENET interface. The source IP and direct route must agree on every reply.
+    rows = [row for row in interfaces if ETHERNET.fullmatch(row["name"])
+            and any(row["network"].subnet_of(net) for net in VEHICLE_NETWORKS)
+            and row["network"].prefixlen <= 30]
+    if not rows or len(rows) > 2:
+        raise ValueError("No unambiguous wired vehicle network is available.")
+    found = {}
+    for row in rows:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                if hasattr(socket, "SO_BINDTODEVICE"):
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE,
+                                     row["name"].encode("ascii") + b"\0")
+                probe.bind((row["address"], 0))
+                probe.sendto(DISCOVERY_PROBE, (str(row["network"].broadcast_address), DISCOVERY_PORT))
+                deadline = time.monotonic() + 0.6
+                for _ in range(8):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    probe.settimeout(remaining)
+                    try:
+                        packet, (peer, port) = probe.recvfrom(513)
+                    except socket.timeout:
+                        break
+                    address = ipv4(peer)
+                    if (port == DISCOVERY_PORT and address and address in row["network"]
+                            and address not in (row["network"].broadcast_address,
+                                                row["network"].network_address)
+                            and peer != row["address"] and verified_identity(packet)
+                            and routed_direct(peer, row["name"], row["address"])):
+                        found[(peer, row["name"], row["address"], packet)] = {
+                            "gateway": peer, "vehicleInterface": row["name"],
+                            "vehicleSource": row["address"], "identityHex": packet.hex()}
+        except OSError:
+            continue
+    if len(found) != 1:
+        raise ValueError("The MGU did not find exactly one BMW gateway on its wired side.")
+    return next(iter(found.values()))
+
+
+class FactoryDiagnostics:
+    """One local on-screen Park grant; the separate relay is read-only."""
+    def __init__(self):
+        self.hotspot = None
+        self.session = None
+        self.notice = ""
+        self.revoke()
+
+    def revoke(self, reason=""):
+        self.session = None
+        self.notice = reason
+        revoke_file(DIAG_AUTH_FILE)
+
+    def publish(self, now):
+        session = self.session
+        keys = ("id", "address", "interface", "client", "clientMac", "expiresMono",
+                "gateway", "vehicleSource", "vehicleInterface", "identityHex")
+        data = {key: session[key] for key in keys}
+        data["generatedMono"] = now
+        data["expiresMono"] = min(session["expiresMono"], session["parkAt"] + PARK_HEARTBEAT)
+        atomic_json(DIAG_AUTH_FILE, data)
+
+    def reconcile(self, interfaces):
+        self.hotspot = factory_wifi(interfaces, read_arp())
+        session = self.session
+        if not session:
+            return
+        now = time.monotonic()
+        client = self.find_laptop(session["client"])
+        if now >= session["expiresMono"]:
+            self.revoke("The diagnostic session expired.")
+        elif now - session["parkAt"] >= PARK_HEARTBEAT:
+            self.revoke("Park confirmation expired. Open Diagnostics to reconnect.")
+        elif not self.hotspot or self.hotspot["address"] != session["address"]:
+            self.revoke("The factory hotspot address changed.")
+        elif not client or client["mac"] != session["clientMac"]:
+            self.revoke("The paired laptop left the factory hotspot or changed address.")
+        elif not routed_direct(client["ip"], session["interface"], session["address"]):
+            self.revoke("The laptop is no longer directly on the hotspot.")
+        elif not routed_direct(session["gateway"], session["vehicleInterface"], session["vehicleSource"]):
+            self.revoke("The vehicle gateway route changed.")
+        else:
+            # Route checks can take time; re-evaluate the deadline before refreshing auth.
+            now = time.monotonic()
+            if now >= session["expiresMono"] or now - session["parkAt"] >= PARK_HEARTBEAT:
+                self.revoke("The diagnostic session authorization expired.")
+            else:
+                self.publish(now)
+
+    def find_laptop(self, ip):
+        return next((row for row in (self.hotspot or {}).get("clients", ())
+                     if row["ip"] == ip), None)
+
+    def start(self, client_ip, client_mac, parked):
+        if parked is not True:
+            raise ValueError("Fresh Park and stationary readings are required.")
+        interfaces = ipv4_interfaces(ip_output("-o", "-4", "address", "show"))
+        self.hotspot = factory_wifi(interfaces, read_arp())
+        client = self.find_laptop(client_ip)
+        if (not self.hotspot or not client or not isinstance(client_mac, str)
+                or client["mac"] != client_mac.lower() or not routed_direct(
+                    client["ip"], FACTORY_WIFI, self.hotspot["address"])):
+            raise ValueError("Select a laptop directly connected to the BMW hotspot.")
+        self.revoke()
+        now = time.monotonic()
+        gateway = discover_wired_gateway(interfaces)
+        if time.monotonic() - now >= PARK_HEARTBEAT:
+            raise ValueError("The Park confirmation expired during gateway identification.")
+        self.session = {
+            "id": secrets.token_hex(16),
+            "address": self.hotspot["address"], "interface": FACTORY_WIFI,
+            "client": client["ip"], "clientMac": client["mac"],
+            "expiresAt": time.time() + DIAG_SECONDS, "expiresMono": now + DIAG_SECONDS,
+            "parkAt": now, **gateway,
+        }
+        try:
+            self.publish(time.monotonic())
+        except OSError:
+            self.revoke("Could not start the diagnostic listener.")
+            raise
+
+    def heartbeat(self, parked):
+        if not self.session:
+            return
+        now = time.monotonic()
+        if parked is not True:
+            self.revoke("Park or stationary confirmation ended.")
+        elif now - self.session["parkAt"] >= PARK_HEARTBEAT or now >= self.session["expiresMono"]:
+            self.revoke("The diagnostic session authorization expired.")
+        else:
+            self.session["parkAt"] = now
+
+    def state(self):
+        session = self.session
+        listener = read_json(DIAG_STATUS, owner=PROXY_UID) if session else {}
+        stamp = listener.get("generatedMono")
+        now = time.monotonic()
+        live = bool(session and listener.get("id") == session["id"]
+                    and type(stamp) in (float, int) and 0 <= now - stamp <= STATUS_MAX_AGE)
+        error = listener.get("error") if live else None
+        local = self.hotspot or {}
+        return {"address": local.get("address", ""), "interface": local.get("interface", ""),
+                "clients": local.get("clients", []), "active": bool(session),
+                "client": session["client"] if session else "",
+                "expiresAt": session["expiresAt"] if session else 0,
+                "listening": live and listener.get("listening") is True,
+                "error": self.notice or (error[:200] if isinstance(error, str) else None)
+                         or (None if self.hotspot else "Turn on the BMW built-in hotspot.")}
+
+
 class Gateway:
     def __init__(self):
         self.enet = None
         self.uplink = None
         self.session = None
         self.notice = ""
+        self.factory = FactoryDiagnostics()
         self.revoke()
 
     def revoke(self, reason=""):
@@ -318,6 +549,7 @@ class Gateway:
 
     def reconcile(self):
         self.enet, self.uplink = topology()
+        self.factory.reconcile(ipv4_interfaces(ip_output("-o", "-4", "address", "show")))
         session = self.session
         if not session:
             return
@@ -362,6 +594,7 @@ class Gateway:
         if not error and not self.uplink:
             error = "An online USB modem with an IPv4 lease and DNS was not found."
         return {
+            "factoryDiag": self.factory.state(),
             "enet": self.enet or {"address": "", "interface": "", "clients": []},
             "uplink": ({**self.uplink, "state": "online"} if self.uplink else
                        {"state": "offline", "interface": "", "address": "", "device": "", "dns": []}),
@@ -413,6 +646,13 @@ class Gateway:
             return self.start(request.get("client"))
         if action == "stop":
             self.revoke()
+        elif action == "diag-start":
+            self.factory.start(request.get("client"), request.get("clientMac"),
+                               request.get("parked"))
+        elif action == "diag-stop":
+            self.factory.revoke()
+        elif action == "diag-heartbeat":
+            self.factory.heartbeat(request.get("parked"))
         elif action != "status":
             raise ValueError("Unknown Hotspot Studio action.")
         return {"ok": True, "state": self.state()}
@@ -525,7 +765,10 @@ def serve():
                     close_client(client)
     finally:
         try:
-            gateway.revoke()
+            try:
+                gateway.revoke()
+            finally:
+                gateway.factory.revoke()
         finally:
             selector.close()
             for client in clients:
@@ -543,6 +786,7 @@ def main():
     if args.cleanup:
         if protected_directory(RUN_DIR):
             revoke_file()
+            revoke_file(DIAG_AUTH_FILE)
     else:
         serve()
 

@@ -16,7 +16,7 @@
     },
     "hotspot_studio": {
       "title": "Hotspot Studio",
-      "description": "Share Huawei LTE with one laptop on BMW-ENET without changing direct diagnostics",
+      "description": "Share Huawei LTE over BMW-ENET or pair a laptop for read-only ISTA on the factory hotspot",
       "author": "alexp50",
       "icon": "hotspot_studio.png",
       "iconSha256": "47ab652dd92b4ae2aea8d2501b38ebb148d5be9548a5b35635ebed3232e16365"

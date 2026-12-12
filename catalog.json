@@ -54,23 +54,23 @@
     {
       "id": "hotspot_studio",
       "kind": "app",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "title": "Hotspot Studio",
-      "description": "Share Huawei LTE with one laptop on BMW-ENET without changing direct diagnostics",
+      "description": "Share Huawei LTE over BMW-ENET or pair a laptop for read-only ISTA on the factory hotspot",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "hotspot_studio@0.1.6.tgz",
-        "size": 1098399,
-        "sha256": "6b6d9aea2eff3fd908cfbfe8c3937044789f7b8866f8d1189d609c6d6492b97f",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot_studio@0.1.6/hotspot_studio@0.1.6.tgz"
+        "name": "hotspot_studio@0.1.7.tgz",
+        "size": 1100546,
+        "sha256": "62ec8a459d380914a147c36e778beab656b8a4187c688d2912c9b2be96e7c42d",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot_studio@0.1.7/hotspot_studio@0.1.7.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "hotspot-studio-helper": "0.1.8"
+        "hotspot-studio-helper": "0.1.9"
       },
       "author": "alexp50",
       "icon": "hotspot_studio.png",
@@ -123,17 +123,17 @@
     {
       "id": "hotspot-studio-helper",
       "kind": "tool",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "title": "Hotspot Studio helper",
-      "description": "Pairs one BMW-ENET laptop with a temporary HTTPS proxy over the MGU USB modem",
+      "description": "Offers a paired Huawei HTTPS proxy and separate parked read-only factory hotspot diagnostics",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "hotspot-studio-helper@0.1.8.tgz",
-        "size": 10842,
-        "sha256": "04fa7640c9f82d6bedbea42e723f0a681294c64dbea56989d99a69d3deebdf78",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot-studio-helper@0.1.8/hotspot-studio-helper@0.1.8.tgz"
+        "name": "hotspot-studio-helper@0.1.9.tgz",
+        "size": 18033,
+        "sha256": "d6c6453dcb5a3e6d217384c94a85c4b3f2f14c5ad776c8dd1d0f2f6d497d6f51",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot-studio-helper@0.1.9/hotspot-studio-helper@0.1.9.tgz"
       },
       "uninstallable": true,
       "requires": {
