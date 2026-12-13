@@ -1,7 +1,7 @@
 {
   "id": "hotspot-studio-helper",
   "kind": "tool",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "title": "Hotspot Studio helper",
   "description": "Offers a paired Huawei HTTPS proxy and separate parked read-only factory hotspot diagnostics",
   "mguHmi": [
@@ -13,7 +13,6 @@
     "mgu-uplink": "0.7.3"
   },
   "uninstallable": true,
-  "keepRunning": true,
   "internet": true,
   "uids": [
     65534

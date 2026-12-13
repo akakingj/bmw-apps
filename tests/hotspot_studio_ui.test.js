@@ -10,12 +10,12 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.resolve(__dirname, '../apps/hotspot_studio/main.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function setup() {
+async function setup(port = 6801, workerReady = true) {
     let now = 100000, app, tab, render, noteVisible, noteFocus, visible = true, focused = true;
     let deferStart = false, finishStart;
     const sends = [], click = {}, signals = {};
     const peer = { ip: '172.16.222.100', mac: 'B2:11:33:44:55:66', interface: 'wlan_bridge' };
-    const factoryDiag = { address: '172.16.222.97', clients: [peer], active: false, listening: false };
+    const factoryDiag = { address: '172.16.222.97', clients: [peer], active: false, listening: false, workerReady };
     const enet = { address: '192.168.68.104', clients: [{ ip: '192.168.70.200', mac: 'B2:22:33:44:55:66' }] };
     const capturedText = [];
     function handle(message, reply) {
@@ -25,7 +25,7 @@ async function setup() {
         };
         if (message.action === 'diag-start') {
             const grant = () => {
-                factoryDiag.active = true; factoryDiag.listening = true;
+                factoryDiag.active = true; factoryDiag.listening = true; factoryDiag.port = port;
                 factoryDiag.client = peer.ip; factoryDiag.expiresAt = now / 1000 + 720;
                 respond();
             };
@@ -119,7 +119,18 @@ async function main() {
     }]);
     await f.render();
     assert(f.capturedText.includes('LISTENING • ISTA NOT VERIFIED'));
-    assert(f.capturedText.includes('ISTA manual ENET target: 172.16.222.97'));
+    assert(f.capturedText.includes('Manual ENET target: 172.16.222.97:6801'));
+    const fallback = await setup(16801);
+    await start(fallback);
+    await fallback.render();
+    assert(fallback.capturedText.includes('Manual ENET target: 172.16.222.97:16801'));
+    assert(fallback.capturedText.some((x) => x.includes('DiagnosticPort = 16801')));
+
+    const offline = await setup(6801, false);
+    await start(offline);
+    await offline.render();
+    assert.equal(offline.actions('diag-start').length, 0);
+    assert(offline.capturedText.includes('DIAGNOSTICS NOT READY'));
     f.advance(1000);
     f.samples();
     await flush();

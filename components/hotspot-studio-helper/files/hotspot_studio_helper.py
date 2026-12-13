@@ -289,6 +289,8 @@ DIAG_AUTH_FILE = os.path.join(RUN_DIR, "diag-authorization.json")
 DIAG_STATUS = "/run/hotspot-studio-diag/status.json"
 DIAG_SECONDS = 12 * 60
 PARK_HEARTBEAT = 5.0
+DIAG_START_SECONDS = 3.0
+DIAG_PORTS = (6801, 16801)
 DISCOVERY_PORT = 6811
 DISCOVERY_PROBE = b"\0\0\0\0\0\x11"
 FACTORY_WIFI = "wlan_bridge"
@@ -448,8 +450,16 @@ class FactoryDiagnostics:
         else:
             # Route checks can take time; re-evaluate the deadline before refreshing auth.
             now = time.monotonic()
+            listener = self.worker_report(now)
+            owns_listener = listener.get("id") == session["id"]
             if now >= session["expiresMono"] or now - session["parkAt"] >= PARK_HEARTBEAT:
                 self.revoke("The diagnostic session authorization expired.")
+            elif owns_listener and isinstance(listener.get("error"), str) and listener["error"]:
+                self.revoke(listener["error"][:200])
+            elif now >= session["startedAt"] + DIAG_START_SECONDS and not (
+                    owns_listener and listener.get("listening") is True
+                    and listener.get("port") in DIAG_PORTS):
+                self.revoke("The diagnostics listener did not start or stopped responding.")
             else:
                 self.publish(now)
 
@@ -467,17 +477,20 @@ class FactoryDiagnostics:
                 or client["mac"] != client_mac.lower() or not routed_direct(
                     client["ip"], FACTORY_WIFI, self.hotspot["address"])):
             raise ValueError("Select a laptop directly connected to the BMW hotspot.")
+        if not self.worker_report(time.monotonic()):
+            raise ValueError("The diagnostics service is not running. Restart iDrive after updating the helper.")
         self.revoke()
         now = time.monotonic()
         gateway = discover_wired_gateway(interfaces)
         if time.monotonic() - now >= PARK_HEARTBEAT:
             raise ValueError("The Park confirmation expired during gateway identification.")
+        started = time.monotonic()
         self.session = {
             "id": secrets.token_hex(16),
             "address": self.hotspot["address"], "interface": FACTORY_WIFI,
             "client": client["ip"], "clientMac": client["mac"],
             "expiresAt": time.time() + DIAG_SECONDS, "expiresMono": now + DIAG_SECONDS,
-            "parkAt": now, **gateway,
+            "parkAt": now, "startedAt": started, **gateway,
         }
         try:
             self.publish(time.monotonic())
@@ -496,20 +509,27 @@ class FactoryDiagnostics:
         else:
             self.session["parkAt"] = now
 
+    def worker_report(self, now):
+        listener = read_json(DIAG_STATUS, owner=PROXY_UID)
+        stamp = listener.get("generatedMono")
+        if type(stamp) in (float, int) and 0 <= now - stamp <= STATUS_MAX_AGE and "port" in listener:
+            return listener
+        return {}
+
     def state(self):
         session = self.session
-        listener = read_json(DIAG_STATUS, owner=PROXY_UID) if session else {}
-        stamp = listener.get("generatedMono")
         now = time.monotonic()
-        live = bool(session and listener.get("id") == session["id"]
-                    and type(stamp) in (float, int) and 0 <= now - stamp <= STATUS_MAX_AGE)
+        listener = self.worker_report(now)
+        live = bool(session and listener.get("id") == session["id"])
         error = listener.get("error") if live else None
+        port = listener.get("port") if live and listener.get("listening") is True else None
+        port = port if port in DIAG_PORTS else None
         local = self.hotspot or {}
         return {"address": local.get("address", ""), "interface": local.get("interface", ""),
                 "clients": local.get("clients", []), "active": bool(session),
                 "client": session["client"] if session else "",
                 "expiresAt": session["expiresAt"] if session else 0,
-                "listening": live and listener.get("listening") is True,
+                "listening": port is not None, "port": port, "workerReady": bool(listener),
                 "error": self.notice or (error[:200] if isinstance(error, str) else None)
                          or (None if self.hotspot else "Turn on the BMW built-in hotspot.")}
 

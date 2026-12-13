@@ -82,6 +82,14 @@ class PairingTests(unittest.TestCase):
             self.patches.append(obj.start())
             self.addCleanup(obj.stop)
         self.factory = helper.FactoryDiagnostics()
+        self.listener = {"id": None, "port": None, "listening": False}
+        patch = mock.patch.object(helper, "read_json",
+                                  side_effect=lambda *a, **k: dict(self.listener, generatedMono=self.now))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def worker_listening(self, port):
+        self.listener.update(id=self.factory.session["id"], port=port, listening=True)
 
     def test_pairing_requires_park_selected_mac_and_actual_gateway(self):
         with self.assertRaisesRegex(ValueError, "Park"):
@@ -101,6 +109,7 @@ class PairingTests(unittest.TestCase):
 
     def test_keepalive_can_extend_but_expired_grant_cannot_be_revived(self):
         self.factory.start(LAPTOP, MAC, True)
+        self.worker_listening(16801)
         self.now = 104.0
         self.factory.heartbeat(True)
         self.factory.reconcile(helper.ipv4_interfaces(ADDR_OUTPUT))
@@ -110,6 +119,32 @@ class PairingTests(unittest.TestCase):
         self.factory.heartbeat(True)
         self.assertFalse(self.auth.exists())
         self.assertFalse(self.factory.state()["active"])
+
+    def test_inactive_worker_does_not_start_or_discover(self):
+        self.listener.pop("port")
+        with self.assertRaisesRegex(ValueError, "not running"):
+            self.factory.start(LAPTOP, MAC, True)
+        self.patches[4].assert_not_called()
+        self.assertFalse(self.auth.exists())
+
+    def test_report_and_revoke_only_a_listener_owned_by_this_session(self):
+        self.factory.start(LAPTOP, MAC, True)
+        self.listener.update(id="old-session", port=6801, listening=True)
+        self.assertFalse(self.factory.state()["listening"])
+        self.worker_listening(16801)
+        self.assertEqual(self.factory.state()["port"], 16801)
+        self.listener.update(port=None, listening=False, error="The BMW hotspot address is no longer available.")
+        self.factory.reconcile(helper.ipv4_interfaces(ADDR_OUTPUT))
+        self.assertFalse(self.auth.exists())
+        self.assertFalse(self.factory.state()["active"])
+        self.assertIn("address", self.factory.state()["error"])
+
+    def test_listener_start_timeout_cannot_leave_authorization_active(self):
+        self.factory.start(LAPTOP, MAC, True)
+        self.now += helper.DIAG_START_SECONDS
+        self.factory.reconcile(helper.ipv4_interfaces(ADDR_OUTPUT))
+        self.assertFalse(self.auth.exists())
+        self.assertIn("stopped responding", self.factory.state()["error"])
 
     def test_car_route_and_current_neighbor_must_still_match(self):
         self.factory.start(LAPTOP, MAC, True)

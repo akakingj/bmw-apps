@@ -5,6 +5,9 @@ shares the Huawei LTE uplink through the separate MikroTik `BMW-ENET` network.
 
 ## Factory Wi-Fi diagnostics (read only)
 
+After updating Hotspot Studio and its helper, restart iDrive so that the
+running services use the new release. Close any Huawei sharing session first.
+
 1. Park the car, keep iDrive awake and turn on the BMW's built-in Wi-Fi hotspot.
    Join that hotspot from the laptop. The MikroTik and Huawei aren't needed
    for this mode.
@@ -15,9 +18,15 @@ shares the Huawei LTE uplink through the separate MikroTik `BMW-ENET` network.
    The helper expires the grant automatically, and stops renewing it when
    Hotspot Studio loses visibility or no longer sees fresh Park and zero-speed
    readings. Use **Stop diagnostics** when finished.
-4. In ISTA's manual ENET connection settings, use the hotspot address shown
-   as **ISTA manual ENET target**. **Listening** confirms only the local
-   listener; a successful VIN read in ISTA on the laptop is the vehicle test.
+4. Use the displayed **Manual ENET target**. If it shows **6801**, use the
+   standard ENET diagnostic port. If it shows **16801**, port 6801 is already in
+   use on the MGU and this session is on the fallback port. Select ISTA's
+   EDIABAS interface and set `RemoteHost` to the displayed IP and
+   `DiagnosticPort = 16801` in the active `[XEthernet]` section of
+   `EDIABAS.INI`. Back up that file and restore it for normal ENET use.
+   The standard automatic ENET connection does not advertise the fallback
+   port. **Listening** only confirms the local listener; a successful VIN
+   read in ISTA on the laptop is the vehicle test.
 
 Only selected read-only diagnostics, such as VIN and supported fault reads,
 are permitted. Fault clearing, coding, programming and service functions are

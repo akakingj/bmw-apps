@@ -8,6 +8,7 @@ Unicast discovery returns only the gateway identity verified by the controller.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import errno
 import ipaddress
 import json
 import math
@@ -30,6 +31,7 @@ FACTORY_NET = ipaddress.IPv4Network("172.16.222.96/27")
 VEHICLE_NETS = tuple(map(ipaddress.IPv4Network, ("192.168.68.0/22", "169.254.0.0/16")))
 FACTORY_IFACE = "wlan_bridge"
 TCP_PORT, DISCOVERY_PORT = 6801, 6811
+FALLBACK_TCP_PORT = 16801
 HEADER = struct.Struct("!IH")
 DIAGNOSTIC, ACK, IDENT = 0x01, 0x02, 0x11
 TESTER = 0xF4
@@ -332,12 +334,12 @@ def discovery_reply(data, peer, auth, live):
     return None
 
 
-def report(auth, listening, error):
+def report(auth, port, error):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=STATUS_PATH.parent,
                                      delete=False) as file:
         temporary = Path(file.name)
         try:
-            json.dump({"id": auth.session if auth else None, "listening": listening,
+            json.dump({"id": auth.session if auth else None, "listening": port is not None, "port": port,
                        "error": error, "generatedMono": time.monotonic()}, file)
             file.close()
             os.chmod(temporary, 0o644)
@@ -346,19 +348,44 @@ def report(auth, listening, error):
             temporary.unlink(missing_ok=True)
 
 
+def open_diagnostic_socket(address):
+    """Keep 6801 when free; never replace or share a listener owned by another service."""
+    for port in (TCP_PORT, FALLBACK_TCP_PORT):
+        tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            tcp.bind((address, port))
+            tcp.listen(2)
+            tcp.setblocking(False)
+            return tcp, port
+        except OSError as exc:
+            tcp.close()
+            if port != TCP_PORT or exc.errno != errno.EADDRINUSE:
+                raise
+
+
+def bind_error(exc):
+    return {
+        errno.EADDRINUSE: "Diagnostics ports 6801 and 16801 are both in use.",
+        errno.EADDRNOTAVAIL: "The BMW hotspot address is no longer available.",
+        errno.EACCES: "The MGU denied permission to open the diagnostics port.",
+        errno.EPERM: "The MGU denied permission to open the diagnostics port.",
+    }.get(exc.errno, "Cannot open the diagnostics listener (socket error %s)." %
+          (exc.errno if type(exc.errno) is int else "unknown"))
+
+
 class PairedListener:
     def __init__(self, auth):
         self.auth = auth
-        self.tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.tcp, self.port = open_diagnostic_socket(auth.address)
         self.udp = None
         self.worker = None
         self.last_discovery = 0.0
         self.closed = False
+        # The discovery packet cannot tell clients to use a different TCP port.
+        if self.port != TCP_PORT:
+            return
         try:
-            self.tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self.tcp.bind((auth.address, TCP_PORT))
-            self.tcp.listen(2)
-            self.tcp.setblocking(False)
             udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
                 udp.bind((auth.address, DISCOVERY_PORT))
@@ -418,9 +445,9 @@ def main():
             if auth and listener is None:
                 try:
                     listener = PairedListener(auth)
-                except OSError:
-                    error = "Cannot bind read-only diagnostics on this hotspot"
-            report(auth, listener is not None, error)
+                except OSError as exc:
+                    error = bind_error(exc)
+            report(auth, listener.port if listener else None, error)
             if listener:
                 try:
                     listener.poll()
@@ -432,7 +459,7 @@ def main():
     finally:
         if listener:
             listener.close()
-        report(None, False, None)
+        report(None, None, None)
 
 
 if __name__ == "__main__":

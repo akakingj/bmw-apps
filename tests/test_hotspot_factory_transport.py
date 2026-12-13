@@ -1,5 +1,6 @@
 """Offline checks for the finite factory-hotspot HSFZ read path."""
 import importlib.util
+import errno
 from pathlib import Path
 import socket
 import sys
@@ -94,6 +95,43 @@ class AuthorizationChecks(unittest.TestCase):
             with self.assertRaises(diag.Closed):
                 diag.connect_vehicle(a)
             self.assertEqual(connect.call_count, 1)
+
+
+class ListenerChecks(unittest.TestCase):
+    def test_primary_port_taken_uses_one_fixed_fallback_on_the_same_address(self):
+        primary, alternate = mock.Mock(), mock.Mock()
+        primary.bind.side_effect = OSError(errno.EADDRINUSE, "in use")
+        with mock.patch.object(diag.socket, "socket", side_effect=[primary, alternate]) as create:
+            listener = diag.PairedListener(auth())
+            self.addCleanup(listener.close)
+        primary.bind.assert_called_once_with((auth().address, diag.TCP_PORT))
+        primary.close.assert_called_once()
+        alternate.bind.assert_called_once_with((auth().address, diag.FALLBACK_TCP_PORT))
+        self.assertEqual(listener.port, diag.FALLBACK_TCP_PORT)
+        self.assertIsNone(listener.udp, "Discovery would send the client to the occupied default port")
+        self.assertEqual(create.call_count, 2)
+
+    def test_missing_address_or_permission_does_not_try_another_port(self):
+        for error, label in ((errno.EADDRNOTAVAIL, "address"), (errno.EACCES, "permission")):
+            primary = mock.Mock()
+            primary.bind.side_effect = OSError(error, "failure")
+            with self.subTest(error=error), mock.patch.object(diag.socket, "socket", return_value=primary) as create:
+                with self.assertRaises(OSError) as exc:
+                    diag.open_diagnostic_socket(auth().address)
+                self.assertIn(label, diag.bind_error(exc.exception))
+                primary.close.assert_called_once()
+                create.assert_called_once()
+
+    def test_both_ports_taken_reports_both_and_closes_sockets(self):
+        listeners = [mock.Mock(), mock.Mock()]
+        for sock in listeners:
+            sock.bind.side_effect = OSError(errno.EADDRINUSE, "in use")
+        with mock.patch.object(diag.socket, "socket", side_effect=listeners):
+            with self.assertRaises(OSError) as exc:
+                diag.open_diagnostic_socket(auth().address)
+        self.assertIn("6801 and 16801", diag.bind_error(exc.exception))
+        for sock in listeners:
+            sock.close.assert_called_once()
 
 
 class TransportChecks(unittest.TestCase):

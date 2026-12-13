@@ -114,9 +114,11 @@ mgu.run({ async start(ctx) {
     ) : [];
     const selectedDiagClient = () => diagClients().find((peer) => peerKey(peer) === diagSelectedKey);
     const diagAddress = () => net.isIPv4(factoryDiag().address) ? factoryDiag().address : '';
+    const diagPort = () => [6801, 16801].includes(factoryDiag().port) ? factoryDiag().port : null;
     const diagError = () => short(factoryDiag().error, 118);
-    const diagListening = () => factoryDiag().active === true && factoryDiag().listening === true && !diagError();
-    const canStartDiag = () => !!(selectedDiagClient() && diagAddress() && diagPermit());
+    const diagReady = () => factoryDiag().workerReady === true;
+    const diagListening = () => factoryDiag().active === true && factoryDiag().listening === true && diagPort() && !diagError();
+    const canStartDiag = () => !!(selectedDiagClient() && diagAddress() && diagReady() && diagPermit());
     const diagSession = () => factoryDiag().active ?
         [factoryDiag().address, factoryDiag().client, factoryDiag().expiresAt].join('/') : '';
 
@@ -164,7 +166,8 @@ mgu.run({ async start(ctx) {
         const startDiag = !factoryDiag().active;
         const peer = selectedDiagClient();
         if (startDiag && !canStartDiag()) {
-            diagNotice = !parked() ? 'Waiting for fresh Park and zero-speed readings' :
+            diagNotice = !diagReady() ? 'Restart iDrive after updating the Hotspot Studio helper' :
+                !parked() ? 'Waiting for fresh Park and zero-speed readings' :
                 'Join the BMW hotspot and select this laptop';
             return;
         }
@@ -357,15 +360,20 @@ mgu.run({ async start(ctx) {
         }
         G.panel(cv, t, 780, 139, 788, 266, 'Read-only ISTA session');
         const status = diagListening() ? 'LISTENING • ISTA NOT VERIFIED' :
-            d.active ? (diagError() ? 'DIAGNOSTICS NOT READY' : 'STARTING DIAGNOSTICS') : 'OFF';
-        cv.text(status, 804, 198, 22, diagListening() ? C.cyan : d.active ? C.amber : t.dim, { font: 'bold' });
-        cv.text('ISTA manual ENET target: ' + (diagAddress() || 'unavailable'), 804, 244, 24, t.text);
+            diagError() || (diagAddress() && !diagReady()) ? 'DIAGNOSTICS NOT READY' :
+                d.active ? 'STARTING DIAGNOSTICS' : 'OFF';
+        cv.text(status, 804, 198, 22, diagListening() ? C.cyan : status === 'OFF' ? t.dim : C.amber, { font: 'bold' });
+        cv.text('Manual ENET target: ' + (diagAddress() || 'unavailable') +
+            (diagListening() ? ':' + diagPort() : ''), 804, 244, 24, t.text);
         cv.text(parked() ? 'Park • 0 km/h confirmed' : 'Waiting for fresh Park and zero-speed readings', 804, 282,
             20, parked() ? C.green : C.amber);
         const expiresAt = Number(d.expiresAt);
         const remain = Number.isFinite(expiresAt) ? '  •  ' + Math.max(0, Math.ceil((expiresAt - Date.now() / 1000) / 60)) + ' min remaining' : '';
         cv.text(d.active ? 'Paired laptop: ' + (d.client || '—') + remain : 'No MikroTik or Huawei connection needed.', 804, 323, 20, t.dim);
-        cv.text('Coding, service jobs, and clearing faults are blocked.', 804, 366, 20, t.dim);
+        const detail = diagListening() && diagPort() === 16801 ? 'Port 6801 busy. Use EDIABAS DiagnosticPort = 16801.' :
+            diagAddress() && !diagReady() ? 'Diagnostics service offline. Restart iDrive after updating.' :
+            'Coding, service jobs, and clearing faults are blocked.';
+        cv.text(detail, 804, 366, 20, t.dim);
         button(cv, 32, 425, 730, 62, 'Refresh laptop list', poll, C.blue, !diagControl);
         button(cv, 780, 425, 788, 62, d.active ? 'Stop diagnostics' : 'Start read-only diagnostics',
             diagnosticAction, d.active ? C.red : C.green, !diagControl && !diagRevoking && (d.active || canStartDiag()));
@@ -388,7 +396,7 @@ mgu.run({ async start(ctx) {
         G.frame(cv, t, PAGES, page, badges);
         const problem = page === DIAGNOSTICS ? diagError() : errorText();
         const label = problem || (page === DIAGNOSTICS ? diagNotice ||
-            (state && !state.factoryDiag ? 'Update the Hotspot Studio helper to use factory Wi-Fi diagnostics' : '') : notice);
+            (state && !state.factoryDiag ? 'Update the Hotspot Studio helper and restart iDrive for Diagnostics' : '') : notice);
         if (label) cv.text(short(label, 116), 1564, 512, 18, problem ? C.red : C.amber, { align: 'right' });
         if (showCredential) {
             // The kit can save software frames as PNGs, including its delayed fallback.
@@ -442,6 +450,6 @@ mgu.run({ async start(ctx) {
     ctx.signals.watch(VEHICLE, '1', { statusCarSpeed2: recordSpeed }, ctx.log, { pollMs: 750 })
         .then((feed) => { speedFeed = feed; }).catch(() => {});
     ctx.signals.watch(INFO, '1', { statusGearboxDrive: recordGearbox, DataPowerTrain2: recordPowertrain },
-        ctx.log, { pollMs: 750 }).then((feed) => { gearFeed = feed; }).catch(() => {});
+        ctx.log).then((feed) => { gearFeed = feed; }).catch(() => {});
     await poll();
 } });
