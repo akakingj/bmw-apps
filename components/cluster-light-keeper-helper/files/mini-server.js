@@ -42,7 +42,7 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        if (keeper.version !== '0.1.4' || keeper.uid === caller.uid) throw new Error('Update Keeper first');
+        if (['0.1.4', '0.1.5'].indexOf(keeper.version) === -1 || keeper.uid === caller.uid) throw new Error('Update Keeper first');
         // Preserve access to the OEM routing socket without keeping root's groups.
         const groups = fs.readFileSync('/etc/group','utf8');
         process.setgroups(/^mgu_someip:/m.test(groups) ? ['mgu_someip'] : []);

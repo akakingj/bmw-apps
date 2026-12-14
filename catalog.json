@@ -5,23 +5,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "title": "Cluster Light Keeper",
       "description": "Plays POC when the light turns green and preserves your camera colour profile",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.1.4.tgz",
-        "size": 808022,
-        "sha256": "92ed5a38d81ff6a49f011b2ea13744b599c02dcfb621e22e23edf36b7e2c1111",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.1.4/cluster_light_keeper@0.1.4.tgz"
+        "name": "cluster_light_keeper@0.1.5.tgz",
+        "size": 809848,
+        "sha256": "e077b2d22b0d34f8446a85b9ecd33f42b1eb93455caef30fa5da745a345ac6c2",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.1.5/cluster_light_keeper@0.1.5.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.1.4"
+        "mgu-cluster-light-keeper": "0.1.5"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -30,17 +30,17 @@
     {
       "id": "dpf_monitor",
       "kind": "app",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "title": "DPF Monitor",
       "description": "Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "dpf_monitor@0.4.0.tgz",
-        "size": 1088657,
-        "sha256": "2072daeb48c9119d306601af12acb0ddd2876a051fb7f0436cdc0796ea434ea6",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/dpf_monitor@0.4.0/dpf_monitor@0.4.0.tgz"
+        "name": "dpf_monitor@0.4.1.tgz",
+        "size": 1088338,
+        "sha256": "67d5f509d1babe0f072d998d76abe790489f27e56d2008070cf1b262ed1d69af",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/dpf_monitor@0.4.1/dpf_monitor@0.4.1.tgz"
       },
       "uninstallable": true,
       "requires": {
@@ -54,17 +54,17 @@
     {
       "id": "hotspot_studio",
       "kind": "app",
-      "version": "0.1.8",
+      "version": "0.1.10",
       "title": "Hotspot Studio",
       "description": "Share Huawei LTE over BMW-ENET or pair a laptop for read-only ISTA on the factory hotspot",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "hotspot_studio@0.1.8.tgz",
-        "size": 1100651,
-        "sha256": "d48fda3efb43c2c61783d1f35c64fc287719ba9bd0cd897c7ad7904323d987ce",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot_studio@0.1.8/hotspot_studio@0.1.8.tgz"
+        "name": "hotspot_studio@0.1.10.tgz",
+        "size": 1101885,
+        "sha256": "affb309d5c8ce3557eb9d3bdea9d51964b3307eed2417be36ff114e54471b521",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/hotspot_studio@0.1.10/hotspot_studio@0.1.10.tgz"
       },
       "uninstallable": true,
       "requires": {
@@ -79,17 +79,17 @@
     {
       "id": "rear_comfort",
       "kind": "app",
-      "version": "0.5.6",
+      "version": "0.5.7",
       "title": "Rear Comfort",
       "description": "G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "rear_comfort@0.5.6.tgz",
-        "size": 5364694,
-        "sha256": "bf0b26e94063d453076638507089990021094c87211aec195c78904792f1254d",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/rear_comfort@0.5.6/rear_comfort@0.5.6.tgz"
+        "name": "rear_comfort@0.5.7.tgz",
+        "size": 5618674,
+        "sha256": "ecf0d7e0ff1795c8ee9fff5ed102e41428e22e8698d842a907320d40ffd6e96b",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/rear_comfort@0.5.7/rear_comfort@0.5.7.tgz"
       },
       "uninstallable": true,
       "requires": {
@@ -103,17 +103,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "title": "Cluster Light Keeper background check",
       "description": "Restores the camera profile and enables POC with the original gong as fallback",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.1.4.tgz",
-        "size": 8527,
-        "sha256": "21894baf2f31b91ce6de063149c72cd85be460c1c18477365626ef9b46840e3a",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.1.4/mgu-cluster-light-keeper@0.1.4.tgz"
+        "name": "mgu-cluster-light-keeper@0.1.5.tgz",
+        "size": 8543,
+        "sha256": "f7fd804f6341d159e80de90c1e68b689e2a55924e5a0f884f0b98a8c310e2cdd",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.1.5/mgu-cluster-light-keeper@0.1.5.tgz"
       },
       "uninstallable": true,
       "requires": {

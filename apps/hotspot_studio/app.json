@@ -2,7 +2,7 @@
   "id": "hotspot_studio",
   "title": "Hotspot Studio",
   "description": "Share Huawei LTE over BMW-ENET or pair a laptop for read-only ISTA on the factory hotspot",
-  "version": "0.1.8",
+  "version": "0.1.10",
   "requires": {"hotspot-studio-helper": "0.1.10"},
   "vendor": "alexp50",
   "loggingId": "OAB7",

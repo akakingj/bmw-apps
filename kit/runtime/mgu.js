@@ -63,7 +63,8 @@ function fileLog(level, msg) {
     const original = sdkLog.info;
     sdkLog.info = (...args) => {
         const message = args.map((x) => x && x.stack || String(x)).join(' ');
-        if (/conditionalLoading|_createRhmiApplication/.test(message) && message.indexOf(SPEC.id + ': ') !== 0) fileLog('SDK_INFO', message);
+        const rhmiStart = /conditionalLoading|_createRhmiApplication|OnlineApp::(?:createRhmiApplication|asyncBundleFactory)|(?:normal|SKIPPING) RHMI loading/;
+        if (rhmiStart.test(message) && message.indexOf(SPEC.id + ': ') !== 0) fileLog('SDK_INFO', message);
         return original.apply(sdkLog, args);
     };
 }
@@ -143,6 +144,7 @@ class Ui {
         this.app = app;
         this.rhmi = app.rhmiApplication;
         this._img = Object.create(null);      // per-component dynamic image state
+        this._imageGeneration = 0;           // native row setup is replayed after a visibility reset
         this._visible = Object.create(null);  // stateName -> bool
         this._visHandlers = [];
         this._focus = Object.create(null);    // stateName -> false while a popup covers it
@@ -205,13 +207,16 @@ class Ui {
         this._focusHandlers.forEach((fn) => { try { fn(stateName, on); } catch (e) { log.error(e); } });
     }
     /** forget what the HMI shows (the next image is pushed for sure) */
-    _invalidate() { Object.keys(this._img).forEach((k) => { this._img[k].lastPx = null; }); }
+    _invalidate() {
+        this._imageGeneration++;
+        Object.keys(this._img).forEach((k) => { this._img[k].lastPx = null; });
+    }
     onVisible(fn) { this._visHandlers.push(fn); }
     _setVisible(stateName, on) {
         if (this._visible[stateName] === on) return;
         this._visible[stateName] = on;
         if (on) this._focus[stateName] = true;
-        if (on) Object.keys(this._img).forEach((k) => { this._img[k].lastPx = null; });      // push the next frame for sure
+        if (on) this._invalidate();   // initialize the native row and push the next frame
         log.debug('state ' + stateName + (on ? ' visible' : ' hidden'));
         this._visHandlers.forEach((fn) => { try { fn(stateName, on); } catch (e) { log.error(e); } });
     }
@@ -222,53 +227,105 @@ class Ui {
      * install ACLs), gets a resource handle from the app's ResourceBundle, and
      * an older handle is released.
      *
-     * The HMI loads a new image after setValue has already returned. Releasing the previous
-     * image right then made the screen blink black (~0.5 s) whenever loading was slow - mostly
-     * the first minutes after the head unit starts. So the previous image stays until the next
-     * frame is set (handles released two frames late), four files rotate so none is rewritten
-     * while it may still be on screen or loading, and each file is written under a temporary
-     * name and renamed into place, so the HMI never reads half a file.
+     * The SDK may resolve a setter while its update is still queued. Keep the last
+     * two accepted handles for the HMI; never retire them on a failed upload.
+     * Each new image uses its own path, published by an atomic rename.
      */
     image(name, img, cell) {
         if (this.display) return this.display.present(name, img, (n, cv) => this._image(n, cv, cell));
         return this._image(name, img, cell);
     }
     _image(name, img, cell) {
-        const st = this._img[name] || (this._img[name] = { n: 0, live: [], busy: null, next: null });
-        // coalesce: if a push is in flight, remember only the newest frame
+        const st = this._img[name] || (this._img[name] = { n: 0, live: [], busy: null, next: null, releasing: 0 });
+        // Coalesce callers while a native update is in flight.
         if (st.busy) { st.next = img; return st.busy; }
         const run = async (frame) => {
             const c = this.comp(name);
             if (!c) return;
-            // a frame identical to the one on screen (parked car, steady values) is not encoded and
-            // pushed again - that is most of a frame's cost. Re-sent every 5 s anyway, and after the
-            // screen is opened again (_setVisible), in case the HMI dropped it.
+            const generation = this._imageGeneration;
             const px = Buffer.isBuffer(frame) ? null : Buffer.from(frame.d.buffer, frame.d.byteOffset, frame.d.length);
-            if (px && st.shown && st.lastPx && Date.now() - st.lastPush < 5000 && px.equals(st.lastPx)) return;
-            const rb = this.rhmi.getResourceBundle();
-            // per-run file names: the HMI keeps state per resource path, so
-            // names reused from an earlier run of the app get rejected
-            const file = path.join(RHMI_RES, 'dyn_' + RUN_TAG + '_' + name.toLowerCase() + '_' + (st.n++ % 4) + '.png');
-            const t0 = Date.now(), first = !st.shown;
-            const png = Buffer.isBuffer(frame) ? frame : frame.png();
-            const t1 = Date.now();
-            fs.writeFileSync(file + '.tmp', png);
-            fs.renameSync(file + '.tmp', file);
-            if (first) log.info('image ' + name + ': png written ' + (Date.now() - t0) + ' ms');
-            await rb.createResourceHandles([file]);
-            const handle = rb.getResourceHandle(file);
-            if (first) log.info('image ' + name + ': handle ' + JSON.stringify(handle));
-            await c.setValue(0, cell || 'Graphic', handle, 'Asset');
-            this.timing.png += t1 - t0; this.timing.push += Date.now() - t1;       // for the loop's log line
-            if (px) { st.lastPx = Buffer.from(px); st.lastPush = Date.now(); }       // a copy: the canvas may be drawn on again
-            if (first) { st.shown = true; log.info('image ' + name + ': shown after ' + (Date.now() - t0) + ' ms'); }
-            // keep the image on screen and the one before it (the HMI may still show it while it
-            // loads this one); release anything older
-            st.live = st.live.filter((f) => f !== file).concat([file]);
-            while (st.live.length > 2) {
-                const old = st.live.shift();
-                rb.destroyResourceHandles([old]).catch((e) => { if (!st.destroyWarned) { st.destroyWarned = true; log.warn('destroy handle: ' + e); } });
+            if (!st.pending && st.rowGeneration === generation && px && st.lastPx &&
+                    Date.now() - st.lastPush < 5000 && px.equals(st.lastPx)) return;
+
+            // A generated placeholder is only a local SDK row. The real HMI
+            // model must acknowledge its row count before we address row zero.
+            if (st.rowGeneration !== generation) {
+                await c.setRowCount(1);
+                await this.rhmi.flush();
+                st.rowGeneration = generation;
+                if (generation !== this._imageGeneration) return;
             }
+
+            const rb = this.rhmi.getResourceBundle();
+            const unlink = (file) => { try { fs.unlinkSync(file); } catch (e) {} };
+            const retire = (file) => {
+                st.releasing++;
+                Promise.resolve().then(() => {
+                    if (rb.getResourceHandle(file) !== undefined) return rb.destroyResourceHandles([file]);
+                }).catch((e) => {
+                    if (!st.destroyWarned) { st.destroyWarned = true; log.warn('destroy handle: ' + e); }
+                }).then(() => { unlink(file); st.releasing--; });
+            };
+            let candidate = st.pending;
+            const reused = !!candidate;
+            const first = !st.shown;
+            const t0 = Date.now();
+            let t1 = t0;
+            if (!candidate) {
+                // A faulty resource manager must not leave an unlimited number
+                // of outstanding release calls or PNGs on the head unit.
+                if (st.releasing >= 4) return;
+                const file = path.join(RHMI_RES, 'dyn_' + RUN_TAG + '_' + name.toLowerCase() + '_' + st.n++ + '.png');
+                candidate = { file, frame, px: px && Buffer.from(px), submitted: false };
+                try {
+                    const png = Buffer.isBuffer(frame) ? frame : frame.png();
+                    t1 = Date.now();
+                    fs.writeFileSync(file + '.tmp', png);
+                    fs.renameSync(file + '.tmp', file);
+                    if (first) log.info('image ' + name + ': png written ' + (Date.now() - t0) + ' ms');
+                    await rb.createResourceHandles([file]);
+                    if (!Number.isInteger(rb.getResourceHandle(file))) throw new Error('SDK returned no image resource handle');
+                } catch (e) {
+                    unlink(file + '.tmp');
+                    retire(file);  // the failed candidate was never sent to the Graphic cell
+                    throw e;
+                }
+                st.pending = candidate;
+            }
+            if (generation !== this._imageGeneration) {
+                if (!candidate.submitted) { st.pending = null; retire(candidate.file); }
+                return;
+            }
+
+            try {
+                candidate.submitted = true;
+                await c.setValue(0, cell || 'Graphic', candidate.file, 'ResourceId');
+                await this.rhmi.flush();
+            } catch (e) {
+                const detail = String(e && e.message ? e.message : e);
+                if (/INVALID_MODELID|INVALID_VALUE/.test(detail)) {
+                    // A rejected model/cell update did not install the candidate.
+                    st.pending = null;
+                    retire(candidate.file);
+                    if (/INVALID_MODELID/.test(detail)) st.rowGeneration = null;
+                }
+                // A lost response leaves the displayed handle unknown. Keep it
+                // and retry that same candidate rather than retire it or leak more.
+                throw e;
+            }
+
+            st.pending = null;
+            this.timing.png += t1 - t0;
+            this.timing.push += Date.now() - t1;
+            if (generation === this._imageGeneration) {
+                st.lastPx = candidate.px;
+                st.lastPush = Date.now();
+                if (reused && !st.next && (candidate.frame !== frame ||
+                        (px && candidate.px && !px.equals(candidate.px)))) st.next = frame;
+            }
+            if (first) { st.shown = true; log.info('image ' + name + ': shown after ' + (Date.now() - t0) + ' ms'); }
+            st.live.push(candidate.file);
+            while (st.live.length > 2) retire(st.live.shift());
         };
         st.busy = run(img).catch((e) => log.warn('image ' + name + ': ' + e)).then(() => {
             st.busy = null;
@@ -480,6 +537,40 @@ function widgetText(s) {
 }
 
 /* ---------------- run ---------------- */
+function traceRejectedModels(rhmi) {
+    // The SDK clears its batch before sending it. Keep a reference to the original
+    // batch and report only numeric IDs and known update types if it is rejected.
+    const send = rhmi.sendCachedUpdates;
+    if (typeof send !== 'function') return;
+    const types = ['dataModelUpdate', 'propertyUpdate', 'propertyModelUpdate', 'defaultValueUpdate'];
+    let lastReport = -Infinity;
+    rhmi.sendCachedUpdates = function () {
+        const batch = this.updatePackage;
+        return send.apply(this, arguments).catch((e) => {
+            const now = Date.now();
+            if (now - lastReport >= 2000 && Array.isArray(batch) &&
+                    /INVALID_MODELID/.test(String(e && e.message ? e.message : e))) {
+                const ids = new Set();
+                for (let i = 0; i < Math.min(batch.length, 64) && ids.size < 12; i++) {
+                    const item = batch[i];
+                    for (let j = 0; item && j < types.length; j++) {
+                        const payload = item[types[j]];
+                        if (payload && Number.isInteger(payload.componentId) && payload.componentId >= 0) {
+                            ids.add(payload.componentId + ':' + types[j]);
+                            break;
+                        }
+                    }
+                }
+                if (ids.size) {
+                    lastReport = now;
+                    log.warn('RHMI rejected model batch (components: ' + Array.from(ids).join(', ') + ')');
+                }
+            }
+            throw e;
+        });
+    };
+}
+
 async function run(impl) {
     try { return await runInner(impl); } catch (e) {
         // log only: no process.exit here. On the car an unexpected exit makes CorruptAppsHandler
@@ -496,13 +587,50 @@ async function runInner(impl) {
         const missing = JSON.parse(fs.readFileSync(path.join(__dirname, 'missing-interfaces.json'), 'utf8'));
         Object.keys(missing).forEach((i) => log.warn('this unit has no ' + i + ' - running without it: ' + missing[i]));
     } catch (e) { /* none missing */ }
-    // lifecycle as BMW's M Laptimer does it: report ACTIVE as soon as the app
-    // status channel is up (otherwise MainApp stops the app right after start),
-    // report HMI visibility, and exit when MainApp asks us to shut down
-    const active = () => Promise.resolve().then(() => app.registerActive())
-        .then(() => log.info('registered active')).catch((e) => log.warn('registerActive: ' + e));
+    let stopping = false;
+    let retryTimer = null;
+    let pendingEntry = null;
+    let openAfterStartup = null;
+    let entryUuids = [];
+    try {
+        const appDesc = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'rhmiData', 'application.json'), 'utf8'));
+        entryUuids = ((appDesc.application && appDesc.application.entryPoints) || []).map((e) => e.uuid);
+    } catch (e) { log.warn('no rhmiData/application.json: ' + e); }
+    const acceptsEntry = (uuid) => typeof uuid === 'string' && entryUuids.indexOf(uuid) >= 0;
+    app.on('entryPointExecute', (uuid, reason, name) => {
+        if (stopping || !acceptsEntry(uuid)) return;
+        log.info('entry point ' + name + ' (' + reason + ')');
+        if (openAfterStartup) openAfterStartup(uuid);
+        else pendingEntry = uuid;
+    });
+
+    // registerActive sets the SDK status; initialized() sends it to MainApp.
+    let activeStatus;
+    const active = () => {
+        if (stopping || app.startReason === 'CONFIG_STATE') return Promise.resolve();
+        if (!activeStatus) activeStatus = Promise.resolve()
+            .then(() => { if (!stopping) return app.registerActive(); })
+            .catch((e) => log.warn('registerActive: ' + e));
+        return activeStatus;
+    };
     app.on('appStatusProxyReady', active);
-    app.on('shutdown', () => { log.info('shutdown requested by MainApp'); setTimeout(() => process.exit(0), 200); });
+    app.on('shutdown', () => {
+        if (stopping) return;
+        stopping = true;
+        pendingEntry = null;
+        if (retryTimer !== null) clearTimeout(retryTimer);
+        log.info('shutdown requested by MainApp');
+        setTimeout(() => process.exit(0), 200);
+    });
+
+    // A stalled HMI operation must not hold the launch indefinitely.
+    const step = (what, p, ms) => {
+        let timer;
+        return Promise.race([
+            Promise.resolve(p).then(() => log.info(what + ' done')),
+            new Promise((res) => { timer = setTimeout(() => { log.warn(what + ' still pending after ' + ms + ' ms, continuing'); res(); }, ms); }),
+        ]).catch((e) => log.error(what, e)).then(() => clearTimeout(timer));
+    };
     // home-screen widget: MainApp hands it over (now or whenever one is placed)
     const widget = new Widget(SPEC.startWidget);
     if (SPEC.startWidget) {
@@ -510,17 +638,25 @@ async function runInner(impl) {
         app.on('startWidgetInitialized', (rhmiApp) => { log.info('widget initialized'); widget.attach(rhmiApp); });
     }
     await app.start();
-    active();
+    if (stopping) return;
     if (!app.rhmiApplication) {
-        // The SDK did not create the app's screens: nothing can be shown. Stay up (idle) rather than throw: a
-        // crash makes CorruptAppsHandler wipe the app's data, and a second one uninstalls it (issue #39).
-        log.error('the SDK created no RHMI application, so the app has no screens and does not start. ' +
-            'Causes: the SDK config has rhmiLoadingEnabled off (an SDK extracted from a newer donor app; build.py ' +
-            'turns it on - rebuild the app), a CONFIG_STATE start, or the HMI could not load the app\'s resources ' +
-            '(see the SDK_ lines above). Idle until MainApp stops it.');
+        const reason = app.startReason || 'UNKNOWN';
+        if (reason === 'CONFIG_STATE') log.info('configuration start: no RHMI screen expected');
+        else log.error('the SDK created no RHMI application (start reason ' + reason + '). ' +
+            'See SDK_INFO above for RHMI loading and resource details.');
+        pendingEntry = null;
+        // Acknowledge the headless start so MainApp can move on. Do not start app
+        // hooks or throw: MainApp treats an unexpected exit as app corruption.
+        await activeStatus;
+        if (stopping) return;
+        await step('headless initialization', Promise.resolve().then(() => app.registerInactive())
+            .then(() => { if (!stopping) return app.initialized(); }), 3000);
         return;
     }
+    await active();
+    if (stopping) return;
     const ui = new Ui(app);
+    traceRejectedModels(ui.rhmi);
     const settings = new Settings(SPEC.settings);
     const display = new Display(ui, log, SPEC, settings, () => themes.theme(settings.get('theme')));
     ui.display = display;
@@ -654,51 +790,50 @@ async function runInner(impl) {
     // BMW's own apps do; a tap then only opens the mapped state
     const mainName = (SPEC.screens && SPEC.screens[0] && SPEC.screens[0].name) || 'MAIN';
     const mainKind = SPEC.screens && SPEC.screens[0] && SPEC.screens[0].kind;
-    let entryUuids = [];
-    try {
-        const appDesc = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'rhmiData', 'application.json'), 'utf8'));
-        entryUuids = ((appDesc.application && appDesc.application.entryPoints) || []).map((e) => e.uuid);
-    } catch (e) { log.warn('no rhmiData/application.json: ' + e); }
     const mainState = ui.comp(mainName);
-    const mapped = {};
+    const mapped = Object.create(null);
     await Promise.all(entryUuids.map((uuid) => ui.rhmi.mapEntryState(uuid, mainState)
         .then(() => { mapped[uuid] = true; log.info('mapped entry ' + uuid + ' -> ' + mainName); })
         .catch((e) => log.error('map entry state', e))));
+    if (stopping) return;
     let opening = null;
     const openEntry = (uuid, tries) => {
+        if (stopping || !acceptsEntry(uuid)) return;
         if (opening) return opening;   // MainApp can send the same tap twice
+        if (retryTimer !== null) {
+            clearTimeout(retryTimer);
+            retryTimer = null;
+        }
         let again = false;
         const map = mapped[uuid] ? Promise.resolve() : ui.rhmi.mapEntryState(uuid, mainState).then(() => { mapped[uuid] = true; });
         opening = map
             // Canvas states manage their graphic handles themselves. Re-sending every
             // generated model here can make the HMI reject the subsequent open.
-            .then(() => (mainKind !== 'canvas' && mainState && mainState.updateResources ?
-                mainState.updateResources().catch(() => {}) : null))
-            .then(() => ui.rhmi.openEntryState(uuid))
-            .then(() => ui._setVisible(mainName, true))
+            .then(() => (!stopping && mainKind !== 'canvas' && mainState && mainState.updateResources ?
+                mainState.updateResources().catch((e) => log.warn('entry resources: ' + e)) : null))
+            .then(() => { if (!stopping) return ui.rhmi.openEntryState(uuid); })
+            .then(() => { if (!stopping) ui._setVisible(mainName, true); })
             .catch((e) => {
-                if ((tries || 1) > 1 && /INVALID/.test(String(e && e.message ? e.message : e) + ' ' + JSON.stringify(e || {}))) again = true;
+                const detail = String(e && e.message ? e.message : e);
+                if ((tries || 1) > 1 && /INVALID/.test(detail) && !/INVALID_MODELID/.test(detail)) again = true;
                 else log.error('open entry state', e);
             })
-            .then(() => { opening = null; if (again) setTimeout(() => openEntry(uuid, tries - 1), 800); });
+            .then(() => {
+                opening = null;
+                if (again && !stopping) retryTimer = setTimeout(() => {
+                    retryTimer = null;
+                    openEntry(uuid, tries - 1);
+                }, 800);
+            });
         return opening;
     };
-    // a tap on the home-screen widget opens the app
-    widget.onTap(() => { if (entryUuids[0]) openEntry(entryUuids[0]); });
-    app.on('entryPointExecute', (uuid, reason, name) => {
-        log.info('entry point ' + name + ' (' + reason + ')');
-        openEntry(uuid);
+    // Treat a home-screen widget tap like a tile tap, including during startup.
+    widget.onTap(() => {
+        if (!stopping && entryUuids[0]) {
+            if (openAfterStartup) openAfterStartup(entryUuids[0]);
+            else pendingEntry = entryUuids[0];
+        }
     });
-
-    // never let a UI call that the HMI does not answer block the app start:
-    // MainApp shows "loading app" until initialized() is called
-    const step = (what, p, ms) => {
-        let timer;
-        return Promise.race([
-            Promise.resolve(p).then(() => log.info(what + ' done')),
-            new Promise((res) => { timer = setTimeout(() => { log.warn(what + ' still pending after ' + ms + ' ms, continuing'); res(); }, ms); }),
-        ]).catch((e) => log.error(what, e)).then(() => clearTimeout(timer));
-    };
     // push every screen's rows to the HMI once (BMW apps do this via
     // updateResources before opening a state); until then the HMI has no rows
     // and lists render empty
@@ -708,14 +843,28 @@ async function runInner(impl) {
         .concat(SPEC.settings && SPEC.settings.length ? [{ name: 'SETTINGS' }] : [])
         .map((s) => ui.comp(s.name)).filter((st) => st && st.updateResources)
         .map((st) => st.updateResources())), 4000);
+    if (stopping) return;
     await step('settings screen', wireSettings(ctx), 3000);
+    if (stopping) return;
     if (impl && impl.start) await step('app start', Promise.resolve().then(() => impl.start(ctx)), 5000);
+    if (stopping) return;
+    // In the BMW SDK a completed setter can mean that the update was queued.
+    // Log a rejected startup batch here, before openEntryState flushes internally.
+    if (typeof ui.rhmi.flush === 'function') {
+        await step('startup RHMI model updates', Promise.resolve().then(() => ui.rhmi.flush()), 1500);
+    }
+    if (stopping) return;
     await app.initialized();
+    if (stopping) return;
     log.info('initialized (start reason ' + app.startReason + ')');
-    // launched by a tile tap / bookmark: the execute event came before we
-    // listened, so open the screen ourselves (M Laptimer does the same)
+    openAfterStartup = openEntry;
+    // A cold tile/bookmark launch may provide the entry only as launch metadata.
+    // Prefer a real execute event received during setup, and open only once.
     const lastEntry = app.getLastExecutedEntryPointUuid && app.getLastExecutedEntryPointUuid();
-    if (lastEntry && ['ENTRY_POINT', 'BOOKMARK', 'LUM'].indexOf(String(app.startReason)) >= 0) openEntry(lastEntry, 6);
+    const queuedEntry = pendingEntry;
+    pendingEntry = null;
+    const initialEntry = queuedEntry || (['ENTRY_POINT', 'BOOKMARK', 'LUM'].indexOf(String(app.startReason)) >= 0 ? lastEntry : null);
+    if (acceptsEntry(initialEntry)) openEntry(initialEntry, 6);
     process.on('unhandledRejection', (e) => log.error('unhandled', e));
     return ctx;
 }

@@ -365,7 +365,7 @@ mgu.run({ async start(ctx) {
         cv.text(status, 804, 198, 22, diagListening() ? C.cyan : status === 'OFF' ? t.dim : C.amber, { font: 'bold' });
         cv.text('Manual ENET target: ' + (diagAddress() || 'unavailable') +
             (diagListening() ? ':' + diagPort() : ''), 804, 244, 24, t.text);
-        cv.text(parked() ? 'Park • 0 km/h confirmed' : 'Waiting for fresh Park and zero-speed readings', 804, 282,
+        cv.text(parked() ? 'Park and 0 km/h confirmed' : 'Waiting for fresh Park and zero-speed readings', 804, 282,
             20, parked() ? C.green : C.amber);
         const expiresAt = Number(d.expiresAt);
         const remain = Number.isFinite(expiresAt) ? '  •  ' + Math.max(0, Math.ceil((expiresAt - Date.now() / 1000) / 60)) + ' min remaining' : '';

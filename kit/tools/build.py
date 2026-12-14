@@ -243,7 +243,7 @@ def build_ui(spec, language='en'):
         groups = []
         if kind == 'canvas':
             items = []
-            gid, gx, gc = comp('graphic', scr.get('graphic', scr['name'] + '_GFX'), rows=[{'Graphic': {'value': '', 'type': 'Text'}}])
+            gid, gx, gc = comp('graphic', scr.get('graphic', scr['name'] + '_GFX'), rows=[{}])
             items.append((gid, gx, gc))
             groups.append(('List', items))
             bar = []
@@ -264,7 +264,7 @@ def build_ui(spec, language='en'):
                 if kindi == 'twocol':
                     rows = [{'Text1stCol': {'value': label, 'type': 'Text'}, 'Text2ndCol': {'value': '', 'type': 'Text'}}]
                 elif kindi in ('graphic',):
-                    rows = [{'Graphic': {'value': '', 'type': 'Text'}}]
+                    rows = [{}]
                 elif kindi == 'laptimer':
                     rows = [{}]
                 else:

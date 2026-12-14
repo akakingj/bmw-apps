@@ -35,7 +35,9 @@
  * Sheets (sheet.js: the settings, cards) are drawn over the page and take the controller and
  * touch while open (a finger drags their lists); push left goes back. Doom ("chrome": false)
  * keeps the upstream dialect. Should the renderer's foreground gate not have the app in front
- * while its screen shows, the app draws in the HMI's own image meanwhile (blocked).
+ * while its screen shows, the app draws in the HMI's own image meanwhile.
+ * On the native dialect, PLACE/SHOW/READY aren't proof of visibility: submit a
+ * frame but keep the native HMI visible until X_STATE confirms coverage.
  */
 const { Recorder, play } = require('./record');
 const { Canvas } = require('./canvas');
@@ -84,6 +86,7 @@ class Display {
     constructor(ui, log, spec, settings, themeFn) {
         this.ui = ui; this.log = log; this.spec = spec; this.settings = settings; this.theme = themeFn;
         this.gpu = null;
+        this.nativeCovered = false;
         this.state = null;                 // canvas screen shown by the renderer (first canvas screen)
         this.recorders = new Map();
         this.lastWords = null; this.lastSent = 0;
@@ -105,13 +108,17 @@ class Display {
         this.screen = canvasScreens[0] || null;
         if (!this.screen) return;
         this.ui.onVisible((name, v) => {
-            if (name === 'SETTINGS') { this._syncVisible(); if (!v) this._lost(); return; }
+            if (name === 'SETTINGS') {
+                const handedOff = this._syncVisible();
+                if (!v && !handedOff) this._lost();
+                return;
+            }
             if (name !== this.screen.name) return;
             if (v) this.barOff = 0;                   // the HMI builds the screen afresh
             if (!v) this.closeSheet();
             this._syncVisible();
         });
-        if (this.ui.onFocus) this.ui.onFocus((name) => { if (name === this.screen.name) { this._syncVisible(); this._lost(); } });
+        if (this.ui.onFocus) this.ui.onFocus((name) => { if (name === this.screen.name && !this._syncVisible()) this._lost(); });
         settings.onChange((k) => {
             if (k === 'layout' || k === 'renderer') this.closeSheet();
             if (k === 'layout') { this._place(); this.lastWords = null; }
@@ -148,7 +155,12 @@ class Display {
         const want = (process.env.MGU_RENDERER || this.settings.get('renderer') || 'auto') !== 'software';
         if (this.poll) { clearInterval(this.poll); this.poll = null; }
         if (!want) {
-            if (this.gpu) { this.gpu.show(false); this.gpu.close(); this.gpu = null; this.place = null; this._lost(); }
+            if (this.gpu) {
+                const gpu = this.gpu;
+                this.gpu = null; this.place = null; this.nativeCovered = false; this.blocked = false;
+                clearTimeout(this.frontTimer); this.frontTimer = null;
+                gpu.show(false); gpu.close(); this._lost();
+            }
             this.log.info('display: software rendering (setting)');
             return;
         }
@@ -167,25 +179,35 @@ class Display {
         const gpu = this.gpu = new RenderClient(this.spec.id, this.log, Object.assign({ native }, file ? { file } : {}));
         gpu.on('ready', () => { if (this.gpu !== gpu) return; this._place(); this._syncVisible(); this._grab(); });
         gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = Date.now(); this.tickHandlers.forEach((fn) => fn()); } });
-        gpu.on('close', () => { if (this.gpu === gpu) { clearTimeout(this.frontTimer); this.blocked = false; this._lost(); } });
+        gpu.on('close', () => {
+            if (this.gpu !== gpu) return;
+            clearTimeout(this.frontTimer); this.frontTimer = null;
+            this.nativeCovered = false; this.blocked = false; this._lost();
+        });
         gpu.on('stats', (s) => { this.gpuStats = s; });
         // mgu-render/1: the renderer shows the app only while its foreground gate has it in front. A screen
         // that stays shown here while the gate says otherwise (seen: a leftover install claiming the same
         // RHMI uuid, which the gate then ignores) is drawn in the HMI's own image until the gate agrees.
         gpu.on('state', (st) => {
             if (this.gpu !== gpu) return;
-            clearTimeout(this.frontTimer);
-            if (st.front) {
-                if (this.blocked) { this.blocked = false; this.log.info('display: renderer has the app in front again'); this.lastWords = null; this._syncVisible(); this._grab(); this._hmiBar(); }
+            if (st.onScreen || st.front) {
+                clearTimeout(this.frontTimer); this.frontTimer = null;
+                if (this.blocked) {
+                    this.blocked = false;
+                    this.log.info('display: renderer has the app in front again');
+                    if (!this._syncVisible()) this.tickHandlers.forEach((fn) => fn());
+                } else this._nativeHandoff();
                 return;
             }
+            this._nativeHandoff();
+            if (this.frontTimer || this.blocked || !this._shown()) return;
             this.frontTimer = setTimeout(() => {
+                this.frontTimer = null;
                 if (this.gpu !== gpu || gpu.onScreen || this.blocked || !this._shown()) return;
+                // The HMI is already rendering. Stop sending frames until the
+                // foreground gate recovers; don't invalidate the HMI again.
                 this.blocked = true;
                 this.log.warn('display: the renderer does not have this app in front while its screen shows - drawing in the HMI (journalctl -u mgu-render says why)');
-                this.closeSheet();
-                this._grab();
-                this._lost();                       // (shows the HMI's bar again)
             }, 1500);
         });
         gpu.on('ccu', (v) => { if (this.gpu !== gpu) return; if (this.onCcu && !this.own()) this.onCcu(v); else this._ccu(v); });
@@ -210,7 +232,7 @@ class Display {
     }
 
     /** The kit runs the screen: mgu-render/1 with touch, full-screen layout. */
-    own() { return !!(this.gpu && this.gpu.ready && !this.blocked && this.gpu.native && this.gpu.touch && this.place && this.place.full); }
+    own() { return !!(this.gpu && this.gpu.ready && !this.blocked && !this._nativePending() && this.gpu.native && this.gpu.touch && this.place && this.place.full); }
     /** own() but for the placement, which depends on it (the bar's height): the renderer and layout allow it. */
     ownable() {
         const g = this.gpu;
@@ -515,9 +537,9 @@ class Display {
         // (apps that draw only on changes would otherwise leave it blank)
         // Where the kit runs the screen and only an HMI popup (Option, a call) covers it, the HMI's image
         // stays plain: the renderer's picture comes back when the popup goes.
-        const L = this.last;
+        const L = this.lastHmi || this.last;
         if (L && !this.active() && this.ui.isVisible(this.screen.name)) {
-            const plain = this.ownable() && !this.blocked;
+            const plain = this._hideHmiBar() && !this._shown();
             const cv = new Canvas(L.w, L.h);
             if (plain) cv.clear(this.theme().bg); else play(L.frame.words(), cv);
             Promise.resolve(L.softImage(L.name, cv)).catch(() => {});
@@ -530,8 +552,10 @@ class Display {
 
     /** The HMI's own bar buttons: hidden where the kit runs the screen (its bar, tabs and page buttons
      *  take their place), so none shows around an HMI popup; shown for every other path. */
+    _hideHmiBar() { return this.ownable() && !this.blocked && !this._nativePending(); }
+
     _hmiBar() {
-        const hide = this.ownable() && !this.blocked;
+        const hide = this._hideHmiBar() && !!this.screen;
         if (this.hmiBarHidden === hide) return;
         this.hmiBarHidden = hide;
         (this.screen.buttons || []).forEach((b) => { if (this.ui.visible) this.ui.visible(b[0], !hide); });
@@ -611,9 +635,28 @@ class Display {
         return this.ui.isVisible(this.screen.name) && !this.ui.isVisible('SETTINGS') && (!this.ui.hasFocus || this.ui.hasFocus(this.screen.name));
     }
 
+    /** The native socket tells us if its surface is on screen; file replay
+     * and the upstream renderer have no such acknowledgment. */
+    _usesNativeState() { return !!(this.gpu && this.gpu.native && !(this.gpu.opts && this.gpu.opts.file)); }
+    _nativePending() { return this._usesNativeState() && !this.nativeCovered; }
+
+    _nativeHandoff() {
+        // A popup can hide the surface without changing ownership of the app
+        // behind it. Leave its HMI buttons alone until that app has focus again.
+        if (!this._usesNativeState() || !this._shown()) return false;
+        const covered = this.gpu.visible && this.gpu.onScreen === true;
+        if (covered === this.nativeCovered) return false;
+        this.nativeCovered = covered;
+        if (!covered) this.closeSheet();
+        this._grab();
+        this._lost();                            // reset once, restore the last HMI frame on loss
+        return true;
+    }
+
     _syncVisible() {
-        if (!this.gpu) return;
+        if (!this.gpu) return false;
         const on = this._shown();
+        const handedOff = on && this._nativeHandoff();
         if (!on && this.showTimer) { clearTimeout(this.showTimer); this.showTimer = null; }
         if (on && !this.gpu.visible) {
             if (!this.showTimer) this.showTimer = setTimeout(() => {
@@ -622,16 +665,20 @@ class Display {
                 this.shownT = Date.now(); this.softDone = false;
                 this.gpu.show(true); this.lastWords = null;
             }, SHOW_DELAY_MS);
-            return;
+            return handedOff;
         }
         this.gpu.show(on);
         if (on) this.lastWords = null;
+        return handedOff;
     }
 
-    /** GPU path usable for this screen right now? */
-    active(stateName) {
+    /** Sending the first frame cannot wait for the renderer to show it. */
+    _canSubmit(stateName) {
         return !!(this.gpu && this.gpu.ready && this.place && !this.blocked && (!stateName || stateName === this.screen.name) && this._shown());
     }
+
+    /** GPU path usable for the foreground UI, layout and frame pacing? */
+    active(stateName) { return this._canSubmit(stateName) && !this._nativePending(); }
 
     /** The surface to draw a frame on (reused). */
     canvas(w, h) {
@@ -702,9 +749,14 @@ class Display {
             return Promise.resolve();
         }
         this.app = null;
-        this._keep(name, r, softImage);
-        // an HMI popup covers the screen the kit runs: the HMI's image stays plain (_lost) meanwhile
-        if (this.ownable() && !this.blocked && this.gpu.visible === false && this.ui.isVisible(this.screen.name)) return Promise.resolve();
+        // Pending native handoff: feed the renderer a frame, but render that
+        // frame in the HMI too. This Recorder still has the HMI layout.
+        if (this._canSubmit()) this._send(name, r, softImage, false);
+        else this._keep(name, r, softImage);
+        // An HMI popup covers the screen the kit runs; don't swap its buttons
+        // or repopulate the HMI image while the popup is on top.
+        if (this._hideHmiBar() && !this._shown() && this.ui.isVisible(this.screen.name)) return Promise.resolve();
+        if (this._usesNativeState() && this._shown()) this.lastHmi = this.last;
         const cv = new Canvas(r.w, r.h);
         play(r.words(), cv);
         return softImage(name, cv);
@@ -760,7 +812,7 @@ class Display {
         if (!this.keepTimer) {
             this.keepTimer = setInterval(() => {
                 // apps that draw only on changes still send a frame every second (renderer watchdog)
-                if (this.last && this.active() && Date.now() - this.lastSent >= 1000) { this.lastSent = Date.now(); this.gpu.frame(this.last.frame); }
+                if (this.last && this._canSubmit() && Date.now() - this.lastSent >= 1000) { this.lastSent = Date.now(); this.gpu.frame(this.last.frame); }
                 this._softIfNoTick();
             }, 500);
             if (this.keepTimer.unref) this.keepTimer.unref();

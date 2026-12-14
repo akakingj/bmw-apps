@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "title": "Cluster Light Keeper background check",
   "description": "Restores the camera profile and enables POC with the original gong as fallback",
   "mguHmi": ["ID7"],
