@@ -3,7 +3,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 
-const FILE = '/mnt/dataro1/ent/mgu-ent-audio-SignalSoundFiles/BMW/BMW_HOERZONE__WAV_48kHz/BMW_POC.wav';
+const FILE = '/run/mgu-cluster-light-keeper-mini/BMW_POC.wav';
 const SHA = 'eaf1cec72421d84960fe791646ac86d7e208ff83a3d5e9b391d48323072418fa';
 const COMMAND = 'org.genivi.am.commandinterface.CommandControl';
 const PLAYER = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
@@ -36,7 +36,7 @@ function list(reply, key, alternate) {
 }
 
 async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, options = {}) {
-    if (!verify()) return 'This firmware has no matching POC file.';
+    if (!verify()) return 'Verified BMW POC audio is unavailable.';
     const sig = ctx.signals;
     const subscriptions = [];
     let parkAt = -Infinity, speedAt = -Infinity, park = false, stopped = false;
@@ -76,6 +76,11 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
         if (!safe()) throw new Error(automatic ? 'Fresh low-speed reading required' : 'Put the car in Park with iDrive awake');
         am = await sig.proxy(COMMAND,'1');
         player = await sig.proxy(PLAYER,'OapGenericOverlay');
+        // SOME/IP proxy init does not wait for service discovery. Both
+        // providers must be available before opening or changing a route.
+        const servicesReady = () => am.isAvailable() && player.isAvailable();
+        for (let i=0; i<5 && safe() && !servicesReady(); i++) await sleep(80);
+        if (!safe() || !servicesReady()) throw new Error('BMW overlay services did not become available in time');
         const sources = list(await sig.call(am,'getListMainSources',{},T),'listMainSources');
         const sinks = list(await sig.call(am,'getListMainSinks',{},T),'listMainSinks');
         const src = sources.filter(x => x.name === 'OAPGenericOverlay');

@@ -10,6 +10,6 @@ The same check repairs the green-light gong when the installed Cluster Functions
 
 ## Automatic POC
 
-Keeper 0.1.4 requests the BMW bank's factory POC recording (BMW_POC.wav) from the head unit when Cluster Functions signals green after red. No preview button is required. The clip uses BMW's overlay audio route and leaves the factory sound set alone. If the route is unavailable, the file differs from the verified recording, or the player rejects the request, Cluster Functions uses its existing gong.
+Keeper requests the BMW bank's factory POC recording (BMW_POC.wav) when Cluster Functions signals green after red. The helper verifies the recording on the head unit and copies it into protected runtime storage so the app and overlay player can read it. The original sound bank stays untouched. If the verified recording or overlay route is unavailable, or the player rejects the request, Cluster Functions offers the existing gong.
 
 After updating Keeper and its background tool, restart iDrive so the new socket can start. Wait for Keeper to show **POC selected**, then reopen Cluster Functions if it already loaded the old source. The status shows that the hook is installed; audio playback depends on the head unit's overlay support.

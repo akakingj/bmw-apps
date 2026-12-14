@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.1.5",
+  "version": "0.1.7",
   "title": "Cluster Light Keeper background check",
   "description": "Restores the camera profile and enables POC with the original gong as fallback",
   "mguHmi": ["ID7"],
@@ -10,7 +10,8 @@
   "files": [
     {"path": "keeper.js", "mode": "0644"},
     {"path": "mini-client.js", "mode": "0644"},
-    {"path": "mini-server.js", "mode": "0644"}
+    {"path": "mini-server.js", "mode": "0644"},
+    {"path": "poc-asset.js", "mode": "0644"}
   ],
   "units": [
     {"name": "mgu-cluster-light-keeper.service"},

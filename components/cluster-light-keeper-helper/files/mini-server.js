@@ -3,6 +3,7 @@
 // Drop to the registered Keeper app user before loading its audio code.
 const fs = require('fs');
 const path = require('path');
+const pocAsset = require('./poc-asset');
 const OAP = '/var/opt/public/oap';
 const SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
 const LOCK = '/var/opt/mgu-deploy/lock';
@@ -42,10 +43,19 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        if (['0.1.4', '0.1.5'].indexOf(keeper.version) === -1 || keeper.uid === caller.uid) throw new Error('Update Keeper first');
-        // Preserve access to the OEM routing socket without keeping root's groups.
+        if (['0.1.4', '0.1.5', '0.1.6', '0.1.7'].indexOf(keeper.version) === -1 || keeper.uid === caller.uid) throw new Error('Update Keeper first');
+        // The OEM bank isn't readable by the app UID. Cache only the verified
+        // BMW POC file in the socket's root-owned runtime directory.
+        pocAsset.prepare();
+        if (expired()) throw new Error('Stale request');
+        // Use the stock OAP traversal group and the routing socket group.
+        // The private app tree remains protected by the app's own primary GID.
         const groups = fs.readFileSync('/etc/group','utf8');
-        process.setgroups(/^mgu_someip:/m.test(groups) ? ['mgu_someip'] : []);
+        const shared = /^mgu_persist:[^:]*:(\d+):/m.exec(groups);
+        const routing = /^mgu_someip:[^:]*:(\d+):/m.exec(groups);
+        if (!shared || !routing || +shared[1] !== fs.statSync(OAP).gid || +shared[1] === 0 || +routing[1] === 0)
+            throw new Error('OEM audio access groups unavailable');
+        process.setgroups([+shared[1], +routing[1]]);
         process.setgid(keeper.uid);
         process.setuid(keeper.uid);
         const sig = require(path.join(keeper.source,'javascript','kit','signals.js'));
@@ -58,7 +68,7 @@ async function play(line, closed) {
                 if (expired() || !reply('TRY')) throw new Error('Caller disconnected');
                 started = true;
             },
-            accepted() { accepted = true; answer('OK'); },
+            accepted() { accepted = true; answer('OK'); console.error('POC: BMW overlay player accepted the verified clip'); },
             rejected() { answer('NO'); }
         });
         if (!started) answer('NO');

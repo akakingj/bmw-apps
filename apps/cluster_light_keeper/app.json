@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
   "description": "Plays POC when the light turns green and preserves your camera colour profile",
-  "version": "0.1.5",
+  "version": "0.1.7",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.1.5"},
+  "requires": {"mgu-cluster-light-keeper": "0.1.7"},
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "Verify zero speed for the parked sound preview",
