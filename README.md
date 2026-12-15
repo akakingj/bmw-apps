@@ -16,6 +16,7 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 | App | Package | Purpose |
 | --- | --- | --- |
+| [Cluster Light Keeper](apps/cluster_light_keeper) | `cluster_light_keeper` | Preserves green-light colours and the POC cue. Optional map blending, speed styles, widget position, battery and DPF pages. |
 | DPF Monitor | `dpf_monitor` | Read-only soot, current regeneration progress, next-regeneration time/distance estimate, temperatures, pressure and history. |
 | Rear Comfort | `rear_comfort` | Rear climate, comfort seats, massage, shades and entertainment for the G12. |
 | [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Requests parked shutdown after two checks. Paired to the enrolled BMW only. |

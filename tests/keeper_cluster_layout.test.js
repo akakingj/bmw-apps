@@ -1,0 +1,142 @@
+'use strict';
+
+// Offline integration test. Unpack Cluster Functions under work as below or
+// pass one or more paths to the releases' javascript/full_map.js files.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { createHash } = require('crypto');
+const { createRequire } = require('module');
+const { EventEmitter } = require('events');
+const { transform } = require('../components/cluster-light-keeper-helper/files/cluster-layout');
+
+class Renderer extends EventEmitter {
+    constructor(texts) {
+        super();
+        this.ready = true;
+        this.texts = texts;
+        this.layers = new Map();
+        this.hosts = [];
+        this.seq = 0;
+    }
+    connect() {}
+    close() {}
+    unhost() {}
+    host(target, spec) { assert.strictEqual(target, 'panel'); this.hosts.push(spec); }
+    cutout(target, rect) { assert.strictEqual(target, 'panel'); this.window = rect; }
+    image(spec) { this.layers.set(++this.seq, spec); return this.seq; }
+    effect(spec) { return this.image(spec); }
+    font(spec) { return this.image(spec); }
+    text(spec) { return this.image(spec); }
+    setText(ref, text) { this.layers.get(ref).text = text; }
+    uniform() {}
+    pixels() { return true; }
+    drop(ref) {
+        for (const layer of this.layers.values()) assert.notStrictEqual(layer.font, ref, 'dropped a font still in use');
+        assert(this.layers.delete(ref), 'unknown layer');
+    }
+}
+
+function run(file) {
+    const source = fs.readFileSync(file, 'utf8');
+    assert.strictEqual(createHash('sha256').update(source).digest('hex'),
+        '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782');
+    const patched = transform(source);
+    assert.throws(() => transform(patched));
+    assert.throws(() => transform(source.replace('glowCells(from, extra)', 'changed()')));
+    const mod = { exports: {} };
+    new Function('module', 'require', patched)(mod, createRequire(file));
+    const m = mod.exports, stock = require(file);
+    const cr = new Renderer(true), fm = new m.FullMap({ cr });
+    const layer = (name) => cr.layers.get(fm.layers[name].ref);
+    const state = { unit: 'km/h', speed: 139.8, page: 'media', widgetKey: 'same',
+        widget: { media: { title: 'Example' }, power: { torqueMax: 600, torque: 120, powerMax: 200, power: 40 } },
+        song: { elapsed: 10, total: 60 } };
+    const update = (keeperLayout, extra) => fm.update(Object.assign({}, state, extra, { keeperLayout }));
+    const lastHost = () => cr.hosts[cr.hosts.length - 1];
+    update();
+    const stockHost = lastHost(), stockFont = layer('speednum').font;
+    assert.strictEqual(stockHost.feather, 40);
+    assert.deepStrictEqual(cr.layers.get(stockFont), stock.speedFonts().fill);
+    assert.strictEqual(layer('speednum').text, '140');
+    const stockShade = Buffer.from(fm.layers.speedshade.px);
+    for (const [page, parts] of [['media', ['widget', 'timeline', 'tbar']], ['power', ['widget', 'pvals', 'pbar0', 'pbar1']]]) {
+        update({}, { page });
+        const base = parts.map(layer);
+        const shade = layer('wshade');
+        const baseGlow = fm.layers.wshade.key;
+        for (const [x, y] of [[-24, -16], [24, 16], [-24, 16], [24, -16], [0, 0]]) {
+            update({ x, y }, { page, checkControl: true });
+            assert.deepStrictEqual(cr.window, stock.CCM_WINDOW);
+            assert.deepStrictEqual(layer('wshade'), shade);
+            assert.strictEqual(fm.layers.wshade.key === baseGlow, x === 0 && y === 0);
+            parts.forEach((name, i) => {
+                const b = base[i], t = layer(name);
+                assert.deepStrictEqual(t, Object.assign({}, b, { x: b.x + x, y: b.y + y }));
+                assert(!m.keepOutOf(t), name + ' overlaps the gear window');
+                assert(t.x >= 0 && t.y >= 0 && t.x + t.w <= m.W && t.y + t.h <= m.H);
+            });
+        }
+    }
+    assert.strictEqual(cr.hosts.length, 1, 'widget movement must not rehost the map');
+    const edge = (width) => {
+        update({ feather: width });
+        assert.deepStrictEqual(lastHost(), Object.assign({}, stockHost, { feather: width }));
+        return m.mapFade(960, m.MAP_HOST.y + 32);
+    };
+    assert(edge(40) > edge(64) && edge(64) > edge(96) && edge(96) > edge(128));
+    update({ feather: 128 }, { cam: true });
+    assert.strictEqual(lastHost().feather, 40);
+    assert(!fm.layers.widget && !fm.layers.wshade && !fm.layers.timeline);
+    update({ feather: 128 });
+    assert.strictEqual(lastHost().feather, 128);
+    const advances = [];
+    for (const speed of ['bold', 'compact']) {
+        update({ speed });
+        assert(!cr.layers.has(stockFont));
+        assert.strictEqual(layer('speednum').text, '140');
+        assert(!fm.layers.speedshade.px.equals(stockShade));
+        const font = layer('speednum').font;
+        const atlas = cr.layers.get(font);
+        const advance = Number(atlas.glyphs.split(' ')[0].split(',').pop());
+        assert(advance > 40 && advance * 3 + 4 <= 152);
+        advances.push(advance);
+        update({ speed }, { speed: NaN, unit: 'mph' });
+        assert.strictEqual(layer('speednum').font, font, 'unnecessary atlas rebuild');
+        assert.strictEqual(layer('speednum').text, '--');
+        assert.strictEqual(fm.layers.speedbase.key, 'mph');
+    }
+    assert(advances[0] > advances[1]);
+    update({ x: -500, y: '16', speed: 'toString', feather: -5 });
+    assert.deepStrictEqual(lastHost(), stockHost);
+    assert.deepStrictEqual(cr.layers.get(layer('speednum').font), stock.speedFonts().fill);
+    assert.deepStrictEqual([layer('widget').x, layer('widget').y], [stock.WIDGET_RECT.x, stock.WIDGET_RECT.y]);
+    update({ speed: 'bold' }, { unit: null });
+    assert(!fm.layers.speednum && !fm.layers.speed && !fm.layers.speedbase);
+    fm.close();
+
+    // Test the fallback for a renderer without text support with actual Kit pixels.
+    function pixels(api, speed) {
+        const f = new api.FullMap({ cr: new Renderer(false) });
+        f.update({ speed: 129, unit: 'km/h', page: 'none', keeperLayout: { speed } });
+        const px = f.layers.speed.px;
+        f.close();
+        return px;
+    }
+    const original = pixels(stock);
+    assert(pixels(m, 'standard').equals(original));
+    const bold = pixels(m, 'bold'), compact = pixels(m, 'compact');
+    assert(!bold.equals(compact) && !bold.equals(original));
+    for (let y = 0; y < m.SPEED_RECT.h; ++y) {
+        const end = (y + 1) * m.SPEED_RECT.w * 4, start = end - (m.SPEED_RECT.w - 160) * 4;
+        for (const buf of [bold, compact]) assert(buf.slice(start, end).equals(original.slice(start, end)), 'unit changed');
+    }
+    console.log('Keeper layout passed:', file);
+}
+
+const explicit = process.argv.slice(2);
+const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163']
+    .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v + '/javascript/full_map.js')).filter(fs.existsSync);
+assert.throws(() => transform('unrecognised'));
+if (!files.length) console.log('SKIP rendering: supply unpacked Cluster Functions 0.9.162 or 0.9.163 full_map.js');
+files.forEach(run);

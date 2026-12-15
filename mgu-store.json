@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "Cluster Light Keeper",
-      "description": "Plays POC when the light turns green and preserves your camera colour profile",
+      "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "88ea8ac20ed184422d91dcb5130c639be434444ae94e8d249e818255621dffb5"

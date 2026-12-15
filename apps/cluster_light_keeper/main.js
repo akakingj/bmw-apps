@@ -36,42 +36,150 @@ function version(value, fallback) {
     return typeof value === 'string' && SAFE_VERSION.test(value) ? value : fallback;
 }
 
+const G = require('./kit/gauges');
+const T = { accent: '#2379b8', text: '#f2f6fa', dim: '#adbaca', green: '#53d897', amber: '#eeb66d' };
+const BOLD = {font: 'bold'};
+const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true };
+const SWITCH = [false, true];
+const FIELDS = [
+    ['enabled', 'Cluster display', SWITCH, ['Off', 'On']],
+    ['feather', 'Map edge blend', [40, 64, 96, 128], ['40 px', '64 px', '96 px', '128 px']],
+    ['speed', 'Speed digits', ['standard', 'bold', 'compact'], ['Standard', 'Bold', 'Compact']],
+    ['x', 'Widget position', [-24, 0, 24], ['Left 24', 'Centre', 'Right 24']],
+    ['y', 'Widget height', [-16, 0, 16], ['Up 16', 'Centre', 'Down 16']],
+    ['health', 'Battery page', SWITCH, ['Off', 'On']],
+    ['dpf', 'DPF page', SWITCH, ['Off', 'On']],
+];
+
+function preferences(raw) {
+    const cfg = Object.assign({}, DEFAULTS);
+    for (const [field, , values] of FIELDS) {
+        if (raw && values.includes(raw[field])) cfg[field] = raw[field];
+    }
+    return cfg;
+}
+
+function displayState(status, cfg) {
+    const d = status.display || {};
+    const matches = d.config && FIELDS.every(([field]) => d.config[field] === cfg[field]);
+    if (d.phase === 'unsupported') return ['This Cluster Functions version is not supported.', T.amber];
+    if (d.phase === 'error') return ['Check failed. Keeper will try again.', T.amber];
+    if (d.phase === 'retry') return ['Waiting to recheck Cluster Functions.', T.amber];
+    if (!cfg.enabled && (!d.phase || d.phase === 'off')) return ['Off', T.dim];
+    if (cfg.enabled && d.phase === 'ready' && matches) return ['Ready', T.green];
+    return ['Waiting for the next check', T.amber];
+}
+
+function statusPage(cv, s, state, switchView) {
+    const view = Object.prototype.hasOwnProperty.call(PHASES, s.phase) ? PHASES[s.phase] : WAITING;
+    cv.roundRect(44, 18, 1512, 376, 14, '#1a222b');
+    cv.fillRect(44, 42, 5, 328, view[2]);
+    cv.text(view[0], 82, 77, 43, view[2], BOLD);
+    cv.text(view[1], 82, 119, 26, T.text);
+    cv.fillRect(82, 146, 1436, 1, '#3c4753');
+    cv.text('Camera profile', 82, 187, 24, T.dim);
+    cv.text(s.pinned ? 'B  |  Green 2, red 0' : 'Not saved', 82, 231, 35, T.text);
+    cv.text('Cluster Functions', 662, 187, 24, T.dim);
+    cv.text(version(s.version, 'Unknown'), 662, 231, 35, T.text);
+    cv.text('Restores', 1320, 187, 24, T.dim);
+    cv.text(Number.isInteger(s.restored) ? String(s.restored) : '0', 1320, 231, 35, T.text);
+    const build = version(s.lastRestored, '');
+    cv.text(build ? 'Last restored on ' + build + '. Reopen Cluster Functions to reload its settings.' :
+        'Checks automatically while iDrive is awake.', 82, 279, 23, T.dim);
+    const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
+    cv.text(gong[0], 82, 321, 23, gong[1]);
+    cv.text(s.mini ? 'POC selected for green lights. If unavailable, the original gong is used.' :
+        'Using the original green-light gong while the POC route is unavailable.', 82, 363, 23, '#bfd4e8');
+    cv.text('Cluster display', 82, 466, 30, T.text, BOLD);
+    cv.text(state[0], 354, 466, 27, state[1]);
+    if (cv.own) {
+        G.button(cv, T, 1150, 422, 406, 66, 'Display settings', switchView, {key: 'DISPLAY', primary: true});
+    } else {
+        cv.text('Switch view for settings', 1518, 466, 25, T.dim, {align: 'right'});
+    }
+}
+
+function settingsPage(cv, cfg, state, cursor, change, switchView) {
+    function row(index, x, y, width, offset) {
+        const [field, title, values, names] = FIELDS[index];
+        const focused = !cv.own && index === cursor;
+        if (focused) cv.fillRect(x - 15, y + 5, 4, 50, T.green);
+        cv.text(title, x, y + 40, index ? 27 : 33, focused ? T.green : T.text, BOLD);
+        const gap = 9, w = (width - offset + gap) / values.length - gap;
+        values.forEach((value, i) => {
+            const bx = x + offset + i * (w + gap);
+            const selected = value === cfg[field];
+            cv.roundRect(bx, y, w, 60, 10, selected ? T.accent : '#263442');
+            cv.text(names[i], bx + w / 2, y + 39, 24, selected ? '#ffffff' : '#c1d0df', {align: 'center', font: 'bold'});
+            if (cv.own) cv.target(bx, y, w, 60, () => change(index, value), field + ':' + value);
+        });
+    }
+
+    row(0, 64, 22, 532, 276);
+    cv.text(state[0], 631, 61, 24, state[1]);
+    G.button(cv, T, 1272, 22, 264, 60, 'Back to status', switchView, {key: 'STATUS'});
+    cv.roundRect(44, 105, 1512, 276, 14, '#1a222b');
+    cv.fillRect(799, 126, 2, 234, '#3c4753');
+    for (let i = 1; i < FIELDS.length; ++i) {
+        row(i, i % 2 ? 72 : 832, 127 + Math.floor((i - 1) / 2) * 86, 696, 221);
+    }
+    cv.text('Allow up to 40 seconds for changes. After switching on or off, restart Cluster Functions.', 64, 433, 25, T.text);
+    cv.text('With the engine running, press BC on the full-screen map to cycle through the extra pages.', 64, 481, 25, T.dim);
+}
+
 mgu.run({start(ctx) {
-    let s = {}, key = '', lastKey, canvas, lastRead = 0;
-    ctx.onLayout(() => { canvas = null; });
-    ctx.loop('MAIN', 1, () => {
+    const ui = ctx.ui;
+    const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
+    let cfg = preferences(ctx.settings.get('keeperExtras'));
+    let settings = false, cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
+    function switchView() {
+        if (!visible()) return;
+        settings = !settings;
+        cursor = 0;
+        dirty = true;
+    }
+    function change(index, value) {
+        if (!settings || !visible()) return;
+        const field = FIELDS[index][0];
+        if (value === cfg[field]) return;
+        cfg = Object.assign({}, cfg, { [field]: value });
+        ctx.settings.set('keeperExtras', cfg);
+        dirty = true;
+    }
+
+    // The HMI bar remains usable without the kit's touch and controller routing.
+    function move(step) {
+        if (!settings || !visible()) return;
+        cursor = (cursor + step + FIELDS.length) % FIELDS.length;
+        dirty = true;
+    }
+    ui.onClick('BTN_VIEW', switchView);
+    ui.onClick('BTN_PREV', () => move(-1));
+    ui.onClick('BTN_NEXT', () => move(1));
+    ui.onClick('BTN_CHANGE', () => {
+        const [field, , values] = FIELDS[cursor];
+        change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
+    });
+    const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
+    for (const id of ['BTN_VIEW'].concat(controls)) ctx.hideButton(id);
+    ctx.onLayout(() => { dirty = true; });
+    ui.onVisible((name, on) => {
+        if (name === 'MAIN' && on) { dirty = true; lastRead = 0; }
+    });
+    ctx.loop('MAIN', 4, () => {
         if (Date.now() - lastRead >= 1000) {
             lastRead = Date.now();
-            s = readStatus();
-            key = JSON.stringify(s);
+            status = readStatus();
+            const next = JSON.stringify(status);
+            if (key !== next) { key = next; dirty = true; }
         }
-        if (!canvas || key !== lastKey) {
-            lastKey = key;
-            const own = Object.prototype.hasOwnProperty.call(PHASES, s.phase);
-            const view = own ? PHASES[s.phase] : WAITING;
-            const cv = ctx.canvas(1600, 520).clear('#10151b');
-            cv.roundRect(44, 58, 1512, 432, 14, '#1a222b');
-            cv.fillRect(44, 80, 5, 358, view[2]);
-            cv.text(view[0], 88, 132, 45, view[2], {font: 'bold'});
-            cv.text(view[1], 88, 181, 27, '#e1e9f1');
-            cv.fillRect(88, 215, 1424, 1, '#3c4753');
-            cv.text('Camera profile', 88, 270, 24, '#adbaca');
-            cv.text(s.pinned ? 'B  |  Green 2, red 0' : 'Not saved', 88, 320, 36, '#f2f6fa');
-            cv.text('Cluster Functions', 710, 270, 24, '#adbaca');
-            cv.text(version(s.version, 'Unknown'), 710, 320, 36, '#f2f6fa');
-            cv.text('Restores', 1240, 270, 24, '#adbaca');
-            cv.text(Number.isInteger(s.restored) ? String(s.restored) : '0', 1240, 320, 36, '#f2f6fa');
-            const build = version(s.lastRestored, '');
-            cv.text(build ? 'Last restored on ' + build + '. Reopen Cluster Functions to reload its settings.' :
-                'Checks automatically while iDrive is awake.', 88, 365, 23, '#adbaca');
-            const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
-            cv.text(gong[0], 88, 405, 20, gong[1]);
-            cv.text(s.mini ? 'POC selected for green lights. If unavailable, the original gong is used.' :
-                'Using the original green-light gong while the POC route is unavailable.',
-                88, 457, 21, '#bfd4e8');
-            canvas = cv;
-        }
-        // iDrive may request a new frame when the screen is reopened.
-        return ctx.ui.image('MAIN_GFX', canvas);
+        if (!dirty) return;
+        dirty = false;
+        for (const id of controls) ui.enabled(id, settings);
+        const cv = ctx.canvas(1600, 520).clear('#10151b');
+        const state = displayState(status, cfg);
+        if (settings) settingsPage(cv, cfg, state, cursor, change, switchView);
+        else statusPage(cv, status, state, switchView);
+        return ui.image('MAIN_GFX', cv);
     });
 }});

@@ -1,9 +1,9 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "title": "Cluster Light Keeper background check",
-  "description": "Restores the camera profile and enables POC with the original gong as fallback",
+  "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
   "mguHmi": ["ID7"],
   "requires": {"mgu-deploy": "0.8.39"},
   "uninstallable": true,
@@ -11,6 +11,15 @@
     {"path": "keeper.js", "mode": "0644"},
     {"path": "mini-client.js", "mode": "0644"},
     {"path": "mini-server.js", "mode": "0644"},
+    {"path": "cluster-preferences.js", "mode": "0644"},
+    {"path": "cluster-patch.js", "mode": "0644"},
+    {"path": "cluster-layout.js", "mode": "0644"},
+    {"path": "cluster-cards.js", "mode": "0644"},
+    {"path": "batteries.js", "mode": "0644"},
+    {"path": "dpf-feed.js", "mode": "0644"},
+    {"path": "dpf.js", "from": "../../apps/dpf_monitor/dpf.js", "mode": "0644"},
+    {"path": "catalog.js", "from": "../../apps/dpf_monitor/catalog.js", "mode": "0644"},
+    {"path": "kit/sgbd.js", "from": "../../kit/runtime/sgbd.js", "mode": "0644"},
     {"path": "poc-asset.js", "mode": "0644"}
   ],
   "units": [

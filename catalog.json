@@ -5,23 +5,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.1.7",
+      "version": "0.2.0",
       "title": "Cluster Light Keeper",
-      "description": "Plays POC when the light turns green and preserves your camera colour profile",
+      "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.1.7.tgz",
-        "size": 809913,
-        "sha256": "42743b6bf0202aea518b840382f41e73b8ff068a85a14a3039bb13d7470c6203",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.1.7/cluster_light_keeper@0.1.7.tgz"
+        "name": "cluster_light_keeper@0.2.0.tgz",
+        "size": 811787,
+        "sha256": "c13525a8c500a26c872638fdab1571ca0aab9916fde55345af9af8422b8abadc",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.2.0/cluster_light_keeper@0.2.0.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.1.7"
+        "mgu-cluster-light-keeper": "0.2.0"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -127,17 +127,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.1.7",
+      "version": "0.2.0",
       "title": "Cluster Light Keeper background check",
-      "description": "Restores the camera profile and enables POC with the original gong as fallback",
+      "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.1.7.tgz",
-        "size": 9640,
-        "sha256": "188b6cd94dc421a5fe2dd4eda29055689325d546fe3faacec166547d11515155",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.1.7/mgu-cluster-light-keeper@0.1.7.tgz"
+        "name": "mgu-cluster-light-keeper@0.2.0.tgz",
+        "size": 25156,
+        "sha256": "e11dd18e437065e875feef4b2fffa831791d73213faa045371595f04bbf423a0",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.2.0/mgu-cluster-light-keeper@0.2.0.tgz"
       },
       "uninstallable": true,
       "requires": {

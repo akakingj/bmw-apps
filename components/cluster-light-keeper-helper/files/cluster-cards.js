@@ -1,0 +1,143 @@
+'use strict';
+
+// Runs inside Cluster Functions, never in the privileged timer. No polling
+// timer or new signal subscriptions: the host drives widget() while visible.
+const fs = require('fs');
+const { config } = require('./cluster-preferences');
+const HEALTH = 'keeperHealth', DPF = 'keeperDpf';
+const STATUS = '/var/opt/mgu-cluster-light-keeper/status.json';
+const STATUS_MS = 3000, SAMPLE_MS = 10000, DWELL_MS = 800, RPM_MS = 2500;
+
+function readSettings() {
+    if (fs.statSync(STATUS).size > 4096) return null;
+    const s = JSON.parse(fs.readFileSync(STATUS, 'utf8'));
+    return s.display && s.display.phase === 'ready' ? s.display.config : null;
+}
+
+function create(options) {
+    const opt = options || {}, clock = opt.clock || Date.now;
+    let prefs, checked, runningAt = null, page = null, entered = 0, ticket = 0, busy = false;
+    const last = Object.create(null);
+    let result = null, received = 0;
+    function stop() {
+        if (page) ticket++;
+        page = null; result = null;
+    }
+    function layout() {
+        const now = clock();
+        if (!prefs || now < checked || now - checked >= STATUS_MS) {
+            checked = now;
+            try { prefs = config((opt.settings || readSettings)()); }
+            catch (_) { prefs = config(null); }
+            if (!prefs.enabled || (page === HEALTH && !prefs.health) || (page === DPF && !prefs.dpf)) stop();
+        }
+        return prefs.enabled ? prefs : null;
+    }
+    function pages() {
+        const p = layout(), list = [];
+        if (p && p.health) list.push(HEALTH);
+        if (p && p.dpf) list.push(DPF);
+        return list;
+    }
+    function signals(host) {
+        // Observe the existing RPM callback. A speed, clock or temperature
+        // update cannot make a stopped or stale engine look alive.
+        return { watch(iface, id, fields, log, opts) {
+            if (iface === 'de.bmw.infotainment.vehicle.CDS' && fields.statusEngineSpeed2) {
+                const original = fields.statusEngineSpeed2;
+                fields = Object.assign({}, fields, { statusEngineSpeed2(v) {
+                    const raw = v && v.actualValueRPMEngineCrankshaft;
+                    runningAt = Number.isInteger(raw) && raw >= 1600 && raw < 65535 ? clock() : null;
+                    return original(v);
+                }});
+            }
+            return host.watch(iface, id, fields, log, opts);
+        }};
+    }
+    function running() {
+        const age = clock() - runningAt;
+        return runningAt !== null && age >= 0 && age < RPM_MS;
+    }
+    async function sample(key, diag, allowed) {
+        const id = ticket;
+        const active = () => ticket === id && page === key && running() && allowed() === true;
+        busy = true;
+        try {
+            const read = key === HEALTH ? (opt.health || require('./batteries').readBatteries) :
+                (opt.dpf || require('./dpf-feed').readDpf);
+            const data = await read(diag, active);
+            if (active()) { result = data; received = clock(); }
+        } catch (_) {
+            if (ticket === id) result = null;
+        } finally { busy = false; }
+    }
+    function widget(key, diag, allowed) {
+        if ((key !== HEALTH && key !== DPF) || !pages().includes(key) || !allowed()) {
+            stop(); return null;
+        }
+        const now = clock();
+        if (key !== page || now < entered) { stop(); page = key; entered = now; }
+        const live = running(), due = last[key] === undefined || now < last[key] || now - last[key] >= SAMPLE_MS;
+        if (!live || !diag || diag.available === false) {
+            result = null; if (busy) ticket++;
+        } else if (!busy && now - entered >= DWELL_MS && due) {
+            last[key] = now;
+            sample(key, diag, allowed);
+        }
+        if (now < received || now - received > 15000) result = null;
+        const values = result;
+        const msg = !live ? 'Waiting for engine' : !diag || diag.available === false ? 'Diagnostics unavailable' :
+            !busy && !due && !values ? 'Waiting for next reading' : 'Reading...';
+        return { key: [key, values || msg], data: { keeperDraw: cv => draw(cv, key, values, msg) } };
+    }
+    return { layout, pages, signals, stop, widget };
+}
+
+function value(n, decimals, unit, signed) {
+    if (!Number.isFinite(n)) return '--';
+    if (Math.abs(n) < 0.5 * Math.pow(10, -decimals)) n = 0;
+    return (signed && n > 0 ? '+' : '') + n.toFixed(decimals) + unit;
+}
+function elapsed(minutes) {
+    if (!Number.isFinite(minutes)) return '--';
+    const m = Math.round(minutes);
+    return m >= 60 ? Math.floor(m / 60) + ' h ' + m % 60 + ' min' : m + ' min';
+}
+function draw(cv, key, data, message) {
+    const blue = '#7ed5ff', white = '#f7fbff', muted = '#b7c8db', warm = '#ffb865';
+    const label = (s, x, y, size, color, align, max) => {
+        const o = { literal:true, font:'bold', align:align || 'left' };
+        const fit = Math.min(size, Math.floor(size * (max || 356) / Math.max(1, cv.textWidth(s, size, o))));
+        cv.text(s, x, y, fit, color, o);
+    };
+    const row = (name, s, y) => {
+        label(name, 55, y, 24, muted, 'left', 148);
+        label(s, 395, y, 30, white, 'right', 179);
+    };
+    const battery = key === HEALTH;
+    cv.roundRect(32, 75, 386, 342, 22, [6, 14, 25, 222]);
+    label(battery ? '12 V BATTERIES' : 'DPF REGENERATION', 55, 119, 26, blue);
+    cv.fillRect(55, 134, 340, 2, [117, 160, 201, 98]);
+    if (!data) { label(message, 225, 264, 28, muted, 'center'); return; }
+    if (battery) {
+        const main = data.main || {}, aux = data.aux || {};
+        label('Main charge', 55, 190, 26, muted);
+        label(value(main.soc, 0, '%'), 395, 193, 47, white, 'right');
+        row('Main voltage', value(main.volts, 2, ' V'), 234);
+        const direction = !Number.isFinite(main.amps) || Math.abs(main.amps) < 0.05 ? 'Main current' :
+            main.amps < 0 ? 'Charging' : 'Discharging';
+        row(direction, value(main.amps, 1, ' A', true), 275);
+        cv.fillRect(55, 295, 340, 1, [117, 160, 201, 98]);
+        row('Aux circuit', value(aux.volts, 2, ' V'), 338);
+        row('Aux DC/DC', value(aux.amps, 1, ' A', true), 383);
+    } else {
+        const hot = data.regen && data.regen !== 'NOT DETECTED';
+        label(data.regen || 'Status unknown', 55, 179, 30, hot ? warm : white);
+        row('Soot', value(data.sootG, 1, ' g'), 220);
+        row('Exhaust', value(data.tempC, 0, '\u00b0C'), 260);
+        row('Since regen', value(data.sinceKm, 0, ' km'), 300);
+        row('Next est.', value(data.nextKm, 0, ' km'), 342);
+        row('Drive time', elapsed(data.nextMin), 382);
+    }
+}
+module.exports = { create, draw };

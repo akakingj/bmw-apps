@@ -1,0 +1,195 @@
+'use strict';
+
+// Offline, using actual Cluster Functions archives. Pass unpacked release
+// directories if they are not under work/. No application code is executed.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+const zip = require('zlib');
+const keeper = require('../components/cluster-light-keeper-helper/files/keeper');
+const patch = require('../components/cluster-light-keeper-helper/files/cluster-patch');
+const names = ['full_map.js', 'app.js'];
+const pref = { enabled: true, speed: 'bold', feather: 96, x: -24, y: 16, health: true, dpf: true };
+const get = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const read = (f) => fs.readFileSync(f);
+function put(file, value) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.isBuffer(value) ? value : JSON.stringify(value));
+    if (process.platform !== 'win32' && path.basename(file) === 'settings.json') {
+        const uid = Number(path.basename(path.dirname(path.dirname(file))).slice(4));
+        fs.chownSync(file, uid, uid);
+        fs.chmodSync(file, 0o660);
+    }
+}
+
+function run(release) {
+    const pkg = get(path.join(release, 'package.json'));
+    assert.strictEqual(pkg.name, 'robertn_waze_cluster');
+    assert(['0.9.162', '0.9.163'].includes(pkg.version));
+    const input = (name) => read(path.join(release, 'javascript', name));
+    const stock = names.map(input);
+    const changed = names.map((name, i) => patch.build(name, stock[i]));
+    const gong = input('green_light.js');
+    const base = fs.realpathSync(os.tmpdir());
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(base, 'keeper-patch-')));
+    assert.strictEqual(path.dirname(root), base);
+    assert(path.basename(root).startsWith('keeper-patch-'));
+    const p = keeper.locations(root);
+    const home = path.join(p.oap, 'oap_12322');
+    const src = path.join(home, 'source', 'javascript');
+    const target = (name) => path.join(src, name);
+    const original = (name) => path.join(p.tool, 'original-' + name + '.json');
+    const clusterPkg = path.join(home, 'source', 'package.json');
+    const clusterData = path.join(home, 'data', 'settings.json');
+    const app = path.join(p.oap, 'oap_12323');
+    const settings = path.join(app, 'data', 'settings.json');
+    const choose = (choice) => put(settings, { keeperExtras: choice });
+    const install = (files) => names.forEach((name, i) => put(target(name), files[i]));
+    const expectFiles = (files) => names.forEach((name, i) =>
+        assert(read(target(name)).equals(files[i]), name + ' differs'));
+    const ops = { authorizeMini: (uid) => uid === 12322 };
+    const check = () => keeper.run(p, ops);
+    const green = { greenLightCodes: 'b', greenLightLearned: { green: 2, red: [0] }, mapZoom: 14 };
+    let patchedGong;
+    function expect(phase, files) {
+        const s = check();
+        assert.strictEqual(s.phase, 'watching');
+        assert.strictEqual(s.display.phase, phase);
+        assert.deepStrictEqual(get(p.status).display, s.display);
+        assert.strictEqual(s.gong, 'ready');
+        assert.strictEqual(s.mini, true);
+        assert.strictEqual(get(p.pin).profile, 'b');
+        assert.deepStrictEqual(get(clusterData), green);
+        const current = read(target('green_light.js'));
+        if (!patchedGong) {
+            assert(!current.equals(gong));
+            assert(current.includes('mini-client.js') && current.includes('SAMPLE_GONG'));
+            assert.strictEqual(get(p.gongBackup).original, gong.toString());
+            patchedGong = current;
+        } else assert(current.equals(patchedGong));
+        expectFiles(files);
+        return s;
+    }
+
+    const chown = fs.fchownSync, exec = cp.execFileSync, rename = fs.renameSync;
+    try {
+        if (process.platform === 'win32') fs.fchownSync = () => {};
+        cp.execFileSync = (command) => {
+            if (command === '/usr/bin/getfacl') return 'user::rw-\ngroup::r--\nother::r--\n';
+            if (command === '/usr/bin/setfacl') return Buffer.alloc(0);
+            throw new Error('Unexpected subprocess');
+        };
+        fs.mkdirSync(p.tool, { mode: 0o700 });
+        put(p.registry, { userId: 12322 });
+        put(clusterPkg, pkg);
+        put(clusterData, green);
+        put(target('kit/spec.json'), input('kit/spec.json'));
+        put(target('green_light.js'), gong);
+        // The gong interface is supplied by the MGU, not the release tarball.
+        put(path.join(home, 'someipInterfaces', 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json'),
+            { methods: { requestGong: { schema: { e: [
+                { n: 'duration', t: 'Enum', e: { SINGLE: 0 } },
+                { n: 'type', t: 'Enum', e: { SAMPLE_GONG: 16 } }
+            ] } } } });
+        install(stock);
+        // No companion settings -> original profile and gong maintenance only.
+        expect('off', stock);
+        put(path.join(path.dirname(p.registry), 'cluster_light_keeper.json'), { userId: 12323 });
+        put(path.join(app, 'source', 'package.json'), { name: 'cluster_light_keeper' });
+        choose({ enabled: 'true' });
+        expect('off', stock);
+        choose(pref);
+        put(clusterPkg, Object.assign({}, pkg, { version: '0.9.164' }));
+        expect('unsupported', stock);
+        put(clusterPkg, pkg);
+        // Even a single altered byte in the second file must block both writes.
+        const altered = Buffer.concat([stock[1], Buffer.from('\n')]);
+        put(target(names[1]), altered);
+        expect('unsupported', [stock[0], altered]);
+        for (const n of names) assert(!fs.existsSync(original(n)));
+        install(stock);
+
+        const priorStatus = read(p.status);
+        put(p.deployLock, {});
+        assert.deepStrictEqual(check(), { phase: 'deploying' });
+        assert(read(p.status).equals(priorStatus));
+        expectFiles(stock);
+        fs.unlinkSync(p.deployLock);
+
+        // Deployment begins just after the first atomic swap. The remaining
+        // source must stay stock until the lock disappears.
+        fs.renameSync = (from, to) => {
+            rename(from, to);
+            if (to === target(names[0])) put(p.deployLock, {});
+        };
+        try { expect('retry', [changed[0], stock[1]]); }
+        finally { fs.renameSync = rename; }
+        assert.strictEqual(check().phase, 'deploying');
+        fs.unlinkSync(p.deployLock);
+        assert.deepStrictEqual(expect('ready', changed).display.config, pref);
+        names.forEach((n, i) => {
+            const saved = get(original(n));
+            assert(zip.gunzipSync(Buffer.from(saved.gzip, 'base64')).equals(stock[i]));
+            assert(!changed[i].equals(stock[i]));
+        });
+        const ino = names.map((n) => fs.statSync(target(n)).ino);
+        choose({ enabled: true, feather: 999, speed: 'bogus', x: '24', y: 888 });
+        assert.deepStrictEqual(expect('ready', changed).display.config,
+            { enabled: true, feather: 40, speed: 'standard', x: 0, y: 0, health: false, dpf: false });
+        assert.deepStrictEqual(names.map((n) => fs.statSync(target(n)).ino), ino);
+
+        // Never roll back unknown edits or restore a corrupted backup.
+        choose({ enabled: false });
+        const manual = Buffer.concat([changed[0], Buffer.from('// local edit\n')]);
+        put(target(names[0]), manual);
+        expect('unsupported', [manual, changed[1]]);
+        install(changed);
+        const backup = original(names[1]), saved = read(backup);
+        fs.unlinkSync(backup);
+        expect('unsupported', changed);
+        put(backup, { gzip: zip.gzipSync(altered).toString('base64') });
+        expect('unsupported', changed);
+        put(backup, saved);
+        const order = [];
+        fs.renameSync = (from, to) => {
+            if (path.dirname(to) === src) order.push(path.basename(to));
+            rename(from, to);
+        };
+        try { expect('off', stock); }
+        finally { fs.renameSync = rename; }
+        assert.deepStrictEqual(order, ['app.js', 'full_map.js']);
+        expect('off', stock);
+
+        // A Store reinstall resets both the original sources and profile.
+        choose(pref);
+        expect('ready', changed);
+        install(stock);
+        put(clusterData, Object.assign({}, green, { greenLightCodes: 'auto' }));
+        put(target('green_light.js'), gong);
+        put(p.deployLock, {});
+        assert.strictEqual(check().phase, 'deploying');
+        assert.strictEqual(get(clusterData).greenLightCodes, 'auto');
+        assert(read(target('green_light.js')).equals(gong));
+        expectFiles(stock);
+        fs.unlinkSync(p.deployLock);
+        const restored = expect('ready', changed);
+        assert(restored.corrected && restored.gongPatched);
+        assert.strictEqual(restored.restored, 1);
+        assert.strictEqual(restored.lastRestored, pkg.version);
+        choose({ enabled: false });
+        expect('off', stock);
+        console.log('Keeper patch lifecycle passed:', pkg.version);
+    } finally {
+        fs.fchownSync = chown;
+        cp.execFileSync = exec;
+        fs.renameSync = rename;
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+}
+const explicit = process.argv.slice(2);
+const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163']
+    .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v)).filter(fs.existsSync);
+if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162 or 0.9.163 directories');
+releases.forEach(run);

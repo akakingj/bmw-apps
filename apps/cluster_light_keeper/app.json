@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
-  "description": "Plays POC when the light turns green and preserves your camera colour profile",
-  "version": "0.1.7",
+  "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
+  "version": "0.2.0",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.1.7"},
+  "requires": {"mgu-cluster-light-keeper": "0.2.0"},
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "Verify zero speed for the parked sound preview",
@@ -22,7 +22,15 @@
     }
   },
   "screens": [
-    {"name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false}
+    {
+      "name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false,
+      "buttons": [
+        ["BTN_VIEW", "Switch view"],
+        ["BTN_PREV", "Previous"],
+        ["BTN_NEXT", "Next"],
+        ["BTN_CHANGE", "Change"]
+      ]
+    }
   ],
   "settings": [
     {"key": "layout", "label": "Screen layout", "type": "choice", "default": "full", "options": [["full", "Full screen"]]},

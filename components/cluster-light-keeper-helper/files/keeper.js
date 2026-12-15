@@ -275,6 +275,69 @@ function maintainGong(p,t,stable,apply,mini) {
         return { phase:'error' };
     }
 }
+// Only a real Keeper installation may opt in. Never take a path, identifier,
+// code fragment or diagnostic command from the app's settings.
+function displaySettings(p) {
+    const reg = json(path.join(path.dirname(p.registry), 'cluster_light_keeper.json'), true);
+    if (!reg) return null;
+    const uid = Number(reg.value.userId);
+    if (!Number.isInteger(uid) || uid < 12203 || uid > 12450) throw new Error('Bad Keeper owner');
+    const home = path.join(p.oap, 'oap_' + uid);
+    const pkg = json(path.join(home, 'source', 'package.json'));
+    if (pkg.value.name !== 'cluster_light_keeper') throw new Error('Unexpected Keeper package');
+    const file = json(path.join(home, 'data', 'settings.json'), true);
+    if (!file) return null;
+    if (process.platform !== 'win32' && ![uid, 12201].includes(file.st.uid)) throw new Error('Bad Keeper settings owner');
+    return file;
+}
+
+function displayCheck(p, t, stable) {
+    try {
+        const settings = displaySettings(p);
+        const choice = settings && settings.value.keeperExtras;
+        if (!choice || typeof choice.enabled !== 'boolean') return { phase: 'off' };
+        const config = require('./cluster-preferences').config(choice);
+        const report = phase => ({ phase, config });
+        if (!['0.9.162', '0.9.163'].includes(t.version)) return report('unsupported');
+        const patch = require('./cluster-patch');
+        const zip = require('zlib');
+        const plan = [];
+        for (const name of Object.keys(patch.hashes)) {
+            const file = path.join(path.dirname(t.gongSource), name);
+            const read = () => fileSnapshot(file, 160 * 1024, true);
+            const current = read();
+            if (!current || (process.platform !== 'win32' &&
+                ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid)))) return report('unsupported');
+            const stock = patch.hash(current.raw) === patch.hashes[name];
+            if (stock && !config.enabled) continue;
+            const backup = path.join(p.tool, 'original-' + name + '.json');
+            const saved = json(backup, true);
+            if (saved && process.platform !== 'win32' && saved.st.uid !== 0) return report('error');
+            if (!stock && !saved) return report('unsupported');
+            const original = stock ? current.raw : zip.gunzipSync(Buffer.from(saved.value.gzip, 'base64'));
+            if (patch.hash(original) !== patch.hashes[name]) return report('unsupported');
+            const patched = patch.build(name, original);
+            if (!stock && !current.raw.equals(patched)) return report('unsupported');
+            if (stock === config.enabled) plan.push({file, read, current, backup, original,
+                next: config.enabled ? patched : original});
+        }
+        // Both originals validated before any edits. Map first, app last;
+        // shutdown reverses that order. A half-applied pair is inert and retryable.
+        const safe = () => stable() && same(settings, displaySettings(p));
+        if (!config.enabled) plan.reverse();
+        if (plan.length && !safe()) return report('retry');
+        if (config.enabled) plan.forEach(item => record(p, item.backup,
+            {gzip:zip.gzipSync(item.original).toString('base64')}, 0o600));
+        for (const item of plan) {
+            if (!replaceFile(p, t.uid, item.file, item.current, item.next, safe, item.read)) return report('retry');
+        }
+        return report(config.enabled ? 'ready' : 'off');
+    } catch (e) {
+        console.error('Cluster Light Keeper: display check failed: ' + (e.code || e.message));
+        return { phase:'error' };
+    }
+}
+
 function status(p,phase,version,pinned,details) {
     const s = { phase, version:version||null, pinned:!!pinned, profile:pinned?'Green 2, red 0':null };
     if (details) Object.assign(s,details);
@@ -305,8 +368,9 @@ function run(p, ops) {
         ops&&ops.authorizeMini ? ops.authorizeMini(t.uid) :
         p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeMini(t.uid));
     const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong,mini);
+    const display=displayCheck(p,t,()=>stableInstall(false));
     const report=(phase,pinned,details)=>{
-        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini},details));
+        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,display},details));
         return gong.patched?Object.assign({gongPatched:true},s):s;
     };
     if(!t.compatible)return report('unsupported',pin);
