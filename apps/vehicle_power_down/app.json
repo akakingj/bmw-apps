@@ -1,0 +1,35 @@
+{
+  "id": "vehicle_power_down",
+  "title": "Vehicle Power Down",
+  "description": "Request parked shutdown from iDrive after checking Park, brake, engine and speed. Paired to the enrolled BMW only.",
+  "version": "0.1.1",
+  "vendor": "alexp50",
+  "loggingId": "OAPD",
+  "iconGlyph": "OFF",
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {"statusCarSpeed2": "r"},
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Vehicle Power Down",
+      "settingsTab": false,
+      "buttons": [
+        ["BTN_CHECK", "Check vehicle"],
+        ["BTN_CANCEL", "Cancel"],
+        ["BTN_POWER_DOWN", "Power down"]
+      ]
+    }
+  ],
+  "config": {
+    "fullScreenRequired": true,
+    "vehicleVerifier": "a3e566440851bf27c2435d9d25e51616:9305672bfabebbe9ca5aef3e715b116fd53d595ceb6ed369eda186801f7f1193"
+  },
+  "bundleOapSdk": false
+}
