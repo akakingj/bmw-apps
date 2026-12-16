@@ -6,7 +6,6 @@ const {Recorder,play}=require('../kit/runtime/record');
 const {Canvas}=require('../kit/runtime/canvas');
 const {createMonitor}=require('../apps/cluster_light_keeper/power-monitor');
 const {render}=require('../apps/cluster_light_keeper/power-view');
-const {readLoads}=require('../apps/cluster_light_keeper/power-loads');
 const {readBatteries}=require('../components/cluster-light-keeper-helper/files/batteries');
 const {readAux}=require('../apps/cluster_light_keeper/power-aux');
 
@@ -21,13 +20,13 @@ const replies={
     '2e:e2d8':'62e2d800',
     '2e:da5b':'62da5b01230071',
     '2e:db0c':'62db0c510a78007faa902ee0000007c102'+'41'.repeat(24),
-    '12:43fe':'6243fe01f4', '12:56e3':'6256e387cf', '12:4a9d':'624a9d46',
-    '12:4256':'62425604', '12:491a':'62491a05', '12:4927':'62492719', '12:4933':'62493323',
-    '40:d074':'62d0740101500201', '40:6ab1':'626ab10000300000002ee000000120ffffffff'
+    '40:d074':'62d0740000000101',
+    '40:d542':'62d542'+'00'.repeat(29)+'fdfdfd'
 };
 async function run(){
     let now=0, readTime=0, visible=true, park={}, delay=null;
     const calls=[];
+    let cabin={climate:false,seats:false,screens:false};
     const diag={async physical(ecu,sid,bytes,timeout,accept,opt){
         const id=ecu.toString(16)+':'+Buffer.from(bytes).toString('hex');
         calls.push({id,sid,opt});
@@ -36,16 +35,16 @@ async function run(){
         const frame=Array.from(Buffer.from(replies[id] || '7f2231','hex'));
         return accept(frame) ? frame : null;
     }};
-    const monitor=createMonitor({diag, readBatteries, readAux, readLoads, redraw(){}, clock:()=>now,
-        visible:()=>visible, readPark:async()=>park, readCabin:async()=>['Front blower · 4','Rear blower · 3','Driver heat · 2','Rear window heating','Right rear screen']});
+    const monitor=createMonitor({diag, readBatteries, readAux, redraw(){}, clock:()=>now,
+        visible:()=>visible, readPark:async()=>park, readCabin:async()=>cabin});
     const sample=()=>monitor.state().sample;
     const step=async(ms=5000)=>{now+=ms;await monitor.poll();};
-    function preview(name,index=0) {
+    function preview(name) {
         const cv=new Recorder(1600,520);
         cv.own=true;
         cv.clear('#0b0d10');
-        render(cv,monitor.state(),index,()=>{},()=>{});
-        assert.deepStrictEqual(cv.targets.map(t=>t.key),monitor.state().reason ? ['BATTERIES'] : ['BATTERIES','LOADS']);
+        render(cv,monitor.state(),()=>{});
+        assert.deepStrictEqual(cv.targets.map(t=>t.key),['BATTERIES']);
         if(!process.argv[2]) return;
         const canvas=new Canvas(cv.w,cv.h);
         play(cv.words(),canvas);
@@ -55,14 +54,14 @@ async function run(){
     assert.strictEqual(sample().rate.minutes,null);
     assert.strictEqual(sample().main.soh,97);
     assert.strictEqual(sample().aux.chargeAh,291);
-    assert.strictEqual(sample().loads.length,5);
+    assert.deepStrictEqual(sample().cabin,{climate:false,seats:false,wheel:false,lights:false,screens:false});
     assert.strictEqual(sample().seconds,1177);
     const count=calls.length;
     await step(4999);
     assert.strictEqual(count,calls.length);
     await step(1); await step(); await step();
     assert(Math.abs(sample().rate.minutes-60)<1e-6);
-    preview('main'); preview('cabin',1);
+    preview('main');
     // Simulate 15 minutes of consecutive BUM readings. A 2 Ah delta
     // does not establish direction with two whole-Ah counters.
     for(let i=1;i<=180;i++){
@@ -76,6 +75,8 @@ async function run(){
     await step();
     assert.strictEqual(sample().trend,null,'a reset is not a sudden charge');
     replies['12:40c6']='6240c6389aff340801';
+    cabin={climate:true,seats:false,screens:true};
+    replies['40:d542']='62d54200000001'+'00'.repeat(28);
     replies['2e:e2d8']='62e2d801';
     replies['40:db2e']='62db2efffe';
     await step();
@@ -93,43 +94,19 @@ async function run(){
     assert.strictEqual(sample().rate.minutes,0);
     await step(13000);
     assert.strictEqual(sample().rate.avg,null);
-    // Power data is optional: preserve the fresh battery sample while a
-    // partial, refused or slow scan clears the last ranking.
     replies['12:40b6']='6240b6033406680a00010101';
-    replies['40:db2e']='62db2e0499';
-    const allMeters={...replies};
-    for (const id of ['12:4a9d','12:4256','12:491a','12:4927','12:4933','40:6ab1']) delete replies[id];
-    replies['12:43fe']='6243fe0000';
-    replies['12:56e3']='6256e37fff';
+    delete replies['40:d542'];
+    replies['40:d074']='62d0740101500201';
+    cabin={climate:null,seats:true,screens:false};
     await step();
-    assert.strictEqual(sample().coverage,3);
-    assert.deepStrictEqual(sample().loads.map(r=>r.name),['Steering heater']);
-    preview('partial');
-    delete replies['40:d074'];
-    await step();
-    assert.strictEqual(sample().coverage,2);
-    assert.deepStrictEqual(sample().loads,[]);
-    preview('idle');
-    delete replies['12:43fe'];
-    delete replies['12:56e3'];
-    await step();
-    assert.strictEqual(sample().coverage,0);
+    assert.deepStrictEqual(sample().cabin,{climate:null,seats:true,screens:false,wheel:true,lights:null});
     assert.strictEqual(sample().main.soc,81);
-    assert.strictEqual(sample().issue,'Refused (NRC 31)');
-    preview('unavailable');
-    const beforeSlow=calls.length;
-    readTime=750;
+    preview('partial');
+    readTime=870;
     await step();
     readTime=0;
     assert(sample() && !monitor.state().reason);
-    const slowMeters=calls.slice(beforeSlow+8).map(c=>c.id);
-    assert.deepStrictEqual(slowMeters,['12:43fe','12:56e3'],'reserve time for cabin readings');
-    Object.assign(replies,allMeters);
-    const afterSlow=calls.length;
-    await step();
-    assert.strictEqual(calls[afterSlow+8].id,'40:d074','start with the first skipped meter');
-    assert.strictEqual(sample().coverage,9);
-    assert.strictEqual(sample().issue,undefined);
+    assert.strictEqual(sample().cabin.lights,null);
     park={controlParkConsumer:'VORANKUENDIGUNG_ABSCHALTUNG_STANDVERBRAUCHER'};
     const n=calls.length;
     await step(); await step();

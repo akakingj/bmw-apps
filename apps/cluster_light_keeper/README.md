@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.1** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.2** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.1 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.2 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -32,17 +32,13 @@ Open **Vehicle power → Battery monitor**. It reads while this page has focus, 
 - **Main battery** shows battery charge, reported health, voltage, direction, current and net watts. The mean uses up to one minute of readings. A change of direction or a gap resets the mean.
 - **Est. to PoN** means time to BMW’s upper starting reserve at the present discharge rate. It needs four consistent samples over at least 15 seconds and the car’s valid reserve margin in Ah. A dash means no estimate. It is not a prediction of loss of starting ability or an exact time when the car will shut down. **Accessory timer** shows the separate terminal 30B run-on time when BMW supplies a finite value.
 - **Auxiliary battery** adapts to the reported power control unit. BUM shows auxiliary rail voltage, converter current and whole-Ah charge and discharge counters since reset. After at least 15 minutes of continuous readings, a net change above 2 Ah allows a conservative average current range instead of the counters. LTO can report charge, health, voltage and signed battery current. Its sign is shown as reported. Converter amps are not net battery amps.
-- **Top 5 consumers** ranks positive loads among nine channels: fuel pump, glow system, cooling fan, oil separator, three coolant pumps, steering wheel heater and front wipers. An asterisk marks watts calculated from current and main battery voltage. Some channels may be unavailable. The list is not the full vehicle draw and need not equal net battery power.
-- Each meter is queried individually. If a scan runs out of time, the next starts with the first skipped meter. The count at the bottom includes valid zeros. **Reporting meters show 0 W** applies only to the meters that answered. **No meters reporting** means no usable readings; check the reason beside the channel count. If the ranking is empty, the panel also shows up to three active cabin settings without assigning watts.
-- **Cabin settings** lists reported blower, heater, ventilation, massage and screen activity separately. The button cycles through extra pages and back to the ranked list.
+- **Consumer status** shows climate, seat heaters, steering wheel heating, rear screens and exterior lights together. An orange **On** means at least one monitored function in that group is on. **Off** requires explicit off readings. **Unavailable** means there was not enough information to tell. These are switch states, not measured watts.
 
-These previews use simulated values. Vehicle-specific availability is unconfirmed.
+These previews use simulated values.
 
 ![Vehicle power menu](../../docs/cockpit-060/power-idle.png)
-![Battery monitor and ranked loads](../../docs/cockpit-060/battery-main.png)
-![Idle meters with active cabin settings](../../docs/cockpit-061/battery-idle.png)
-![Charging and LTO layout](../../docs/cockpit-060/battery-charge.png)
-![Active cabin settings](../../docs/cockpit-060/battery-cabin.png)
+![Battery monitor and consumer status](../../docs/cockpit-062/battery-main.png)
+![Charging and LTO layout](../../docs/cockpit-062/battery-charge.png)
 
 ## Screen previews
 

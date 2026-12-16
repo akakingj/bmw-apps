@@ -21,7 +21,6 @@ const imports = {
     './power-monitor': require(root + 'power-monitor'),
     './power-view': require(root + 'power-view'),
     './power-cabin': require(root + 'power-cabin'),
-    './power-loads': require(root + 'power-loads'),
     './power-aux': require(root + 'power-aux'),
     './batteries': require('../components/cluster-light-keeper-helper/files/batteries'),
 };
@@ -107,7 +106,7 @@ async function simulate(own) {
     tick();
     if (own) assert.deepStrictEqual(frame.targets.map(t=>t.key),['BATTERIES']);
     else assert(shown.BTN_BATTERIES && !shown.BTN_CHECK && !shown.BTN_POWER_DOWN);
-    assert(!enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN && !enabled.BTN_LOADS);
+    assert(!enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN);
     await buttons.BTN_CHECK();
     await buttons.BTN_POWER_DOWN();
     assert.strictEqual(b.calls.length,0,'a BMW load warning must not initiate any diagnostics');
@@ -170,6 +169,49 @@ async function simulate(own) {
     assert.strictEqual(binds, 2, 'one transport and one speed proxy per app');
 }
 
-Promise.all([simulate(true), simulate(false)]).then(() => {
+// The native diagnostic proxy can bind before it is available. The first
+// request must wait, and leaving during that wait must cancel it entirely.
+async function delayedStartup(leave) {
+    let ready=false, receive, bound;
+    const waiting=new Promise(resolve=>{bound=resolve;});
+    const requests=[];
+    const signals={
+        async proxy(iface) {
+            if (iface.endsWith('Vehicle2')) return {getValue:async()=>({})};
+            if (!iface.endsWith('InternalTasu')) throw Error('Optional provider');
+            return {isAvailable:()=>ready};
+        },
+        async on(_,event,fn){receive=fn;},
+        async onAvailable(_,fn){fn(false);bound();},
+        async call(_,method,p) {
+            requests.push({ready,service:p.serviceID});
+            const did=p.udsData.toString('hex');
+            const reply=did==='40c6'?'6240c630ae00140801':'7f2231';
+            receive({udsResponse:Buffer.concat([Buffer.from([0,0,0,0,0,0,p.targetAddress,0,0]),Buffer.from(reply,'hex')])});
+            return 'NO_ERROR';
+        }
+    };
+    const pg=page.exports.createPowerPage({signals,spec:{},ui:{enabled(){},text(){}},
+        log:{info(){},warn(){}}},()=>true,()=>{});
+    pg.batteries();
+    const first=pg.tick();
+    await waiting;
+    await wait(10);
+    if(leave) pg.invalidate();
+    ready=true;
+    await first;
+    assert(requests.every(r=>r.ready && r.service===0x22),'wait before reading');
+    if(leave) assert.strictEqual(requests.length,0);
+    else {
+        assert(requests.length>0);
+        const cv=new Recorder(1600,520),labels=[];
+        cv.text=label=>labels.push(label);
+        pg.render(cv);
+        assert(labels.includes('Consumer status') && labels.includes('12.46 V'));
+        assert.strictEqual(labels.filter(label=>label==='Unavailable').length,5);
+    }
+}
+
+Promise.all([simulate(true), simulate(false), delayedStartup(true), delayedStartup(false)]).then(() => {
     console.log('Keeper Power: touch and bar, interruption, recheck, and single-send passed.');
 }).catch(err => { console.error(err); process.exitCode = 1; });

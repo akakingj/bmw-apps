@@ -92,53 +92,58 @@ function estimate(cv,s,age) {
     cv.text('BMW 30B run-on time',528,482,26,T.dim);
 }
 
-function consumers(cv,s,cabinPage,change) {
-    const cabin=s?s.cabin:[], pages=Math.max(1,Math.ceil(cabin.length/5));
-    const page=Math.min(cabinPage,pages);
-    const rows=page ? cabin.slice((page-1)*5,page*5) : s?s.loads:[];
-    const title=page?'Active cabin settings':'Top 5 consumers';
-    cv.text(title,1020,124,34,T.text);
-    if (page && pages>1) cv.text(page+' / '+pages,1566,123,26,T.dim,RIGHT);
-    rows.forEach((v,i)=>{
-        const y=188+58*i;
-        UI.rule(cv,1005,y-39,576);
-        if (page) {
-            cv.circle(1029,y-9,5,T.orange);
-            UI.fit(cv,v,1054,y,31,510,T.text);
-        } else {
-            cv.text(String(i+1),1020,y,28,T.dim);
-            UI.fit(cv,v.name,1065,y,30,306,T.text);
-            const watts=v.watts<0.1?'< 0.1 W':amt(v.watts,'W',1);
-            UI.fit(cv,watts+(v.kind==='Calculated'?' *':''),1567,y,30,181,T.text,RIGHT);
+const CONSUMERS = [
+    ['climate','Climate'],
+    ['seats','Seat heaters'],
+    ['wheel','Steering wheel heating'],
+    ['screens','Rear screens'],
+    ['lights','Exterior lights']
+];
+
+function consumerIcon(cv,key,x,y,ink) {
+    if (key==='climate') {
+        for(let i=0;i<4;i++) {
+            const a=i*Math.PI/2, c=Math.cos(a), s=Math.sin(a);
+            const blade=[[2,6],[9,9],[16,8],[20,3],[16,-6],[6,0]];
+            cv.quad(blade.slice(0,4).map(([dx,dy])=>[x+c*dx-s*dy,y+s*dx+c*dy]),ink);
+            cv.quad([blade[0],blade[3],blade[4],blade[5]].map(([dx,dy])=>[x+c*dx-s*dy,y+s*dx+c*dy]),ink);
         }
-    });
-    const emptyMeters=s && !page && !rows.length;
-    if (emptyMeters) {
-        const idle=s.coverage>0;
-        cv.text(idle?'Reporting meters show 0 W.':'No meters reporting.',1020,190,30,idle?T.text:T.amber);
-        if (cabin.length) {
-            UI.rule(cv,1005,220,576);
-            cv.text('Active settings · power unknown',1020,260,27,T.dim);
-            cabin.slice(0,3).forEach((value,i)=>{
-                cv.circle(1029,297+i*53,5,T.orange);
-                UI.fit(cv,value,1054,307+i*53,30,510,T.text);
-            });
+        cv.circle(x,y,4,ink);
+    } else if (key==='seats') {
+        cv.polyline([[x-18,y-16],[x-11,y+10],[x-6,y+14],[x+18,y+14]],4,ink);
+        for (const d of [-3,5,13]) cv.polyline([[x+d,y+6],[x+d-2,y],[x+d+1,y-7],[x+d-1,y-13]],2.5,ink);
+    } else if (key==='wheel') {
+        cv.arc(x,y,17,20,0,360,ink);
+        cv.polyline([[x-17,y-3],[x-6,y-2],[x,y+3],[x+6,y-2],[x+17,y-3]],3,ink);
+        cv.circle(x,y+1,6,ink);
+        cv.line(x,y+3,x,y+18,3,ink);
+    } else if (key==='screens') {
+        for (const d of [-12,12]) {
+            cv.strokeRoundRect(x+d-10,y-11,20,18,3,2.5,ink);
+            cv.line(x+d-6,y+12,x+d+6,y+12,2.5,ink);
         }
-    } else if (!rows.length) {
-        UI.lines(cv,!s?'Waiting for readings…':'No active settings reported.',1020,212,29,532,T.dim);
+    } else {
+        cv.arc(x+5,y,13,16,0,180,ink);
+        cv.line(x+5,y-15,x+5,y+15,3,ink);
+        for(const d of [-9,0,9]) cv.line(x-18,y+d+3,x-2,y+d-1,2.8,ink);
     }
-    const note=page?'Reported settings only. No wattage.':
-        !s?'Only reported electrical loads are ranked.':
-        s.coverage+' of 9 channels'+(!emptyMeters?'   ·   * calculated from amps':s.issue?'   ·   '+s.issue:'');
-    UI.rule(cv,1005,450,576);
-    UI.fit(cv,note,1020,491,26,550,T.dim);
-    UI.keyFace(cv,988,0,612,73,false);
-    cv.text(!page?'Cabin settings':page<pages?'More cabin settings':'Top 5 consumers',1020,49,32,T.text);
-    UI.arrow(cv,1555,37,'right',T.orange);
-    if(cv.own) cv.target(988,0,612,73,change,'LOADS',2);
 }
 
-function render(cv,state,cabinPage,back,change) {
+function consumers(cv,s) {
+    cv.text('Consumer status',1020,49,35,T.text);
+    UI.rule(cv,989,72,611);
+    CONSUMERS.forEach(([key,label],i)=>{
+        const y=118+i*89;
+        const state=s && s.cabin[key];
+        const value=!s ? dash : state===true?'On':state===false?'Off':'Unavailable';
+        if(i) UI.rule(cv,1006,y-45,576);
+        consumerIcon(cv,key,1039,y,state===true?T.orange:T.dim);
+        cv.text(label,1086,y+11,31,T.text);
+        UI.fit(cv,value,1568,y+11,31,168,state===true?T.orange:state===false?T.text:T.dim,RIGHT);
+    });
+}
+
+function render(cv,state,back) {
     const {sample:s,age,reason,busy}=state;
     UI.panel(cv,0,73,987,306);
     if (!reason) UI.divider(cv,494,73,445);
@@ -157,7 +162,7 @@ function render(cv,state,cabinPage,back,change) {
         auxiliary(cv,s);
         estimate(cv,s,age);
     }
-    if (!reason) consumers(cv,s,cabinPage,change);
+    if (!reason) consumers(cv,s);
     else UI.lines(cv,'Readings cleared',1020,124,34,548,T.dim);
     UI.divider(cv,987,0,520);
 }

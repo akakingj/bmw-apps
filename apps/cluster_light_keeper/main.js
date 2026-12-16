@@ -255,9 +255,7 @@ mgu.run({start(ctx) {
         const [field, , values] = FIELDS[cursor];
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
-    const monitorButtons = ['BTN_BATTERIES','BTN_LOADS'];
     ui.onClick('BTN_BATTERIES', () => page === 'power' && power.batteries());
-    ui.onClick('BTN_LOADS', () => page === 'power' && power.nextLoads());
     const powerActions = {BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
     for (const id of Object.keys(powerActions)) {
         ui.enabled(id, false);
@@ -266,7 +264,7 @@ mgu.run({start(ctx) {
         });
     }
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
-    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, monitorButtons, Object.keys(powerActions))) ctx.hideButton(id);
+    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
@@ -308,7 +306,6 @@ mgu.run({start(ctx) {
                 ui.visible('BTN_CABIN', !!subpage);
                 ui.visible('BTN_STOP', subpage === 2);
                 ui.visible('BTN_BATTERIES', page === 'power');
-                ui.visible('BTN_LOADS', monitor);
                 for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power' && !monitor);
             }
             ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Display settings');

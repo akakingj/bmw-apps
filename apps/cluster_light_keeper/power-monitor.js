@@ -1,5 +1,7 @@
 'use strict';
 
+const {bodyStatus}=require('./power-cabin');
+
 // BMW G12: D83BX7C0 BZEDIAG_STARTFAEHIGKEITSGRENZE and BDC_G11
 // NACHLAUFZEIT_KLEMME_30B. These two limits are independent.
 const READ = {maxRetries:0, callTimeoutMs:850, pendingTimeoutMs:900, hardTimeoutMs:1000};
@@ -11,7 +13,7 @@ async function field(diag, ecu, did, size) {
     const matches = u => u && u[0]===0x62 && u[1]===id[0] && u[2]===id[1];
     const u = await diag.physical(ecu,0x22,id,750,
         x => matches(x) || (x && x[0]===0x7f && x[1]===0x22), READ);
-    return matches(u) && u.length===size+3 && u.every(b => Number.isInteger(b) && b>=0 && b<=255) ? u.slice(3) : null;
+    return matches(u) && [].concat(size).includes(u.length-3) && u.every(b => Number.isInteger(b) && b>=0 && b<=255) ? u.slice(3) : null;
 }
 
 function reserveAh(data) {
@@ -84,12 +86,10 @@ function powerWarning(v) {
 // Triggered by the visible screen's tick only; no background timer, wakeup,
 // session change or diagnostic write. A pending read is never overlapped.
 function createMonitor(opts) {
-    const {diag, visible, redraw, readBatteries, readLoads, readAux, readCabin, readPark} = opts;
+    const {diag, visible, redraw, readBatteries, readAux, readCabin, readPark} = opts;
     const clock=opts.clock || Date.now;
     let trend=counters(), rate=rateWindow(), generation=0, busy=false, sample=null, reason='', due=0, lastAge=-1;
-    let nextMeter=0;
     function reset() {
-        nextMeter=0;
         generation++;
         sample=null;
         reason='';
@@ -147,16 +147,19 @@ function createMonitor(opts) {
             const health=await field(reader,0x12,0x40b5,22);
             main.soh=health && health[19]<=100 && health[20]<=100 ? health[19] : null;
             const aux=await readAux(reader,active);
-            // Leave time for one in-flight request plus the cabin snapshot.
-            // A silent meter must never cost us the battery sample.
-            const loadDeadline=Math.min(now+6800,clock()+2750);
-            const {coverage,loads,issue,next}=await readLoads(reader,active,main.volts,()=>clock()<loadDeadline,nextMeter);
+            // Keep TASU requests serial. Cabin getters run independently on
+            // SOME/IP; one missing body field cannot discard battery data.
+            const cabinRead=readCabin(active);
+            async function optional(did,size) {
+                if (!active() || clock()-now>=7650) return null;
+                try { return await field(reader,0x40,did,size); } catch (_) { return null; }
+            }
+            const wheel=await optional(0xd074,5);
+            const lights=await optional(0xd542,[19,32]);
+            const cabin=Object.assign({},await cabinRead,bodyStatus(wheel,lights));
             if (!active()) throw Error('Expired');
-            const cabin=await readCabin(active);
-            if (!active()) throw Error('Expired');
-            nextMeter=next || 0;
             sample={at,main,rail,aux,trend:trend(at,aux),margin,seconds:seconds>=65534 ? null : seconds,
-                rate:rate(at,main.amps,margin),coverage,loads,issue,cabin};
+                rate:rate(at,main.amps,margin),cabin};
         } catch (_) {
             if (current()) {sample=null;reason='Readings unavailable';}
         } finally {

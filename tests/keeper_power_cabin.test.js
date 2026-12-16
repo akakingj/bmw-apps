@@ -1,83 +1,119 @@
 'use strict';
 
 const assert = require('assert');
-const {createCabin} = require('../apps/cluster_light_keeper/power-cabin');
+const {createCabin, bodyStatus} = require('../apps/cluster_light_keeper/power-cabin');
 
-async function run() {
-    const values = {
-        statusACFront: {statusOnDR:'EIN',statusOnPS:'AUS'},
-        statusAirConditionDRStatus: {statusBlowerSettingDR:12,statusBlowerAutomaticDR:'GEBLAESEAUTOMATIK_AUS'},
-        statusAirConditionPSStatus: {statusBlowerSettingPS:24,statusBlowerAutomaticPS:'GEBLAESEAUTOMATIK_AUS'},
-        statusACFond2: {statusOn2Tier:'EIN',statusModeAirConditioning2Tier:'AUS',statusManualBlowerLevel2RowOfSeats:'STUFE_3'},
-        statusACFrontFunctions: {statusDefrost:'DEFROST_EIN'},
-        statusAirConditionParkFunctions: {statusBlower:'GEBLAESE_EIN'},
-        returnRearWindowHeating: {statusRearWindowHeating:'ON'},
-        statusSteeringWheelHeating: {actualIntensityLevel:0,configuredIntensityLevel:2},
-        statusSeatHeatingDR: {statusSeatHeaterDR:2},
-        statusSeatHeatingPS: {statusSeatHeaterPS:15},
-        statusSeatClimatePSR: {statusSeatClimatePSR:'STUFE_1'},
-        statusSeatClimateDRR: {statusSeatClimateDRR:'SIGNAL_UNGUELTIG'},
-        statusSeatMassageRL: {statusMassageRLH:'MASSAGE_INAKTIV',statusIntensityPneumaticSeatRLH:'STUFE_3'},
-        statusSeatMassageRR: {statusMassageRRH:'MASSAGE_AKTIV'},
-        powerStateDetailedLeft:'FULL_ON_USER_ON',
+const unknown = {climate:null, seats:null, screens:null};
+const off = {climate:false, seats:false, screens:false};
+const zones = ['DR','PS','DRR','PSR'];
+
+// A stored blower level is not evidence that the climate system is running.
+function idle() {
+    const data = {
+        statusACFront:{statusOnDR:'AUS', statusOnPS:'AUS'},
+        statusACFond2:{statusOn2Tier:'AUS', statusOn3Tier:'AUS',
+            statusManualBlowerLevel2RowOfSeats:'STUFE_3', statusManualBlowerLevel3RowOfSeats:'STUFE_9'},
+        statusAirConditionParkFunctions:{statusIndependentVentilate:'STANDLUEFTEN_AUS',
+            statusParkHeater:'STANDHEIZUNG_AUS', statusBlower:'SIGNAL_UNGUELTIG'},
+        powerStateDetailedLeft:'SHUTDOWN_MODE_USER_OFF',
         powerStateDetailedRight:'FETRAWE_USER_OFF'
     };
-    let opens = 0, active = true, disconnected = false;
-    const calls = [];
+    for (const zone of zones) data['statusSeatHeating'+zone] = {['statusSeatHeater'+zone]:0};
+    return data;
+}
+
+async function run() {
+    let values = idle();
     const cabin = createCabin({
         async proxy(iface,instance) {
-            opens++;
-            const screens = iface.endsWith('.LifecycleRSE');
             return {
-                isAvailable:()=>!disconnected,
-                async getValue(field,timeout) {
-                    calls.push({field,timeout,instance,screens});
-                    if (!(field in values)) throw new Error('Unsupported');
+                isAvailable:()=>true,
+                async getValue(field) {
+                    const rear = field.startsWith('powerStateDetailed');
+                    if ((rear && !iface.endsWith('.LifecycleRSE')) || instance !== (rear?'Rear':'1'))
+                        throw Error('Wrong provider');
+                    if (!(field in values)) throw Error('Missing reading');
                     return values[field];
                 }
             };
         }
     });
-    const read = () => cabin.read(()=>active);
-    assert.deepStrictEqual(await read(),['Front blower · 4','Rear blower · 3','Front defrost',
-        'Rear defrost','Driver heat · 2','Right rear vent · 1','Left rear screen','Right massage']);
-    assert(calls.every(c => c.timeout > 0 && c.timeout <= 1000 && c.instance === (c.screens?'Rear':'1')));
-    const first = opens;
-    for(const k of Object.keys(values)) delete values[k];
-    values.statusACFond2 = {statusOn2Tier:'AUS',statusModeAirConditioning2Tier:'EIN',statusManualBlowerLevel2RowOfSeats:'STUFE_8'};
-    values.statusAirConditionParkFunctions = {statusBlower:'GEBLAESE_EIN',statusParkHeater:'STANDHEIZUNG_EIN'};
-    values.returnRearWindowHeating = {statusRearWindowHeating:'OVERLOAD',rearWindowHeating:true};
-    values.statusSteeringWheelHeating = {actualIntensityLevel:1};
-    assert.deepStrictEqual(await read(),['Parked blower','Parking heater','Steering wheel heat']);
-    assert.strictEqual(opens,first,'reused the proxies without caching any readings');
-    disconnected = true;
-    const before = calls.length;
-    assert.deepStrictEqual(await read(),[]);
-    assert.strictEqual(calls.length,before);
-    active = false;
-    assert.deepStrictEqual(await read(),[]);
-    assert.strictEqual(calls.length,before);
-    active = true;
-    let sent = 0;
-    const interrupt = createCabin({proxy:async()=>({async getValue() {
-        sent++;
-        active = false;
-        return {statusOnDR:'EIN',statusSeatHeaterDR:2};
-    }})});
-    assert.deepStrictEqual(await interrupt.read(()=>active),[]);
+    const read = () => cabin.read(()=>true);
+    assert.deepStrictEqual(await read(),off);
+    for (const [field,key,on] of [
+        ['statusACFront','statusOnDR','EIN'],
+        ['statusACFront','statusOnPS','EIN'],
+        ['statusACFond2','statusOn2Tier','EIN'],
+        ['statusACFond2','statusOn3Tier','EIN'],
+        ['statusAirConditionParkFunctions','statusParkHeater','STANDHEIZUNG_EIN'],
+        ['statusAirConditionParkFunctions','statusIndependentVentilate','STANDLUEFTEN_EIN']
+    ]) {
+        values = idle();
+        values[field][key] = 'SIGNAL_UNBEFUELLT';
+        assert.strictEqual((await read()).climate,null,key+' invalid');
+        values = {[field]:{[key]:on}};
+        assert.strictEqual((await read()).climate,true,key+' active');
+    }
+    values = idle();
+    values.statusAirConditionParkFunctions.statusBlower = 'GEBLAESE_EIN';
+    assert.strictEqual((await read()).climate,true);
+    for (const zone of zones) {
+        values = idle();
+        values['statusSeatHeating'+zone]['statusSeatHeater'+zone] = 15;
+        assert.strictEqual((await read()).seats,null,zone+' uninitialised');
+        delete values['statusSeatHeating'+zone];
+        assert.strictEqual((await read()).seats,null,zone+' absent');
+    }
+    for (const n of [1,2,3]) {
+        values = {statusSeatHeatingPSR:{statusSeatHeaterPSR:n}};
+        assert.strictEqual((await read()).seats,true);
+    }
+    for (const state of ['FULL_ON_USER_ON','ENTERTAINMENT_MODE_USER_ON','WELCOME_SCREEN']) {
+        values = {powerStateDetailedRight:state};
+        assert.strictEqual((await read()).screens,true);
+    }
+    values = {...idle(),powerStateDetailedLeft:'SIGNAL_INVALID'};
+    assert.strictEqual((await read()).screens,null);
+    values = {};
+    assert.deepStrictEqual(await read(),unknown,'no stale readings after a failed poll');
+
+    // The rear provider can come online just after initialisation.
+    let ready = false;
+    const delayed = createCabin({async proxy(iface) {
+        if (!iface.endsWith('.LifecycleRSE')) throw Error('Optional provider missing');
+        setTimeout(()=>{ready=true;},10);
+        return {isAvailable:()=>ready, async getValue() { return ready?'SHUTDOWN_MODE_USER_OFF':null; }};
+    }});
+    assert.deepStrictEqual(await delayed.read(()=>true),{...unknown,screens:false});
+    let active = true, sent = 0;
+    const interrupted = createCabin({async proxy() {
+        return {isAvailable:()=>true, async getValue(field) {
+            sent++;
+            active=false;
+            return idle()[field];
+        }};
+    }});
+    assert.deepStrictEqual(await interrupted.read(()=>active),unknown);
+    assert.deepStrictEqual(await interrupted.read(()=>active),unknown);
     assert.strictEqual(sent,1,'no requests after cancellation');
-    let release, lateCalls = 0;
-    const partial = createCabin({
-        async proxy(iface) {
-            if (iface.endsWith('.ClimateMaster')) return new Promise(resolve => { release = resolve; });
-            return {async getValue(field) { return field === 'powerStateDetailedRight' ? 'ENTERTAINMENT_MODE_USER_ON' : null; }};
-        }
-    });
-    assert.deepStrictEqual(await partial.read(()=>true),['Right rear screen']);
-    release({getValue(){ lateCalls++; }});
-    await new Promise(resolve => setImmediate(resolve));
-    assert.strictEqual(lateCalls,0,'a late connection must not launch more requests');
-    console.log('Cabin status: current signals, optional failures, off/invalid states, reuse and cancellation passed.');
+
+    // BDC D074 and D542 payloads, excluding the echoed UDS header.
+    const wheel = [0,0,0,1,1];
+    const lights = Array(19).fill(0);
+    const padded = lights.concat(Array(10).fill(0),[253,253,253]);
+    assert.deepStrictEqual(bodyStatus(wheel,padded),{wheel:false,lights:false});
+    assert.deepStrictEqual(bodyStatus([1,0,0,1,1],null),{wheel:true,lights:null});
+    for (const bad of [null,[0,0,0,1],[0,0,0,1,0],[255,0,0,1,1]])
+        assert.strictEqual(bodyStatus(bad,lights).wheel,null);
+    lights[0]=255; lights[11]=1;
+    assert.strictEqual(bodyStatus(null,lights).lights,false,'ignore unassigned and reserve slots');
+    assert.strictEqual(bodyStatus(null,lights.slice(0,18)).lights,null,'truncated light status');
+    lights[3]=253;
+    assert.strictEqual(bodyStatus(null,lights).lights,null,'invalid low beam');
+    lights[4]=1;
+    assert.strictEqual(bodyStatus(null,lights).lights,true,'daytime running lights confirmed on');
+
+    console.log('Consumer status: explicit off, partial replies, delayed providers, cancellation and BDC states passed.');
 }
 
 run().catch(e=>{console.error(e);process.exitCode=1;});

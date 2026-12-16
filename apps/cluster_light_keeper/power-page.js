@@ -75,15 +75,26 @@ function createPowerPage(ctx, visible, redraw) {
             })]);
         } finally { clearTimeout(timer); }
     }
+    async function waitForProvider(proxy, ticket) {
+        for (let i=0; i<20; i++) {
+            if (ticket!==session || !showing || !visible()) return false;
+            if (!proxy.isAvailable || proxy.isAvailable()) return true;
+            await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        return false;
+    }
     const transport = {
         physical(...args) {
             // Bind TASU on an explicit check or monitor visit. Subsequent reads and
             // confirmation go directly to the controller's no-retry transport.
-            if (!starting && diag.p && !diag.error) return diag.physical(...args);
+            if (!starting && diag.p && !diag.error && (!showing || !diag.p.isAvailable || diag.p.isAvailable()))
+                return diag.physical(...args);
             if (diag.error || args[1] !== 0x22) throw new Error('Diagnostics unavailable');
             const ticket = session;
-            if (!starting) starting = diag.init().then(() => { starting = null; });
-            return bounded(starting, 1800).then(() => {
+            if (!starting && !diag.p) starting = diag.init().then(() => { starting = null; });
+            return bounded(starting, 1800).then(async () => {
+                if (showing && (diag.error || !await waitForProvider(diag.p, ticket)))
+                    throw new Error('Diagnostics unavailable');
                 if (diag.error || ticket !== session || !visible()) throw new Error('Check cancelled');
                 return diag.physical(...args);
             });
@@ -98,12 +109,12 @@ function createPowerPage(ctx, visible, redraw) {
 
     // The monitor owns the transport only while this subpage is open. It
     // cannot run while a shutdown check is armed or a send is in progress.
-    let monitor=null, showing=false, cabinPage=0;
+    let monitor=null, showing=false;
     async function readPark() {
         const ticket = session;
         try {
             if (!speedProxy) speedProxy = await bounded(ctx.signals.proxy('de.bmw.infotainment.vehicle.Vehicle2', '1'),1000);
-            if (ticket===session && visible() && showing)
+            if (await waitForProvider(speedProxy,ticket))
                 return await bounded(speedProxy.getValue('statusControlParkConsumer', 700),900);
         } catch (_) { /* Optional on older head units. */ }
         return null;
@@ -118,22 +129,13 @@ function createPowerPage(ctx, visible, redraw) {
                 diag:transport, visible:()=>showing && visible(), redraw, readPark,
                 readBatteries:require('./batteries').readBatteries,
                 readAux:require('./power-aux').readAux,
-                readLoads:require('./power-loads').readLoads,
                 readCabin:active=>cabin.read(active)
             });
         }
         session++;
         showing=true;
         nativeMask='';
-        cabinPage=0;
         monitor.reset();
-        redraw();
-    }
-    function nextLoads() {
-        if (!showing || !visible()) return;
-        const s=monitor.state().sample;
-        const pages=Math.max(1,Math.ceil((s ? s.cabin.length : 0)/5));
-        cabinPage=(cabinPage+1)%(pages+1);
         redraw();
     }
     function tick() {
@@ -197,20 +199,18 @@ function createPowerPage(ctx, visible, redraw) {
         const p = PHASE[s.phase] || PHASE.idle;
         const enabled = allowed(s);
         const monitorState=showing ? monitor.state() : null;
-        const loadsEnabled=!!monitorState && !monitorState.reason;
-        const mask = JSON.stringify([showing,loadsEnabled,enabled]);
+        const mask = JSON.stringify([showing,enabled]);
         if (mask !== nativeMask) {
             nativeMask = mask;
             ui.enabled('BTN_BATTERIES', showing || enabled.check);
             ui.text('BTN_BATTERIES', showing ? 'Back to vehicle power' : 'Battery monitor');
-            ui.enabled('BTN_LOADS', loadsEnabled);
             ui.enabled('BTN_CHECK', enabled.check);
             ui.enabled('BTN_CANCEL', enabled.cancel);
             ui.enabled('BTN_POWER_DOWN', enabled.confirm);
         }
 
         if (showing) {
-            require('./power-view').render(cv, monitorState, cabinPage, batteries, nextLoads);
+            require('./power-view').render(cv, monitorState, batteries);
             return;
         }
         lastSeconds = s.seconds;
@@ -266,7 +266,7 @@ function createPowerPage(ctx, visible, redraw) {
         return phase === 'ready' && lastSeconds !== controller.state().seconds;
     }
 
-    return { render, invoke, invalidate: invalidateView, countdownChanged, batteries, nextLoads, tick, monitoring:()=>showing };
+    return { render, invoke, invalidate: invalidateView, countdownChanged, batteries, tick, monitoring:()=>showing };
 }
 
 module.exports = { createPowerPage };

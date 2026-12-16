@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
   "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.1"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.2"},
   "signals": {
     "de.bmw.infotainment.climate.Climate": {
       "_instances": "1",
@@ -18,8 +18,6 @@
       "statusACFront": "rs",
       "statusSeatHeatingDR": "r",
       "statusSeatHeatingPS": "r",
-      "statusSeatClimateDR": "r",
-      "statusSeatClimatePS": "r",
       "statusSeatHeatingDRR": "rs",
       "statusSeatHeatingPSR": "rs",
       "statusSeatClimateDRR": "rs",
@@ -29,16 +27,7 @@
     "de.bmw.infotainment.climate.Climate2": {
       "_instances": "1",
       "_optional": "Battery monitor: cabin status",
-      "statusACFrontFunctions": "r",
-      "statusAirConditionDRStatus": "r",
-      "statusAirConditionPSStatus": "r",
       "statusAirConditionParkFunctions": "r"
-    },
-    "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
-      "_instances": "1",
-      "_optional": "Battery monitor: heating status",
-      "returnRearWindowHeating": "r",
-      "statusSteeringWheelHeating": "r"
     },
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
       "_instances": "1",
@@ -168,7 +157,6 @@
         ["BTN_CABIN", "Rear menu"],
         ["BTN_STOP", "Stop seats"],
         ["BTN_BATTERIES", "Battery monitor"],
-        ["BTN_LOADS", "Consumers / cabin"],
         ["BTN_CHECK", "Check vehicle"],
         ["BTN_CANCEL", "Cancel"],
         ["BTN_POWER_DOWN", "Power down"]
