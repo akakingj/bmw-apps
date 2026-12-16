@@ -13,7 +13,7 @@ const ITEMS = [
     ['stationary', 'Speed', '0 km/h', 'Vehicle moving']
 ];
 const PHASE = {
-    idle: ['Parked shutdown', T.dim],
+    idle: ['Before powering down', T.dim],
     checking: ['Checking vehicle', T.dim],
     ready: ['Ready to power down', T.dim],
     blocked: ['Power down unavailable', T.amber],
@@ -24,6 +24,42 @@ const PHASE = {
     uncertain: ['No confirmation', T.amber]
 };
 const MIN_CONFIRM_DELAY_MS = 500;
+
+// Keep the parked car on a studio floor rather than the driving illustration.
+function parkedCar(cv) {
+    UI.studio(cv, 956, 0, 644, 520);
+    // Soft tyre contact and light guides reflected on the studio floor.
+    // Layer low-opacity ramps so the edges feather in the software renderer too.
+    for (let i = 0; i < 8; i++) {
+        const w = 283 - 12 * i, h = 33 - 3 * i;
+        cv.rampRect(1278 - w, 433 - h, 2 * w, 2 * h, h,
+            ['#00010300', '#00010354', '#00010365', '#00010354', '#00010300']);
+        for (const x of [1159, 1397]) {
+            const span = 116 - 10 * i;
+            cv.rampRect(x - span, 455 - h, span * 2, 2 * h, h,
+                ['#ca0a1400', '#e5111114', '#fa101626', '#e5111114', '#ca0a1400']);
+        }
+    }
+    cv.gradientRect(956, 430, 644, 90, [[0,'#0b0d1000'], [0.7,'#0b0d10dc'], [1,T.bg]]);
+    sedan(cv, 1068, 245);
+}
+
+function conditions(cv, s) {
+    const r = s.results || {};
+    ITEMS.forEach(([key, label, yes, no], i) => {
+        const y = 96 + i * 82, value = r[key];
+        if (i) UI.rule(cv, 357, y, 587);
+        cv.text(label, 381, y+52, 35, T.text);
+        if (value === true) {
+            cv.text(yes, 874, y+52, 33, T.text, UI.RIGHT);
+            cv.polyline([[891,y+40],[902,y+50],[922,y+28]], 4, T.orange);
+        } else if (value === false) {
+            cv.text(no, 921, y+52, 33, T.amber, UI.RIGHT);
+        } else {
+            cv.text(s.phase === 'blocked' ? 'Unverified' : '—', 921, y+52, 33, T.dim, UI.RIGHT);
+        }
+    });
+}
 
 // Constructed once, on first visit. The single-send latch survives every page switch.
 function createPowerPage(ctx, visible, redraw) {
@@ -103,9 +139,8 @@ function createPowerPage(ctx, visible, redraw) {
     }
 
     function render(cv) {
-        const s = controller.state(), r = s.results || {};
+        const s = controller.state();
         const p = PHASE[s.phase] || PHASE.idle;
-        const ink = p[1];
         const enabled = allowed(s);
         const mask = JSON.stringify(enabled);
         if (mask !== nativeMask) {
@@ -119,39 +154,40 @@ function createPowerPage(ctx, visible, redraw) {
         const idle = s.phase === 'idle', ready = s.phase === 'ready';
         const showHint = idle && !s.message.includes('expired');
         const message = showHint ? 'Select Park, apply the parking brake and switch off the engine.' :
-            ready ? 'The car will be checked again before it powers down.' : s.message;
-        UI.road(cv);
-        sedan(cv, 1115, 14);
-        cv.text(p[0], 406, 79, 45, T.text);
-        UI.lines(cv, message, 408, 139, 31, 648, ink);
-        cv.fillRect(404, 245, 1148, 1, T.line);
+            ready ? 'The vehicle will be checked again before switching off.' : s.message;
+        parkedCar(cv);
+        cv.text(idle && !showHint ? 'Check expired' : p[0], 1001, 63, 39, T.text);
+        UI.lines(cv, message, 1002, 118, 32, 554, p[1]);
+        let hint;
+        if (!cv.own && enabled.check) hint = 'Select Check vehicle in the bar.';
+        else if (!cv.own && enabled.cancel) hint = ready ? 'Select Power down or Cancel in the bar.' : 'Select Cancel in the bar to stop.';
+        else if (ready) hint = 'Select Power down to confirm.';
+        else if (showHint) hint = 'Power down requires confirmation.';
+        if (hint) cv.text(hint, 1002, 210, 30, T.text);
 
-        ITEMS.forEach(([key, label, yes, no], i) => {
-            const x = 408 + i * 296, value = r[key];
-            if (i) cv.fillRect(x-30, 274, 1, 84, T.line);
-            cv.text(label, x, 300, 28, T.dim);
-            if (value === true) {
-                cv.polyline([[x+2,341],[x+10,349],[x+27,329]], 4, T.green);
-            }
-            cv.text(value === true ? yes : value === false ? no : idle ? 'Unchecked' : 'Unverified',
-                x+(value === true ? 43 : 0), 352, 34, value === true ? T.text : value === false ? T.amber : T.dim);
-        });
-
-        if (cv.own) {
-            if (enabled.check) UI.action(cv, 406, 388, 'Check vehicle', 'CHECK', () => invoke('check'), true);
-            if (enabled.cancel) UI.action(cv, 406, 388, 'Cancel', 'CANCEL', () => invoke('cancel'));
-            if (enabled.confirm) UI.action(cv, 1150, 402, 'Power down', 'POWER_DOWN', () => invoke('confirm'), true);
-        } else if (enabled.check || enabled.cancel) {
-            cv.text(enabled.check ? 'Select Check vehicle in the bar.' :
-                ready ? 'Select Power down or Cancel.' : 'Select Cancel to stop.', 406, 455, 30, T.dim);
+        UI.panel(cv, 346, 0, 608, 520);
+        conditions(cv, s);
+        // Check and Cancel share the top row. A repeat tap there can never
+        // become a shutdown request, even after the confirmation delay.
+        const active = enabled.check || enabled.cancel;
+        UI.keyFace(cv, 346, 0, 608, 96, enabled.check);
+        cv.text(enabled.cancel ? 'Cancel' : 'Check vehicle', 381, 61, 38, active ? T.text : T.dim);
+        if (active) UI.arrow(cv, 909, 48, enabled.check ? 'right' : 'left');
+        if (cv.own && active) {
+            const action = enabled.check ? 'check' : 'cancel';
+            cv.target(346, 0, 608, 96, () => invoke(action), enabled.check ? 'CHECK' : 'CANCEL', 2);
         }
+
+        UI.keyFace(cv, 346, 424, 608, 96, enabled.confirm);
+        cv.text('Power down', 381, 485, 38, enabled.confirm ? T.text : '#93989d');
         if (ready) {
-            cv.text(s.seconds + ' s', 1014, 454, 33, T.text, UI.RIGHT);
-            cv.arc(1060, 444, 23, 27, 0, 360, T.line);
-            cv.arc(1060, 444, 23, 27, 0, s.seconds * 30, T.orange);
-        } else if (enabled.check && cv.own) {
-            cv.text('Power down requires confirmation.', 1552, 455, 29, T.dim, UI.RIGHT);
+            cv.text(s.seconds + ' s left', 923, 485, 34, T.text, UI.RIGHT);
+            cv.fillRect(346, 514, 608 * s.seconds / 12, 6, T.orange);
+            if (cv.own && enabled.confirm) cv.target(346, 424, 608, 96, () => invoke('confirm'), 'POWER_DOWN', 2);
+        } else {
+            UI.tabIcon(cv, 'power', 906, 472, '#93989d');
         }
+        UI.divider(cv, 955, 0, 520);
     }
 
     function countdownChanged() {

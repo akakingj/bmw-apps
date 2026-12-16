@@ -576,7 +576,11 @@ class Display {
         } else {
             // the surface covers the whole screen, so the HMI's own bar can't show under the back
             // arrow column; the page content goes right of that column
-            const w = scr.w - HMI.left, h = scr.h, src = FULL.src;
+            const w = scr.w - HMI.left, h = scr.h;
+            // Headerless page art uses the entire canvas, including edge targets.
+            // Keep G.header's usual crop for screens that supply their own title.
+            const src = this.screen && this.screen.fullCanvas === true
+                ? { x: 0, y: 0, w: PAGE.w, h: PAGE.h } : FULL.src;
             const ah = h - this.headH() - this.barH();
             const s = Math.floor(Math.min(w / src.w, ah / src.h) * 1000) / 1000;
             pl = {
@@ -850,14 +854,16 @@ class Display {
      * frame in the surface's own pixels (xf). Software playback skips this part.
      */
     _drawChrome(r) {
-        const pl = this.place, t = this.theme(), W = pl.w, H = pl.h;
+        const pl = this.place, W = pl.w, H = pl.h;
+        const accent = this.screen.accent;
+        const t = accent ? Object.assign({}, this.theme(), { sel: accent }) : this.theme();
         const c = this.chromeRec || (this.chromeRec = new Recorder(W, H));
         c.reset();
         const tb = this.own() ? this._tabList() : r.chrome.tabs || { tabs: [], sel: -1, badges: [] };
         // compact header in the HMI strip's own black, only as wide as its name, tabs and badges:
         // right of it the HMI's strip shows through (radio station, phone signal, status icons)
         const hx = HMI.left - pl.x;
-        const end = G.header(c, Object.assign({}, t, { bg: HMI.headBg }), hx, 0, HMI.status.x - pl.x - hx, FULL.headH,
+        const end = G.header(c, Object.assign({}, t, { bg: HMI.headBg, text: accent || t.text }), hx, 0, HMI.status.x - pl.x - hx, FULL.headH,
             this.screen.title || this.spec.title, tb.tabs, tb.sel, tb.badges, true, true);
         // the HMI's own title is in the strip under the header: a narrower header (a sheet: no tabs) stays
         // as wide as the app's widest, so none of that title shows beside it
@@ -876,7 +882,14 @@ class Display {
         const sb = this.focusKey === 'scroll' && !this.sheet && this.pageScroll;
         if (sb === true) c.strokeRoundRect(hx + 6, FULL.headH + 6, W - hx - 12, H - this.barH() - FULL.headH - 12, 14, 3, G.withAlpha(t.sel || t.accent, 0.8));
         else if (sb && sb.bar) c.roundRect((sb.bar.x - 2) * k + pl.ox, sb.bar.y * k + pl.oy, (sb.bar.w + 4) * k, sb.bar.h * k, (sb.bar.w / 2 + 2) * k, t.sel || t.accent);
-        if (pt) c.strokeRoundRect(pt.x * k + pl.ox - 5, pt.y * k + pl.oy - 5, pt.w * k + 10, pt.h * k + 10, (pt.r != null ? pt.r : pt.h / 2) * k + 5, 3, t.sel || t.accent);
+        if (pt) {
+            // An outside ring on a full-canvas list would cross into the next
+            // row or fall behind the HMI back column. Keep it inside the row.
+            const pad = this.screen.fullCanvas === true ? -3 : 5;
+            const radius = Math.max(1, (pt.r != null ? pt.r : pt.h / 2) * k + pad);
+            c.strokeRoundRect(pt.x * k + pl.ox - pad, pt.y * k + pl.oy - pad,
+                pt.w * k + 2 * pad, pt.h * k + 2 * pad, radius, 3, t.sel || t.accent);
+        }
         // the strip's bottom edge continues under the see-through part
         c.fillRect(sx, 0, W - sx, FULL.headH, HMI.headBg);
         c.fillRect(sx, FULL.headH - 2, W - sx, 2, G.withAlpha('#ffffff', 0.22));

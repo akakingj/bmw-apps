@@ -82,10 +82,16 @@ async function simulate(own) {
     function draw(label) {
         tick();
         if (!own) return;
-        const seen=new Set();
+        const seen=new Set(), rects=[];
         for(const t of frame.targets){
             assert(!seen.has(t.key),t.key); seen.add(t.key);
             assert(t.x>=0 && t.x+t.w<=1600 && t.y>=0 && t.y+t.h<=520, t.key);
+            assert(t.w>=56 && t.h>=56, 'Small touch area: '+t.key);
+            for(const r of rects) {
+                assert(t.x+t.w<=r.x || r.x+r.w<=t.x || t.y+t.h<=r.y || r.y+r.h<=t.y,
+                    'Touch targets overlap: '+t.key+' and '+r.key);
+            }
+            rects.push(t);
         }
         if (!label || !process.argv[2]) return;
         const cv = new Canvas(frame.w,frame.h);
@@ -140,14 +146,30 @@ async function simulate(own) {
     await item('blower7');
     assert.deepStrictEqual(calls.pop(),['setBlower',7]);
     await item('page2','seats');
+    const rightHead = find('REAR:marker6');
+    const rightArtwork = [...frame.images];
+    assert.strictEqual(rightArtwork.length,1);
+    const beforeMarker = calls.filter(([name])=>name==='moveSeat').length;
+    await item('marker7','lumbar');
+    assert(labels.includes('Firmer') && labels.includes('Softer'));
+    assert.strictEqual(calls.filter(([name])=>name==='moveSeat').length,beforeMarker);
     await item('left','left');
     assert(!frame.targets.some(t=>t.key==='REAR:part8'));
+    assert.strictEqual(frame.images.size,1,'Draw only the selected seat');
+    assert(!frame.images.has(rightArtwork[0]),'Do not reuse the right seat on the left');
+    assert(find('REAR:marker6').x<rightHead.x, 'Left seat must use mirrored controls');
+    await item('marker6','head');
+    assert(labels.includes('Raise') && labels.includes('Lower'));
+    await item('move0');
+    assert.deepStrictEqual(calls.pop(),['moveSeat','left','SEAT_ADJUSTMENT_HEADREST_UP',850,undefined]);
     await item('Recall2');
     assert.deepStrictEqual(calls.pop(),['recallSeatMemory','left',2]);
     await item('right');
     await item('lounge0','lounge-pick');
     assert(!frame.targets.some(t=>t.key==='REAR:move0'||t.key==='REAR:Save1'));
-    assert(!touch(1,1024,414));
+    const cancel=find('REAR:loungeCancel');
+    const cancelX=cancel.x+44,cancelY=cancel.y+38;
+    assert(!touch(1,cancelX,cancelY));
     await item('loungeM1');
     await item('loungeBack');
     await item('loungeM3');
@@ -155,7 +177,9 @@ async function simulate(own) {
     await item('loungeCancel');
     staleConfirm.run();
     const afterCancel=calls.length;
-    touch(1,1080,415); // Immediate second tap at Cancel now lies on Forward.
+    const forward=find('REAR:move0');
+    assert(cancelX>=forward.x && cancelX<forward.x+forward.w && cancelY>=forward.y && cancelY<forward.y+forward.h);
+    touch(1,cancelX,cancelY); // Immediate second tap at Cancel now lies on Forward.
     await find('REAR:move0').run();
     assert.strictEqual(calls.length,afterCancel);
     assert.deepStrictEqual(loungeCalls(),[]);
@@ -261,5 +285,5 @@ async function simulate(own) {
     assert(!touch(1,x,y));
 }
 Promise.all([simulate(true),simulate(false)]).then(()=>{
-    console.log('Cockpit Tools: six rear sections, Lounge picker and confirmation, hold, resume, touch and native bar passed.');
+    console.log('Cockpit Tools: six rear sections, hit areas, seat markers, Lounge confirmation, hold, resume and native bar passed.');
 }).catch(e=>{console.error(e);process.exitCode=1;});

@@ -60,6 +60,7 @@ function screen(own, saved, savedLevel) {
     tick();
     return {
         status, ctx, writes, levels, enabled, tests, shown,
+        get frame() { return frame; },
         shows: str => texts.some(line => line.includes(str)),
         refresh() { time += 1100; tick(); },
         press(key) {
@@ -75,6 +76,62 @@ function screen(own, saved, savedLevel) {
         },
     };
 }
+
+// Exercise the real kit placement, rotary dispatch and touch path. The preview
+// also includes the heading and focus overlay (the car supplies its own icons).
+const {Display, HMI} = require('../kit/runtime/display');
+const spec = require(app + 'app.json');
+const routed = screen(true);
+for (const own of [false, true]) {
+    const d = Object.assign(Object.create(Display.prototype), {
+        gpu:{ready:true,screen:HMI.screen,place(){}}, spec, screen:spec.screens[0],
+        settings:{get(){}}, log:{info(){},error(e){throw e;}}, recorders:new Map(),
+        own:()=>own, ownable:()=>own, buttons:()=>[], layoutHandlers:[],
+        _grab(){}, _hmiBar(){}, _repaint(){}, theme:require('../kit/runtime/themes').theme,
+        pageTargets:routed.frame.targets
+    });
+    d._place();
+    const p = d.place;
+    const assertInside = rect => {
+        assert(rect.y >= d.headH() && rect.y+rect.h <= p.h-d.barH(), 'chrome overlaps a control');
+        assert(rect.x >= HMI.left && rect.x+rect.w <= p.w, 'control outside the page');
+    };
+    for (const t of d.pageTargets) assertInside(d._rectOf({tgt:t}));
+    if (!own) continue;
+    const knob = (n,press=0) => d._ccu({frontRotaryEncoderOperation:n,
+        frontRotaryEncoderPushButton:press, frontRotaryEncoderDeflection:0});
+    knob(0);
+    knob(1);
+    assert.strictEqual(d.focusKey,'tgt:STATUS');
+    knob(2);
+    knob(2,1);
+    routed.refresh();
+    assert(routed.shows('Map edge blend'));
+    d.pageTargets = routed.frame.targets;
+    const rect = d._rectOf(d._ring().find(row=>row.k==='tgt:enabled:true'));
+    assertInside(rect);
+    for(const phase of [1,3]) d._touch(phase,(rect.x+rect.w/2-p.ox)/p.scale,(rect.y+rect.h/2-p.oy)/p.scale);
+    assert.strictEqual(routed.writes[0].enabled,true);
+    routed.refresh();
+    d._drawChrome(new Recorder(1600,520));
+    if(process.argv[2]) {
+        const canvas = new Canvas(p.w,p.h).clear('#090909');
+        const page = new Canvas(1600,520);
+        play(routed.frame.words(),page);
+        canvas.drawImage(page.d,page.w,page.h,p.ox,p.oy,page.w*p.scale,page.h*p.scale);
+        // The GPU uses clipped clears only for transparent system cutouts.
+        // Software playback ignores clip, so leave those two areas black.
+        canvas.clear = () => canvas;
+        play(d.chromeRec.words(),canvas);
+        fs.writeFileSync(path.join(process.argv[2],'keeper-1920.png'),canvas.png());
+    }
+}
+
+const pending = screen(true);
+Object.assign(pending.status,{phase:'waiting_confirmation',pinned:false,gong:'unsupported'});
+pending.refresh();
+assert(!pending.shows('Profile protected') && pending.shows('Gong unavailable'));
+pending.preview('keeper-waiting');
 
 const ui = screen(true);
 assert(ui.shows('Profile protected') && ui.shows('BMW controls') && ui.shows('Green 2, red 0'));
@@ -93,10 +150,12 @@ assert(ui.shows('Ready'));
 ui.preview('keeper-display');
 ui.press('FIELD:feather');
 ui.press('feather:96');
+ui.preview('keeper-blend');
 assert(ui.shows('Waiting'), 'a previous ready status is not acknowledgement of this change');
 ['speed:bold', 'x:-24', 'y:16', 'health:false', 'dpf:false'].forEach(key => {
     ui.press('FIELD:' + key.split(':')[0]);
     ui.press(key);
+    ui.preview('keeper-'+key.split(':')[0]);
 });
 assert.deepStrictEqual(ui.writes[6], {enabled: true, feather: 96, speed: 'bold', x: -24, y: 16, health: false, dpf: false});
 ui.status.display.phase = 'unsupported';

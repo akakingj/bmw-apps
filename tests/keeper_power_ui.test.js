@@ -62,6 +62,19 @@ async function simulate(own) {
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
+    const powerKeys = ['CHECK', 'CANCEL', 'POWER_DOWN'];
+    function checkTargets() {
+        const keys = frame.targets.filter(t => powerKeys.includes(t.key)).map(t => t.key);
+        assert.deepStrictEqual(keys.sort(), own ? powerKeys.filter(k => enabled['BTN_' + k]).sort() : [],
+            'only enabled actions can receive a touch');
+        for (const a of frame.targets.filter(t => powerKeys.includes(t.key))) {
+            assert(a.x >= 0 && a.y >= 0 && a.x + a.w <= frame.w && a.y + a.h <= frame.h, a.key);
+            for (const b of frame.targets) if (a !== b) {
+                assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y,
+                    a.key + ' overlaps ' + b.key);
+            }
+        }
+    }
     const click = async id => {
         const cb = own ? frame.targets.find(t => t.key === id).run : buttons['BTN_' + id];
         const job = cb();
@@ -70,10 +83,11 @@ async function simulate(own) {
         tick();
     };
     const preview = name => {
-        if (!own || !process.argv[2]) return;
+        checkTargets();
+        if (!process.argv[2]) return;
         const cv = new Canvas(frame.w, frame.h);
         play(frame.words(), cv);
-        fs.writeFileSync(path.join(process.argv[2], 'power-' + name + '.png'), cv.png());
+        fs.writeFileSync(path.join(process.argv[2], 'power-' + name + (own ? '' : '-bar') + '.png'), cv.png());
     };
     const back = own ? 'STATUS' : 'POWER';
     buttons.BTN_POWER_DOWN();
@@ -81,7 +95,9 @@ async function simulate(own) {
     preview('idle');
     if (!own) assert(shown.BTN_CHECK && !shown.BTN_GONG && !shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
+    const check = frame.targets.find(t => t.key === 'CHECK');
     await click('CHECK');
+    checkTargets();
     assert.strictEqual(b.calls.length, 6);
     await buttons.BTN_POWER_DOWN();
     assert.strictEqual(b.writes(), 0, 'immediate repeat');
@@ -110,6 +126,11 @@ async function simulate(own) {
     tick();
     assert(enabled.BTN_POWER_DOWN);
     preview('ready');
+    if (own) {
+        const confirm = frame.targets.find(t => t.key === 'POWER_DOWN');
+        assert(check.y + check.h <= confirm.y || check.y >= confirm.y + confirm.h,
+            'a repeated Check tap must never land on Power down');
+    }
     vehicleSpeed = 1;
     await click('POWER_DOWN');
     assert.strictEqual(b.writes(), 0, 'speed changed on recheck');
@@ -120,6 +141,7 @@ async function simulate(own) {
     tick();
     await click('POWER_DOWN');
     assert.strictEqual(b.writes(), 1);
+    preview('accepted');
     await click(back);
     await click('POWER');
     await buttons.BTN_CHECK();

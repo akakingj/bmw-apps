@@ -1,16 +1,16 @@
 # Cockpit Tools
 
-Cluster Light Keeper is now **Cockpit Tools**. Version 0.4.1 adds passenger memory to **Rear control** alongside **Green light**, **Display** and **Vehicle power**. Look for the G12 icon in the iDrive 7 Store.
+**Cockpit Tools 0.5.0** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.4.1 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.5.0 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
 Open **Rear control** for G12 rear climate, seat adjustments, massage, shades and entertainment. The available controls depend on the car's equipment. If you only want these features, **Rear Comfort** remains available separately.
 
-Tap a seat on the overview to open its controls. Hold an adjustment to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
+Tap a seat on the overview to open its controls. Tap an orange marker or choose a seat part in the list. Selecting a marker does not move the seat. Hold a direction to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
 
-**Sync** asks BMW to mirror the front climate settings at the rear.
+On **Climate**, the large numbers show the rear settings. **Set 22°C** is a shortcut for that side. **Sync** asks BMW to mirror the front climate settings at the rear.
 
 ### Executive Lounge
 
@@ -29,15 +29,22 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 
 Rendered with simulated readings. The signal illustrates the saved profile, not a live traffic light.
 
-![Green light and gong level](../../docs/cockpit-040/keeper-status.png)
-![Cluster display settings](../../docs/cockpit-040/keeper-display.png)
-![Rear control overview](../../docs/cockpit-040/rear-overview.png)
-![Right rear seat adjustments](../../docs/cockpit-041/rear-seats.png)
-![Passenger memory](../../docs/cockpit-041/lounge-pick.png)
-![Overwrite warning](../../docs/cockpit-041/lounge-confirm.png)
-![Return to preset](../../docs/cockpit-041/lounge-saved.png)
-![Rear climate and Sync](../../docs/cockpit-040/rear-climate.png)
-![Parked shutdown confirmation](../../docs/cockpit-040/power-ready.png)
+![Green light and gong level](../../docs/cockpit-050/keeper-status.png)
+![Cluster display settings](../../docs/cockpit-050/keeper-display.png)
+![Map edge blend preview](../../docs/cockpit-050/keeper-blend.png)
+![Rear control overview](../../docs/cockpit-050/rear-overview.png)
+![Right rear seat adjustments](../../docs/cockpit-050/rear-seats.png)
+![Left rear seat adjustments](../../docs/cockpit-050/rear-left.png)
+![Lumbar support](../../docs/cockpit-050/rear-lumbar.png)
+![Passenger memory](../../docs/cockpit-050/lounge-pick.png)
+![Overwrite warning](../../docs/cockpit-050/lounge-confirm.png)
+![Return to preset](../../docs/cockpit-050/lounge-saved.png)
+![Rear climate and Sync](../../docs/cockpit-050/rear-climate.png)
+![Seat climate](../../docs/cockpit-050/rear-heating.png)
+![Massage](../../docs/cockpit-050/rear-massage.png)
+![Sun blinds](../../docs/cockpit-050/rear-shades.png)
+![Rear screens](../../docs/cockpit-050/rear-screens.png)
+![Parked shutdown confirmation](../../docs/cockpit-050/power-ready.png)
 
 ## Green light
 
