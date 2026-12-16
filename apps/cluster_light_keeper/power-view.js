@@ -203,7 +203,6 @@ function render(cv,state,back) {
     UI.arrow(cv,32,36,'left');
     cv.text('Vehicle power',65,48,33,T.orange);
     if(cv.own) cv.target(0,0,317,73,back,'BATTERIES',2);
-    cv.text('Battery monitor',351,49,35,T.text);
     const status=reason?'Paused':retry?'Retry in '+retry+' s':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';
     UI.fit(cv,status,(s?side:1600)-30,46,26,282,reason||retry?T.amber:T.dim,RIGHT);
     UI.rule(cv,317,72,(s?side:1600)-317);

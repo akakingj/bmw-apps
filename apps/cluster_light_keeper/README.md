@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.6** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.7** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.6 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.7 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -41,8 +41,8 @@ A missed refresh clears stale readings and shows a retry countdown (5, 10, 20, t
 These previews use simulated values.
 
 ![Vehicle power menu](../../docs/cockpit-066/landing.png)
-![Battery monitor and consumer status](../../docs/cockpit-066/discharge.png)
-![Charging and LTO layout](../../docs/cockpit-066/charge.png)
+![Battery monitor and consumer status](../../docs/cockpit-067/discharge.png)
+![Charging and LTO layout](../../docs/cockpit-067/charge.png)
 
 ## Screen previews
 

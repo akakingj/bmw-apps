@@ -60,7 +60,7 @@ async function request(version, saved) {
     for (const version of ['0.1.7', '0.2.0', '0.2.1'])
         assert.deepStrictEqual(await request(version, 5), accepted(0), version);
     assert.deepStrictEqual(await request('0.2.2'), accepted(4));
-    for (const version of new Set(['0.2.3', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3', '0.6.4', '0.6.5', manifest.version])) {
+    for (const version of new Set(['0.2.3', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3', '0.6.4', '0.6.5', '0.6.6', manifest.version])) {
         for (const level of ['bmw', 0, 2, 4, 5, 6])
             assert.deepStrictEqual(await request(version, level), accepted(level), version);
     }
