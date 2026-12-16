@@ -11,10 +11,11 @@ const { Canvas } = require('../kit/runtime/canvas');
 const root = path.resolve(__dirname, '../apps/cluster_light_keeper');
 const spec = require(root + '/app.json');
 const buttons = spec.screens[0].buttons.map(([name]) => name);
+if (process.argv[2]) fs.mkdirSync(process.argv[2],{recursive:true});
 
 async function simulate(own) {
     const calls = [], events = {}, keys = {}, shown = {};
-    let frame, tick, touch, focused = true, live = false, client;
+    let frame, tick, touch, focused = true, live = false, client, labels = [], now = 1000;
     const ctx = {
         spec, app: {on(key, fn) {events[key] = fn;}},
         settings: {get() {}}, log: {info() {}, warn() {}},
@@ -27,7 +28,14 @@ async function simulate(own) {
             image(id,cv) {frame=cv;},
             onClick(key,fn) {assert(buttons.includes(key)); keys[key]=fn;}
         },
-        canvas(w,h) {const c=new Recorder(w,h);c.own=own;return c;}
+        canvas(w,h) {
+            const c=new Recorder(w,h);
+            c.own=own;
+            labels=[];
+            const text=c.text.bind(c);
+            c.text=(label,...args)=>{labels.push(label);return text(label,...args);};
+            return c;
+        }
     };
     class FakeRear {
         constructor() {
@@ -35,12 +43,26 @@ async function simulate(own) {
             this.state = {
                 climate:{left:21.5,right:23,blower:4,on:true,auto:false,sync:true},
                 left:{program:2,massage:1,heat:2,vent:0},right:{program:3,massage:2,heat:0,vent:1},
-                seatMotion:{active:false}, screens:{right:'FULL_ON',focus:'RSE_SELECTION_RIGHT'}
+                seatMotion:{active:false}, loungeSlot:null, screens:{right:'FULL_ON',focus:'RSE_SELECTION_RIGHT'}
             };
             for(const cmd of ['moveSeat','stopSeatMovement','setBlower','setClimateTemperature',
                 'remote','setMassage','shade','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
                 this[cmd]=async (...args) => {assert(live);calls.push([cmd,...args]);};
             }
+        }
+        async loungeMode(...args) {
+            assert(live);
+            calls.push(['loungeMode',...args]);
+            if (this.pending) return this.pending;
+            const [on, slot] = args;
+            this.state.loungeSlot = on && slot || null;
+            return !on ? 'Returned to the passenger preset.' : slot ? 'Passenger M'+slot+' saved.' : 'Lounge without return.';
+        }
+        forgetLounge() {
+            assert(live);
+            calls.push(['forgetLounge']);
+            if (this.refuseForget) throw Error('Cannot forget while moving');
+            this.state.loungeSlot=null;
         }
         async setActive(on) {live=on;}
     }
@@ -53,7 +75,7 @@ async function simulate(own) {
     for(const file of ['rear-page','main']){
         const m = {exports:{}};
         vm.runInNewContext(fs.readFileSync(path.join(root,file+'.js'),'utf8'),{
-            require:k=>imports[k], module:m, __dirname:root, Buffer
+            require:k=>imports[k], module:m, __dirname:root, Buffer, Date:class extends Date {static now(){return now;}}
         });
         imports['./'+file]=m.exports;
     }
@@ -68,14 +90,16 @@ async function simulate(own) {
         if (!label || !process.argv[2]) return;
         const cv = new Canvas(frame.w,frame.h);
         play(frame.words(),cv);
-        fs.writeFileSync(path.join(process.argv[2],'rear-'+label+'.png'),cv.png());
+        const prefix = label.startsWith('lounge-') ? '' : 'rear-';
+        fs.writeFileSync(path.join(process.argv[2],prefix+label+'.png'),cv.png());
     }
     const find = id => {
         const t=frame.targets.find(v=>v.key===id);
         assert(t,id);
         return t;
     };
-    const click=async (id, label)=>{await (own?find(id).run:keys['BTN_'+id])();draw(label);};
+    const click=async (id, label)=>{now+=600;await (own?find(id).run:keys['BTN_'+id])();draw(label);};
+    const loungeCalls=()=>calls.filter(([cmd])=>cmd==='loungeMode'||cmd==='forgetLounge');
     draw();
     assert(!client, 'rear services opened before navigation');
     await click('REAR','overview');
@@ -85,6 +109,19 @@ async function simulate(own) {
         await click('NEXT');
         await click('CHANGE');
         assert(shown.BTN_STOP && shown.BTN_CABIN);
+        for(let i=0;i<4;i++) await click('NEXT');
+        await click('CHANGE'); // Lounge on
+        assert(labels.includes('Start without saving'));
+        await click('NEXT');
+        await click('CHANGE'); // M1
+        assert(labels.includes('Overwrite M1 and start'));
+        await click('CABIN'); // Back to picker
+        assert(labels.includes('Start without saving'));
+        await click('NEXT');
+        await click('CHANGE');
+        await click('CHANGE'); // Cancel is the initial focus on confirmation.
+        assert(labels.includes('Lounge on'));
+        assert.deepStrictEqual(loungeCalls(),[]);
         await click('CABIN');
         assert(!shown.BTN_STOP);
         await click('REAR');
@@ -108,6 +145,85 @@ async function simulate(own) {
     await item('Recall2');
     assert.deepStrictEqual(calls.pop(),['recallSeatMemory','left',2]);
     await item('right');
+    await item('lounge0','lounge-pick');
+    assert(!frame.targets.some(t=>t.key==='REAR:move0'||t.key==='REAR:Save1'));
+    assert(!touch(1,1024,414));
+    await item('loungeM1');
+    await item('loungeBack');
+    await item('loungeM3');
+    const staleConfirm=find('REAR:loungeConfirm');
+    await item('loungeCancel');
+    staleConfirm.run();
+    const afterCancel=calls.length;
+    touch(1,1080,415); // Immediate second tap at Cancel now lies on Forward.
+    await find('REAR:move0').run();
+    assert.strictEqual(calls.length,afterCancel);
+    assert.deepStrictEqual(loungeCalls(),[]);
+    await item('lounge0');
+    await item('loungeM2','lounge-confirm');
+    const confirm=find('REAR:loungeConfirm');
+    assert(labels.includes('Overwrite front passenger M2?'));
+    await confirm.run(); // Immediate second tap must not overwrite.
+    assert.deepStrictEqual(loungeCalls(),[]);
+    now+=600;
+    const first=confirm.run();
+    await confirm.run();
+    await first;
+    draw('lounge-saved');
+    assert.deepStrictEqual(loungeCalls(),[['loungeMode',true,2]]);
+    assert(labels.includes('Passenger M2 saved.'));
+    assert(labels.includes('Lounge off (M2)'));
+    await item('page3');
+    await item('page2');
+    assert(labels.some(label=>label.includes('restores front passenger M2')));
+    await item('lounge0','lounge-forget');
+    assert(!frame.targets.some(t=>t.key==='REAR:loungeSkip'||t.key==='REAR:loungeM2'));
+    await item('loungeCancel');
+    await item('lounge1');
+    assert.deepStrictEqual(calls.pop(),['loungeMode',false]);
+    assert(labels.includes('Returned to the passenger preset.'));
+
+    await item('lounge0');
+    await item('loungeM3');
+    await item('loungeConfirm');
+    await item('lounge0');
+    client.refuseForget=true;
+    await item('loungeForget');
+    assert(labels.includes('Cannot forget while moving'));
+    assert.strictEqual(client.state.loungeSlot,3);
+    client.refuseForget=false;
+    await item('lounge0');
+    await item('loungeForget');
+    assert.strictEqual(client.state.loungeSlot,null);
+    assert.deepStrictEqual(loungeCalls(),[['loungeMode',true,2],['loungeMode',true,3],['forgetLounge'],['forgetLounge']]);
+    await item('lounge0');
+    await item('loungeSkip');
+    assert.deepStrictEqual(calls.pop(),['loungeMode',true]);
+    assert(labels.includes('Lounge without return.'));
+
+    await item('lounge0');
+    await item('loungeM1');
+    const lost=find('REAR:loungeConfirm');
+    const beforeLoss=calls.length;
+    focused=false;events.focus('MAIN',false);
+    now+=1000;
+    focused=true;events.focus('MAIN',true);draw();
+    await lost.run();
+    assert.strictEqual(calls.length,beforeLoss);
+    assert(labels.includes('Lounge on'));
+
+    let finish;
+    client.pending=new Promise(resolve=>{finish=resolve;});
+    await item('lounge0');
+    const pending=item('loungeSkip');
+    draw(); // pending command has returned the user to the seat screen
+    await item('page1');
+    assert(labels.includes('Rear blower'));
+    finish('Late response');
+    await pending;
+    assert(!labels.includes('Late response'));
+    client.pending=null;
+    await item('page2');
     await item('part8');
     const t=find('REAR:move0'), x=t.x+5, y=t.y+5;
     assert(touch(1,x,y));
@@ -145,5 +261,5 @@ async function simulate(own) {
     assert(!touch(1,x,y));
 }
 Promise.all([simulate(true),simulate(false)]).then(()=>{
-    console.log('Cockpit Tools: six rear sections, hold, slide-off, resume, touch and native bar passed.');
+    console.log('Cockpit Tools: six rear sections, Lounge picker and confirmation, hold, resume, touch and native bar passed.');
 }).catch(e=>{console.error(e);process.exitCode=1;});

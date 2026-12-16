@@ -1,5 +1,7 @@
 'use strict';
 
+const {LoungeMemory} = require('./lounge-memory');
+
 // G12 controls, adapted from Rear Comfort. Subscriptions belong to the visible page.
 const stage = (value) => {
     if (typeof value === 'number') return value >= 0 && value <= 3 ? value : 0;
@@ -27,7 +29,7 @@ const rearTemperature = (value) => {
     return celsius >= 16 && celsius <= 32 ? celsius : null;
 };
 
-function initialState() {
+function initialState(loungeSlot) {
     return {
         climate: { left: null, right: null, blower: null, auto: null, on: null, lock: null, sync: null },
         left: { heat: 0, vent: 0, massage: 0, program: 1 },
@@ -35,6 +37,7 @@ function initialState() {
         memory: { side: null, status: 'Waiting for BMW seat memory', requestor: null },
         seatMotion: { active: false, label: 'Ready', step: '' },
         seatModes: { lounge: null, visibility: null },
+        loungeSlot: loungeSlot || null,
         shades: { left: null, right: null, rear: null },
         screens: { left: null, right: null, focus: 'NO_RSE_SELECTION', display: null,
             brightness: null, ready: null, remote: null },
@@ -71,7 +74,7 @@ class RearControl {
                     if (sub.shutdown) await sub.shutdown();
                 }
                 this.subs = []; this.p = {}; this.haveACFond2 = false;
-                this.state = initialState();
+                this.state = initialState(this.state.loungeSlot);
             } else if (this.generation === generation) await this.open(generation);
             return this;
         };
@@ -181,6 +184,7 @@ class RearControl {
     }
 
     check() {
+        if (this.request && this.request.guard && !this.request.guard()) this.cancel('BMW seat feedback disconnected.');
         if (this.request && this.request.cancelled) throw this.request.cancelled;
         if (!this.active || !this.request) throw new Error('Rear controls are inactive');
     }
@@ -209,10 +213,10 @@ class RearControl {
             this.request = null; this.busy = false; finish(); this.touch();
         }
     }
-    cancel() {
+    cancel(reason) {
         const request = this.request;
         if (!request || request.cancelled) return;
-        request.cancelled = new Error(this.state.seatMotion.active ? 'Seat movement stopped' : 'Rear control interrupted');
+        request.cancelled = new Error(reason || (this.state.seatMotion.active ? 'Seat movement stopped' : 'Rear control interrupted'));
         request.waiters.forEach((wake) => wake());
     }
     async wait(ms) {
@@ -423,24 +427,57 @@ class RearControl {
         const field = side === 'right' ? 'seatAdjustmentPSR' : 'seatAdjustmentDRR';
         await this.pulse('comfort', field, this.rearSeatNativeValue(side, command), this.rearSeatNativeValue(side, 'none'), 300);
     }
-    async loungeMode(enabled) {
+    forgetLounge() {
+        if (this.busy) throw new Error('Stop the current adjustment first.');
+        this.state.loungeSlot = null; // Only discard the association, never erase a car preset.
+        this.touch();
+    }
+    async loungeMode(enabled, slot) {
+        const saved = this.state.loungeSlot;
+        if (enabled && saved) throw new Error('Passenger M' + saved + ' already saved. Use Lounge off or forget it first.');
+        if (typeof enabled !== 'boolean' || (slot != null && (!enabled || ![1,2,3].includes(slot)))) {
+            throw new Error('Choose a front passenger memory slot.');
+        }
+        const n = enabled ? slot : saved;
         const title = enabled ? 'Executive Lounge on' : 'Executive Lounge off';
         const first = enabled ? 'Moving front passenger seat fully forward' : 'Retracting the Executive Lounge footrest';
-        return this.movement(title, first, async () => {
+        await this.movement(title, n ? 'Checking passenger seat' : first, async () => {
             this.require('comfort');
-            if (enabled) {
-                await this.moveSeatRaw('FRONT_RIGHT', 'SEAT_ADJUSTMENT_HORIZONTAL_FRONT', 20000);
-                this.state.seatMotion.step = 'Lowering the Executive Lounge footrest'; this.touch();
-                await this.moveSeatRaw('REAR_RIGHT', 'SEAT_ADJUSTMENT_FOOTREST_SWING_OUT', 14000);
-            } else {
-                await this.moveSeatRaw('REAR_RIGHT', 'SEAT_ADJUSTMENT_FOOTREST_RETRACT', 14000);
-            }
-            this.state.seatMotion.step = enabled ? 'Reclining the right rear seat' : 'Returning the right rear seat';
-            this.touch();
-            await this.pulseRearSeatButton('right', enabled ? 'sleep' : 'reset');
-            this.check();
-            this.state.seatModes = { lounge: !!enabled, visibility: false };
+            this.require('seat');
+            const step = text => { this.state.seatMotion.step = text; this.touch(); };
+            const memory = n ? new LoungeMemory(this, n) : null;
+            try {
+                if (memory) await memory.open();
+                if (enabled) {
+                    if (memory) {
+                        step('Saving front passenger M' + n);
+                        await memory.passenger('save');
+                        this.state.loungeSlot = n; // Preserve on partial movement and page changes.
+                        await memory.checkClear();
+                    }
+                    step(first);
+                    await this.moveSeatRaw('FRONT_RIGHT', 'SEAT_ADJUSTMENT_HORIZONTAL_FRONT', 20000);
+                    step('Lowering the Executive Lounge footrest');
+                    await this.moveSeatRaw('REAR_RIGHT', 'SEAT_ADJUSTMENT_FOOTREST_SWING_OUT', 14000);
+                    step('Reclining the right rear seat');
+                    await this.pulseRearSeatButton('right', 'sleep');
+                } else {
+                    step(first);
+                    await this.moveSeatRaw('REAR_RIGHT', 'SEAT_ADJUSTMENT_FOOTREST_RETRACT', 14000);
+                    step('Returning the right rear seat');
+                    if (memory) {
+                        await memory.resetRear();
+                        step('Restoring front passenger M' + n);
+                        await memory.passenger('recall');
+                        this.state.loungeSlot = null;
+                    } else await this.pulseRearSeatButton('right', 'reset');
+                }
+                this.check();
+                this.state.seatModes = { lounge: enabled, visibility: false };
+            } finally { if (memory) await memory.close(); }
         });
+        if (!n) return title + ' requested. No passenger preset used.';
+        return 'Front passenger M' + n + (enabled ? ' saved. Lounge requested.' : ' restored.');
     }
     async resetRearSeats() {
         return this.movement('Reset both rear seats', 'Requesting native reset', async () => {

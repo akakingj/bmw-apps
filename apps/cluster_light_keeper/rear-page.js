@@ -6,6 +6,7 @@ const {RearControl} = require('./rear-control');
 const UI = require('./interface');
 const {T, MID, RIGHT} = UI;
 const background = require('./kit/canvas').rgba(T.bg);
+const DOUBLE_TAP_MS = 500;
 const pages = ['Rear control', 'Climate', 'Seats', 'Massage', 'Seat climate', 'Shades', 'Screens'];
 const names = [null,'tc-seat-right','tc-seat-left','tc-massage','tc-rse','tc-shades','tc-climate-left','tc-climate-right'];
 const PARTS = [
@@ -59,6 +60,7 @@ function createRearPage(ctx, visible, redraw) {
     let page = 0, selected = 0, part = 0, side = 'right';
     let actions = [], holds = [], hold = null, active = false;
     let message = '', error = false, hint = '', generation = 0;
+    let lounge = null, ignoreSeatTapsUntil = 0;
     const rear = new RearControl(ctx.signals, ctx.log, () => { if (active) redraw(); });
     const usable = () => active && visible();
     function report(err) {
@@ -66,15 +68,15 @@ function createRearPage(ctx, visible, redraw) {
         error = true;
         redraw();
     }
-    async function run(label, fn) {
+    async function run(label, fn, useReply) {
         if (!usable()) return;
         const ticket = ++generation;
         message = label + '...';
         error = false;
         redraw();
         try {
-            await fn();
-            if (ticket === generation) message = label + ' requested';
+            const reply = await fn();
+            if (ticket === generation) message = useReply && typeof reply === 'string' && reply ? reply : label + ' requested';
         } catch (e) {
             if (ticket === generation) report(e);
         } finally { redraw(); }
@@ -84,6 +86,9 @@ function createRearPage(ctx, visible, redraw) {
         actions = [];
         holds = [];
         hold = null;
+        // A second tap on a dismissed prompt must not press a seat control below it.
+        if (lounge) ignoreSeatTapsUntil = Date.now()+DOUBLE_TAP_MS;
+        lounge = null;
         message = '';
         selected = 0;
         redraw();
@@ -115,7 +120,11 @@ function createRearPage(ctx, visible, redraw) {
     // fallback bar the same actions can be stepped through and selected.
     function target(cv, id, x, y, w, h, fn) {
         const captured = actions;
-        const fire = () => { if (usable() && captured === actions) return fn(); };
+        const fire = () => {
+            if (!usable() || captured !== actions) return;
+            if (page === 2 && Date.now() < ignoreSeatTapsUntil && id !== 'stop' && !id.startsWith('page')) return;
+            return fn();
+        };
         if (cv.own) cv.target(x,y,w,h,fire,'REAR:'+id,2);
         else {
             if (selected === actions.length) cv.strokeRoundRect(x+1,y+1,w-2,h-2,2,3,T.text);
@@ -257,7 +266,7 @@ function createRearPage(ctx, visible, redraw) {
         if (cv.own) holds.push({x,y,w:width,h,id,down:()=>move(30000)});
     }
     function onTouch(phase,x,y) {
-        if (!usable() || page!==2) return false;
+        if (!usable() || page!==2 || lounge) return false;
         const inside = h => x>=h.x && x<h.x+h.w && y>=h.y && y<h.y+h.h;
         if (hold) {
             if (phase!==2 || !inside(hold)) stop();
@@ -266,6 +275,7 @@ function createRearPage(ctx, visible, redraw) {
         if (phase!==1) return false;
         const hit = holds.find(inside);
         if (!hit) return false;
+        if (Date.now() < ignoreSeatTapsUntil) return true;
         if (!rear.busy) {
             hold=hit;
             hit.down();
@@ -273,16 +283,75 @@ function createRearPage(ctx, visible, redraw) {
         return true;
     }
 
+    function showLounge(step, slot) {
+        if (rear.busy) return report('Finish the current adjustment first.');
+        clear();
+        lounge = {step, slot, readyAt:Date.now()+DOUBLE_TAP_MS};
+    }
+    function loungeBack() {
+        if (lounge.step === 'confirm') showLounge('pick');
+        else clear();
+    }
+    function commitLounge() {
+        if (!lounge || Date.now() < lounge.readyAt || rear.busy) return;
+        const {step, slot} = lounge;
+        clear(); // invalidate this screen's callbacks before any asynchronous work
+        if (step === 'forget') {
+            if (rear.state.loungeSlot !== slot) return report('Passenger memory changed. Check the return preset.');
+            return run('Forget return', () => {
+                rear.forgetLounge();
+                return 'Return cancelled. Front passenger M'+slot+' is unchanged.';
+            }, true);
+        }
+        if (rear.state.loungeSlot) return report('A return position is already saved.');
+        return run('Lounge on', () => slot ? rear.loungeMode(true,slot) : rear.loungeMode(true), true);
+    }
+    function loungeOptions(cv) {
+        const {step,slot} = lounge;
+        const preset = 'M'+slot;
+        const pick = step === 'pick', forget = step === 'forget';
+        const heading = pick ? 'Front passenger memory' : forget ? 'Forget return to '+preset+'?' : 'Overwrite front passenger '+preset+'?';
+        const detail = pick ? 'Save the seat position before it moves forward. Lounge off will return the seat to this position.' :
+            forget ? 'Lounge off will no longer restore front passenger '+preset+'. The preset stays in the car.' :
+            'The current front passenger seat position will replace the existing preset in '+preset+'. This cannot be undone.';
+
+        picture(cv,1,24,106,321,288);
+        cv.text('Executive Lounge',184,431,31,T.text,MID);
+        cv.fillRect(363,109,1,336,T.line);
+        cv.text(heading,409,166,40,pick ? T.text : T.amber);
+        UI.lines(cv,detail,410,228,30,553,T.text);
+        UI.lines(cv,pick ? 'Only choose a preset your car supports.' : forget ? 'No seats will move.' : 'Lounge starts after the position is saved.',
+            410,394,28,551,T.dim);
+
+        // Cancel is the first rotary target. The destructive action is never
+        // under a slot button, even on a renderer that immediately repaints.
+        key(cv,'loungeCancel',1014,374,552,74,'Cancel',clear);
+        if (pick) {
+            cv.text('Choose a passenger preset',1014,142,30,T.dim);
+            for (let i=1;i<=3;i++) key(cv,'loungeM'+i,1014+(i-1)*188,161,176,83,'M'+i,()=>showLounge('confirm',i));
+            key(cv,'loungeSkip',1014,286,552,74,'Start without saving',commitLounge);
+        } else {
+            if (!forget) key(cv,'loungeBack',1014,165,552,74,'Choose another preset',loungeBack);
+            key(cv,forget?'loungeForget':'loungeConfirm',1014,286,552,74,
+                forget ? 'Forget return to '+preset : 'Overwrite '+preset+' and start',commitLounge,true);
+        }
+        if (!forget) hint = 'Keep the front passenger seat, right rear seat and footrest clear.';
+    }
+
     function seats(cv,s) {
+        if (lounge) return loungeOptions(cv);
         const all = PARTS.slice(0,side==='right'?10:8);
         const row = all[part];
         chooseSide(cv,28,95,478);
         key(cv,'visibility',28,166,235,58,'Visibility',()=>run('Visibility',()=>rear.visibilityMode()));
         key(cv,'reset',271,166,235,58,'Reset both',()=>run('Reset',()=>rear.resetRearSeats()));
-        if (side==='right') [true,false].forEach((on,i)=>{
-            key(cv,'lounge'+i,28+243*i,233,235,58,on?'Lounge on':'Lounge off',
-                ()=>run('Lounge',()=>rear.loungeMode(on)));
-        });
+        if (side==='right') {
+            const slot = s.loungeSlot;
+            key(cv,'lounge0',28,233,235,58,slot?'Forget return...':'Lounge on',
+                ()=>showLounge(slot?'forget':'pick',slot));
+            key(cv,'lounge1',271,233,235,58,slot?'Lounge off (M'+slot+')':'Lounge off',
+                ()=>run('Lounge off',()=>rear.loungeMode(false),true));
+        }
         if (side==='left') cv.text('Lounge is on the right rear seat.',30,273,27,T.dim);
         ['Recall','Save'].forEach((name,i)=>{
             const y=315+78*i;
@@ -309,7 +378,8 @@ function createRearPage(ctx, visible, redraw) {
         }
         const motion=s.seatMotion;
         hint = motion.active ? motion.label + (motion.step && motion.label!=='Manual adjustment' ? ': '+motion.step : '') :
-            'Lounge moves the front passenger seat. Lounge off retracts the footrest and resets the right rear seat only.';
+            s.loungeSlot ? 'Lounge off restores front passenger M'+s.loungeSlot+'. Keep seats and footrest clear.' :
+            'Lounge off retracts the footrest and resets the right rear seat. No front passenger position saved.';
     }
 
     function render(cv) {
@@ -327,13 +397,13 @@ function createRearPage(ctx, visible, redraw) {
         cv.fillRect(0,75,1600,1,T.line);
         [overview,climate,seats,massage,seatClimate,shades,screens][page](cv,rear.state);
         let text = (page===2 && rear.state.seatMotion.active) ? hint : message || hint;
-        if (text) cv.text(text,30,503,24,message && error?T.amber:T.dim);
+        if (text) cv.text(text,30,503,24,lounge || (message && error)?T.amber:T.dim);
     }
 
     function native(action) {
         if (!usable()) return;
-        if (action === 'back') return navigate(0);
-        if (action === 'stop' && page===2) return stop();
+        if (action === 'back') return lounge ? loungeBack() : navigate(0);
+        if (action === 'stop' && page===2) return lounge ? clear() : stop();
         if (!actions.length) return;
         if (action === 'change') return actions[selected] && actions[selected]();
         if (action === 'prev' || action === 'next') {

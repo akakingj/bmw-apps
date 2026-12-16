@@ -197,6 +197,118 @@ async function releases() {
     await rear.setActive(false);
 }
 
+
+// Simulate BMW event delivery separately from getters; a successful write by
+// itself must never authorize the next step or clear the saved passenger slot.
+function passengerFixture() {
+    const f = fixture();
+    const {signals, rear} = f;
+    const values = {
+        statusSeatOccupancy: {statusSeatOccupyingPS:'SITZ_NICHT_BELEGT'},
+        statusCarSpeed2: {speedVehicleCentreOfGravity:0},
+        statusRequestMMIDisplay: {statusSelectionPopUp:'KEINE_ANFORDERUNG'}
+    };
+    const subscriptions = {};
+    signals.read = async field => values[field];
+    signals.on = async (proxy, field, handler) => {
+        assert.strictEqual(proxy.spec[field], 'rs');
+        if (proxy.spec === manifest['de.bmw.infotainment.misc.SeatFunction']) throw new Error('Unavailable');
+        subscriptions[field] = handler;
+    };
+    const answer = (code, sender='BFS', direction='HMI') => subscriptions.statusRequestMMIDisplay({
+        iDSenderInquiryMMIDisplay:sender, statusSelectionPopUp:code, statusDirectionOperationRequest:direction
+    });
+    const onWrite = async (field,v) => {
+        if (v.storeEventMemoryPSS==='M2_SPEICHERN') answer('MEMORYPOSITION_2_GESPEICHERT');
+        if (v.operationFunctionResetButtonPSSR==='TASTE_BETAETIGT') answer('RESETPOSITION_ERREICHT','BFSH');
+        if (v.operationFunctionMemoryButtonPSS==='TASTE_2_GEDRUECKT') answer('MEMORYPOSITION_2_ERREICHT');
+    };
+    signals.setter = onWrite;
+    return Object.assign(f, {values, subscriptions, answer, onWrite});
+}
+
+async function passengerReturn() {
+    const now = Date.now;
+    let ms = 100;
+    Date.now = () => ms;
+    const f = passengerFixture();
+    const {rear, events, signals, values, subscriptions, answer, onWrite} = f;
+    rear.wait = async delta => { ms+=delta; rear.check(); };
+    const starts = () => events.filter(([key]) => key==='startSeatOperation');
+    const front = () => events.filter(([key]) => key==='seatAdjustmentPS').map(e => e[1]);
+    try {
+        await rear.init();
+        await assert.rejects(rear.loungeMode(true, 4), /slot/);
+        await assert.rejects(rear.loungeMode(true, '1'), /slot/);
+        values.statusSeatOccupancy.statusSeatOccupyingPS='SITZ_BELEGT';
+        await assert.rejects(rear.loungeMode(true, 2), /empty/);
+        values.statusSeatOccupancy.statusSeatOccupyingPS='SITZ_NICHT_BELEGT';
+        values.statusCarSpeed2.speedVehicleCentreOfGravity=3;
+        await assert.rejects(rear.loungeMode(true, 2), /standstill/);
+        values.statusCarSpeed2.speedVehicleCentreOfGravity=0;
+        assert.strictEqual(front().length,0);
+
+        values.statusRequestMMIDisplay = {iDSenderInquiryMMIDisplay:'BFS', statusSelectionPopUp:'MEMORYPOSITION_2_GESPEICHERT'};
+        await assert.rejects(rear.loungeMode(true,2), /save not confirmed/);
+        values.statusRequestMMIDisplay = {statusSelectionPopUp:'KEINE_ANFORDERUNG'};
+        signals.setter = () => {
+            answer('MEMORYPOSITION_1_GESPEICHERT');
+            answer('MEMORYPOSITION_2_GESPEICHERT','BFSH');
+            answer('MEMORYPOSITION_2_GESPEICHERT','BFS','FAS');
+        };
+        await assert.rejects(rear.loungeMode(true,2), /save not confirmed/);
+        assert.strictEqual(rear.state.loungeSlot,null);
+        assert.strictEqual(starts().length,0);
+        events.length=0;
+        signals.setter=onWrite;
+        assert.match(await rear.loungeMode(true,2),/M2 saved/);
+        assert.strictEqual(front()[0].selectionSittingPositionMemoryPSS,'BFS');
+        assert.strictEqual(front()[1].storeEventMemoryPSS,'KEINE_AKTION');
+        assert.strictEqual(events[2][1].seatPosition,'FRONT_RIGHT');
+        assert.strictEqual(starts().length,2);
+        await rear.setActive(false);
+        await rear.setActive(true);
+        assert.strictEqual(rear.state.loungeSlot,2);
+        events.length=0;
+        await assert.rejects(rear.loungeMode(true,3), /already saved/);
+        signals.setter = () => answer('RESETPOSITION_ERREICHT','FASH');
+        await assert.rejects(rear.loungeMode(false), /Rear reset not confirmed/);
+        assert.strictEqual(starts()[0][1].seatAction,'SEAT_ADJUSTMENT_FOOTREST_RETRACT');
+        assert.strictEqual(front().length,0);
+        assert.strictEqual(rear.state.loungeSlot,2);
+
+        signals.setter = (field,v) => {
+            if (v.operationFunctionResetButtonPSSR==='TASTE_BETAETIGT') {
+                answer('RESETPOSITION_ERREICHT','BFSH');
+                subscriptions.statusSeatOccupancy({statusSeatOccupyingPS:'SITZ_BELEGT'});
+            }
+        };
+        await assert.rejects(rear.loungeMode(false), /front passenger seat/);
+        assert.strictEqual(front().length,0);
+        signals.setter = async (field,v) => {
+            if (v.operationFunctionMemoryButtonPSS === 'TASTE_2_GEDRUECKT') answer('MEMORYPOSITION_2_ABGEBROCHEN');
+            else await onWrite(field,v);
+        };
+        await assert.rejects(rear.loungeMode(false), /BMW stopped/);
+        assert.strictEqual(front()[1].operationFunctionMemoryButtonPSS, 'KEINE_AKTION');
+        assert.strictEqual(rear.state.loungeSlot,2);
+        events.length=0;
+        signals.setter=onWrite;
+        assert.match(await rear.loungeMode(false), /M2 restored/);
+        assert.strictEqual(front().length,2);
+        assert.strictEqual(front()[0].operationFunctionMemoryButtonPSS,'TASTE_2_GEDRUECKT');
+        assert.strictEqual(front()[1].operationFunctionMemoryButtonPSS,'KEINE_AKTION');
+        assert(front().every(v => v.selectionSittingPositionMemoryPSS==='BFS' && v.storeEventMemoryPSS==='KEINE_AKTION'));
+        assert.strictEqual(rear.state.loungeSlot,null);
+        await rear.loungeMode(true,2);
+        events.length=0;
+        rear.forgetLounge();
+        assert.strictEqual(rear.state.loungeSlot,null);
+        assert.deepStrictEqual(events,[]);
+        await rear.setActive(false);
+    } finally { Date.now=now; }
+}
+
 async function test() {
     const old = { setInterval, clearInterval };
     const timers = new Set();
@@ -207,6 +319,7 @@ async function test() {
         await targets();
         await lateStart();
         await lounge();
+        await passengerReturn();
         await manualAndPaired();
         await releases();
         assert.strictEqual(timers.size, 0);

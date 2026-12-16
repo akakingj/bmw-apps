@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-Cluster Light Keeper is now **Cockpit Tools**. Version 0.4.0 adds **Rear control** alongside **Green light**, **Display** and **Vehicle power**. Look for the G12 icon in the iDrive 7 Store.
+Cluster Light Keeper is now **Cockpit Tools**. Version 0.4.1 adds passenger memory to **Rear control** alongside **Green light**, **Display** and **Vehicle power**. Look for the G12 icon in the iDrive 7 Store.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.4.0 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.4.1 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -10,7 +10,16 @@ Open **Rear control** for G12 rear climate, seat adjustments, massage, shades an
 
 Tap a seat on the overview to open its controls. Hold an adjustment to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
 
-**Lounge on** moves the front passenger seat, deploys the footrest and requests the right rear preset. **Lounge off** retracts the footrest and resets the right rear seat; it does not restore the previous front passenger position. **Sync** asks BMW to mirror the front climate settings at the rear.
+**Sync** asks BMW to mirror the front climate settings at the rear.
+
+### Executive Lounge
+
+1. Park with the front passenger seat empty and the travel path clear. Open **Rear control → Seats → Right rear → Lounge on**.
+2. Select a supported **front passenger** preset. **Overwrite M# and start** replaces that preset with the current passenger position. Choose **Start without saving** for the original sequence with no passenger recall.
+3. With memory selected, Lounge waits for BMW to confirm the save before moving the front seat forward, extending the footrest and requesting the right rear preset. A missing confirmation stops the sequence; the preset may still have been written.
+4. **Lounge off (M#)** requests footrest retraction and the rear reset. After BMW confirms that reset, the app requests the same passenger preset. It reports a return only after BMW confirms the position was reached.
+
+Keep the car stationary for the memory sequence. If BMW cannot confirm a step, check the seats before retrying. The selected slot survives changing pages in the running app. **Forget return** or restarting the app clears the association, not the BMW preset. Do not change that preset until you've returned the seat. The memory sequence has been tested with simulated BMW signals, not in a vehicle.
 
 ## Vehicle power
 
@@ -23,7 +32,10 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 ![Green light and gong level](../../docs/cockpit-040/keeper-status.png)
 ![Cluster display settings](../../docs/cockpit-040/keeper-display.png)
 ![Rear control overview](../../docs/cockpit-040/rear-overview.png)
-![Right rear seat adjustments](../../docs/cockpit-040/rear-seats.png)
+![Right rear seat adjustments](../../docs/cockpit-041/rear-seats.png)
+![Passenger memory](../../docs/cockpit-041/lounge-pick.png)
+![Overwrite warning](../../docs/cockpit-041/lounge-confirm.png)
+![Return to preset](../../docs/cockpit-041/lounge-saved.png)
 ![Rear climate and Sync](../../docs/cockpit-040/rear-climate.png)
 ![Parked shutdown confirmation](../../docs/cockpit-040/power-ready.png)
 

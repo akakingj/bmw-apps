@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
   "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings and parked shutdown.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.4.0"},
+  "requires": {"mgu-cluster-light-keeper": "0.4.1"},
   "signals": {
     "de.bmw.infotainment.climate.Climate": {
       "_instances": "1",
@@ -24,6 +24,7 @@
     },
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
       "_instances": "1",
+      "seatAdjustmentPS": "w",
       "seatAdjustmentDRR": "w",
       "seatAdjustmentPSR": "w",
       "seatMassageRL": "w",
@@ -33,6 +34,21 @@
       "statusSeatMassageRL": "rs",
       "statusSeatMassageRR": "rs",
       "_optional": "Rear control: ComfortFunctionIuK"
+    },
+    "de.bmw.infotainment.misc.ComfortFunction2": {
+      "_instances": "1",
+      "statusRequestMMIDisplay": "rs",
+      "_optional": "Lounge: confirm passenger memory and rear reset"
+    },
+    "de.bmw.infotainment.misc.SeatFunction": {
+      "_instances": "1",
+      "statusRequestMMIDisplay": "rs",
+      "_optional": "Lounge: alternate BMW seat confirmation service"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_instances": "1",
+      "statusSeatOccupancy": "rs",
+      "_optional": "Lounge: confirm the front passenger seat is empty"
     },
     "de.bmw.infotainment.vehicle.A4A": {
       "_instances": "1",
@@ -97,7 +113,8 @@
       "_broadcasts": ["gongStatusChangeAndConfirmation", "reportGongAvailability"]
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
-      "_optional": "Confirm zero speed for gong tests and parked shutdown",
+      "_instances": "1",
+      "_optional": "Confirm zero speed for Lounge memory, gong tests and parked shutdown",
       "statusCarSpeed2": "rs"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
