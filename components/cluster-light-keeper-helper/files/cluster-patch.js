@@ -5,10 +5,21 @@
 const crypto = require('crypto');
 const vm = require('vm');
 const layout = require('./cluster-layout');
-const hashes = {
+const originalPair = {
     'full_map.js': '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
     'app.js': '52595fe3132b26c5f3f5fdbc4e5590c7519441ff07126b2d71c8fbb1baeffaea'
 };
+const releases = {
+    '0.9.162': originalPair,
+    '0.9.163': originalPair,
+    '0.9.166': {
+        'full_map.js': '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
+        'app.js': 'a7f7ba795fff4c024553f9a48e5a15ca941d76172e29cd31c313c038f89319a1'
+    }
+};
+function hashesFor(version) {
+    return Object.prototype.hasOwnProperty.call(releases, version) ? releases[version] : null;
+}
 function once(text, anchor, next) {
     if (text.split(anchor).length !== 2) throw new Error('Unrecognized anchor: ' + anchor);
     return text.replace(anchor, () => next);
@@ -48,11 +59,12 @@ function transformMap(text) {
 }
 
 function hash(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
-function build(name, original) {
-    if (!hashes[name] || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
+function build(name, original, version) {
+    const hashes = hashesFor(version);
+    if (!hashes || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
     const text = original.toString('utf8');
     const next = name === 'app.js' ? transformApp(text) : transformMap(text);
     new vm.Script(next, { filename: name });
     return Buffer.from(next, 'utf8');
 }
-module.exports = { hashes, hash, build };
+module.exports = { hashesFor, hash, build };

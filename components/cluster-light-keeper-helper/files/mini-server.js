@@ -43,7 +43,8 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        if (['0.1.4', '0.1.5', '0.1.6', '0.1.7'].indexOf(keeper.version) === -1 || keeper.uid === caller.uid) throw new Error('Update Keeper first');
+        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1'];
+        if (!supported.includes(keeper.version) || keeper.uid === caller.uid) throw new Error('Update Keeper first');
         // The OEM bank isn't readable by the app UID. Cache only the verified
         // BMW POC file in the socket's root-owned runtime directory.
         pocAsset.prepare();

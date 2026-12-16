@@ -27,10 +27,10 @@ function put(file, value) {
 function run(release) {
     const pkg = get(path.join(release, 'package.json'));
     assert.strictEqual(pkg.name, 'robertn_waze_cluster');
-    assert(['0.9.162', '0.9.163'].includes(pkg.version));
+    assert(['0.9.162', '0.9.163', '0.9.166'].includes(pkg.version));
     const input = (name) => read(path.join(release, 'javascript', name));
     const stock = names.map(input);
-    const changed = names.map((name, i) => patch.build(name, stock[i]));
+    const changed = names.map((name, i) => patch.build(name, stock[i], pkg.version));
     const gong = input('green_light.js');
     const base = fs.realpathSync(os.tmpdir());
     const root = fs.realpathSync(fs.mkdtempSync(path.join(base, 'keeper-patch-')));
@@ -102,6 +102,9 @@ function run(release) {
         expect('off', stock);
         choose(pref);
         put(clusterPkg, Object.assign({}, pkg, { version: '0.9.164' }));
+        expect('unsupported', stock);
+        // A known version with the wrong source pair must also be rejected.
+        put(clusterPkg, Object.assign({}, pkg, { version: pkg.version === '0.9.166' ? '0.9.163' : '0.9.166' }));
         expect('unsupported', stock);
         put(clusterPkg, pkg);
         // Even a single altered byte in the second file must block both writes.
@@ -189,7 +192,7 @@ function run(release) {
     }
 }
 const explicit = process.argv.slice(2);
-const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163']
+const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v)).filter(fs.existsSync);
-if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162 or 0.9.163 directories');
+if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162, 0.9.163 or 0.9.166 directories');
 releases.forEach(run);

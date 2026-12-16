@@ -39,8 +39,10 @@ class Renderer extends EventEmitter {
 
 function run(file) {
     const source = fs.readFileSync(file, 'utf8');
-    assert.strictEqual(createHash('sha256').update(source).digest('hex'),
-        '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782');
+    assert([
+        '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
+        '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2'
+    ].includes(createHash('sha256').update(source).digest('hex')));
     const patched = transform(source);
     assert.throws(() => transform(patched));
     assert.throws(() => transform(source.replace('glowCells(from, extra)', 'changed()')));
@@ -135,8 +137,8 @@ function run(file) {
 }
 
 const explicit = process.argv.slice(2);
-const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163']
+const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v + '/javascript/full_map.js')).filter(fs.existsSync);
 assert.throws(() => transform('unrecognised'));
-if (!files.length) console.log('SKIP rendering: supply unpacked Cluster Functions 0.9.162 or 0.9.163 full_map.js');
+if (!files.length) console.log('SKIP rendering: supply unpacked Cluster Functions 0.9.162, 0.9.163 or 0.9.166 full_map.js');
 files.forEach(run);

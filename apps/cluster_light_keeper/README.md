@@ -14,9 +14,9 @@ Keeper requests the BMW bank's factory POC recording (BMW_POC.wav) when Cluster 
 
 After updating Keeper and its background tool, restart iDrive so the new socket can start. Wait for Keeper to show **POC selected**, then reopen Cluster Functions if it already loaded the old source. The status shows that the hook is installed; audio playback depends on the head unit's overlay support.
 
-## Optional cluster display (0.2.0)
+## Optional cluster display (0.2.1)
 
-Update Cluster Light Keeper and its matching background helper to 0.2.0 in the Store. This version was tested offline; in-car verification is pending. Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It only accepts the verified app.js and full_map.js from TheoneLT83 Cluster Functions 0.9.162 and 0.9.163. Other builds and modified files are skipped. The camera and POC checks are independent.
+Update Cluster Light Keeper and its matching background helper to 0.2.1 in the Store. Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
 1. In Keeper, open **Display settings**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.

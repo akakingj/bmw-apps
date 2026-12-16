@@ -298,25 +298,26 @@ function displayCheck(p, t, stable) {
         if (!choice || typeof choice.enabled !== 'boolean') return { phase: 'off' };
         const config = require('./cluster-preferences').config(choice);
         const report = phase => ({ phase, config });
-        if (!['0.9.162', '0.9.163'].includes(t.version)) return report('unsupported');
         const patch = require('./cluster-patch');
+        const hashes = patch.hashesFor(t.version);
+        if (!hashes) return report('unsupported');
         const zip = require('zlib');
         const plan = [];
-        for (const name of Object.keys(patch.hashes)) {
+        for (const name of Object.keys(hashes)) {
             const file = path.join(path.dirname(t.gongSource), name);
             const read = () => fileSnapshot(file, 160 * 1024, true);
             const current = read();
             if (!current || (process.platform !== 'win32' &&
                 ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid)))) return report('unsupported');
-            const stock = patch.hash(current.raw) === patch.hashes[name];
+            const stock = patch.hash(current.raw) === hashes[name];
             if (stock && !config.enabled) continue;
             const backup = path.join(p.tool, 'original-' + name + '.json');
             const saved = json(backup, true);
             if (saved && process.platform !== 'win32' && saved.st.uid !== 0) return report('error');
             if (!stock && !saved) return report('unsupported');
             const original = stock ? current.raw : zip.gunzipSync(Buffer.from(saved.value.gzip, 'base64'));
-            if (patch.hash(original) !== patch.hashes[name]) return report('unsupported');
-            const patched = patch.build(name, original);
+            if (patch.hash(original) !== hashes[name]) return report('unsupported');
+            const patched = patch.build(name, original, t.version);
             if (!stock && !current.raw.equals(patched)) return report('unsupported');
             if (stock === config.enabled) plan.push({file, read, current, backup, original,
                 next: config.enabled ? patched : original});

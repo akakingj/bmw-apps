@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
   "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.2.0"},
+  "requires": {"mgu-cluster-light-keeper": "0.2.1"},
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "Verify zero speed for the parked sound preview",

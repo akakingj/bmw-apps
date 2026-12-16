@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "title": "Cluster Light Keeper background check",
   "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
   "mguHmi": ["ID7"],
