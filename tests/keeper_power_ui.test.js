@@ -18,6 +18,12 @@ const imports = {
     './interface': require(root + 'interface'),
     './sedan': require(root + 'sedan'),
     './power-controller': require(root + 'power-controller'),
+    './power-monitor': require(root + 'power-monitor'),
+    './power-view': require(root + 'power-view'),
+    './power-cabin': require(root + 'power-cabin'),
+    './power-loads': require(root + 'power-loads'),
+    './power-aux': require(root + 'power-aux'),
+    './batteries': require('../components/cluster-light-keeper-helper/files/batteries'),
 };
 vm.runInNewContext(read('power-page.js'), {
     require: key => imports[key], module: page, setTimeout, clearTimeout
@@ -39,7 +45,8 @@ async function simulate(own) {
             async proxy(iface) {
                 ++binds;
                 if (iface.endsWith('Vehicle2')) return {
-                    getValue: async () => ({speedVehicleCentreOfGravity: vehicleSpeed})
+                    getValue: async name => name==='statusControlParkConsumer' ?
+                        {controlParkConsumer:1} : {speedVehicleCentreOfGravity: vehicleSpeed}
                 };
                 return {};
             }
@@ -95,6 +102,16 @@ async function simulate(own) {
     preview('idle');
     if (!own) assert(shown.BTN_CHECK && !shown.BTN_GONG && !shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
+    await click('BATTERIES');
+    await wait(1);
+    tick();
+    if (own) assert.deepStrictEqual(frame.targets.map(t=>t.key),['BATTERIES']);
+    else assert(shown.BTN_BATTERIES && !shown.BTN_CHECK && !shown.BTN_POWER_DOWN);
+    assert(!enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN && !enabled.BTN_LOADS);
+    await buttons.BTN_CHECK();
+    await buttons.BTN_POWER_DOWN();
+    assert.strictEqual(b.calls.length,0,'a BMW load warning must not initiate any diagnostics');
+    await click('BATTERIES');
     const check = frame.targets.find(t => t.key === 'CHECK');
     await click('CHECK');
     checkTargets();
@@ -126,6 +143,9 @@ async function simulate(own) {
     tick();
     assert(enabled.BTN_POWER_DOWN);
     preview('ready');
+    await buttons.BTN_BATTERIES();
+    tick();
+    assert(!enabled.BTN_BATTERIES && enabled.BTN_POWER_DOWN,'monitor cannot start during confirmation');
     if (own) {
         const confirm = frame.targets.find(t => t.key === 'POWER_DOWN');
         assert(check.y + check.h <= confirm.y || check.y >= confirm.y + confirm.h,

@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "Cockpit Tools",
-      "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings and parked shutdown.",
+      "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "f0f03710ad0787c54c303a9829533fc29444178aab9ba2076b2b4d542a13324e"

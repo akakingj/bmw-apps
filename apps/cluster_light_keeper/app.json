@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings and parked shutdown.",
-  "version": "0.5.0",
+  "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
+  "version": "0.6.0",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.5.0"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.0"},
   "signals": {
     "de.bmw.infotainment.climate.Climate": {
       "_instances": "1",
@@ -16,11 +16,29 @@
       "statusClimateFond": "rs",
       "statusACFond2": "rs",
       "statusACFront": "rs",
+      "statusSeatHeatingDR": "r",
+      "statusSeatHeatingPS": "r",
+      "statusSeatClimateDR": "r",
+      "statusSeatClimatePS": "r",
       "statusSeatHeatingDRR": "rs",
       "statusSeatHeatingPSR": "rs",
       "statusSeatClimateDRR": "rs",
       "statusSeatClimatePSR": "rs",
       "_optional": "Rear control: Climate"
+    },
+    "de.bmw.infotainment.climate.Climate2": {
+      "_instances": "1",
+      "_optional": "Battery monitor: cabin status",
+      "statusACFrontFunctions": "r",
+      "statusAirConditionDRStatus": "r",
+      "statusAirConditionPSStatus": "r",
+      "statusAirConditionParkFunctions": "r"
+    },
+    "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
+      "_instances": "1",
+      "_optional": "Battery monitor: heating status",
+      "returnRearWindowHeating": "r",
+      "statusSteeringWheelHeating": "r"
     },
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
       "_instances": "1",
@@ -115,10 +133,11 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_instances": "1",
       "_optional": "Confirm zero speed for Lounge memory, gong tests and parked shutdown",
+      "statusControlParkConsumer": "r",
       "statusCarSpeed2": "rs"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
-      "_optional": "Check the paired car and request parked shutdown",
+      "_optional": "Battery monitor, vehicle check and parked shutdown",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": ["sendTasuRequest"],
       "_broadcasts": ["sendTasuResponse"]
@@ -148,6 +167,8 @@
         ["BTN_CHANGE", "Change"],
         ["BTN_CABIN", "Rear menu"],
         ["BTN_STOP", "Stop seats"],
+        ["BTN_BATTERIES", "Battery monitor"],
+        ["BTN_LOADS", "Consumers / cabin"],
         ["BTN_CHECK", "Check vehicle"],
         ["BTN_CANCEL", "Cancel"],
         ["BTN_POWER_DOWN", "Power down"]

@@ -255,6 +255,9 @@ mgu.run({start(ctx) {
         const [field, , values] = FIELDS[cursor];
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
+    const monitorButtons = ['BTN_BATTERIES','BTN_LOADS'];
+    ui.onClick('BTN_BATTERIES', () => page === 'power' && power.batteries());
+    ui.onClick('BTN_LOADS', () => page === 'power' && power.nextLoads());
     const powerActions = {BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
     for (const id of Object.keys(powerActions)) {
         ui.enabled(id, false);
@@ -263,7 +266,7 @@ mgu.run({start(ctx) {
         });
     }
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
-    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, Object.keys(powerActions))) ctx.hideButton(id);
+    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, monitorButtons, Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
@@ -288,13 +291,15 @@ mgu.run({start(ctx) {
             if (key !== next) { key = next; dirty = true; }
         }
         if (message && !testing && Date.now() >= until) { message = ''; dirty = true; }
+        if (page === 'power') power.tick();
         if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);
         const isRear = page === 'rear';
         const subpage = isRear && rear.section();
         const hasControls = isRear || page === 'display';
-        const barKey = page + ':' + subpage + ':' + cv.own;
+        const monitor = page === 'power' && power.monitoring();
+        const barKey = page + ':' + subpage + ':' + cv.own + ':' + monitor;
         if (barPage !== barKey) {
             barPage = barKey;
             if (!cv.own) {
@@ -302,7 +307,9 @@ mgu.run({start(ctx) {
                 for (const id of controls) ui.visible(id, hasControls);
                 ui.visible('BTN_CABIN', !!subpage);
                 ui.visible('BTN_STOP', subpage === 2);
-                for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power');
+                ui.visible('BTN_BATTERIES', page === 'power');
+                ui.visible('BTN_LOADS', monitor);
+                for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power' && !monitor);
             }
             ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Display settings');
             ui.text('BTN_POWER', page === 'power' ? 'Green light' : 'Vehicle power');
@@ -313,7 +320,7 @@ mgu.run({start(ctx) {
         }
         ui.enabled('BTN_GONG', page === 'status' && !testing);
         ui.enabled('BTN_TEST', page === 'status' && !testing);
-        if (!subpage) UI.menu(cv, page, selectPage);
+        if (!subpage && !monitor) UI.menu(cv, page, selectPage);
         if (isRear) rear.render(cv);
         else if (page === 'power') power.render(cv);
         else if (page === 'display') settingsPage(cv, cfg, displayState(status, cfg), cursor, focus, change);

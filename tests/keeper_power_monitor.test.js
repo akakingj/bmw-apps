@@ -1,0 +1,114 @@
+'use strict';
+const assert=require('assert');
+const fs=require('fs');
+const path=require('path');
+const {Recorder,play}=require('../kit/runtime/record');
+const {Canvas}=require('../kit/runtime/canvas');
+const {createMonitor}=require('../apps/cluster_light_keeper/power-monitor');
+const {render}=require('../apps/cluster_light_keeper/power-view');
+const {readLoads}=require('../apps/cluster_light_keeper/power-loads');
+const {readBatteries}=require('../components/cluster-light-keeper-helper/files/batteries');
+const {readAux}=require('../apps/cluster_light_keeper/power-aux');
+
+// Saved main / converter replies and synthetic G12 records. All tests are offline.
+const replies={
+    '12:40c6':'6240c62e8401480401',
+    '12:40b5':'6240b5'+'00'.repeat(19)+'610301',
+    '12:40ad':'6240ad51034b034a034b0349034c030000000c00170031015f04670031',
+    '2e:da57':'62da57393637d5152b163437b601044c044d044a044f044f044d0462391e37b7',
+    '40:db2e':'62db2e0499',
+    '12:40b6':'6240b6033406680a00010101',
+    '2e:e2d8':'62e2d800',
+    '2e:da5b':'62da5b01230071',
+    '2e:db0c':'62db0c510a78007faa902ee0000007c102'+'41'.repeat(24),
+    '12:43fe56e34a9d4256491a49274933':'6243fe01f456e387cf4a9d46425604491a05492719493323',
+    '40:d0746ab1':'62d07401015002016ab10000300000002ee000000120ffffffff'
+};
+async function run(){
+    let now=0, visible=true, park={}, delay=null;
+    const calls=[];
+    const diag={async physical(ecu,sid,bytes,timeout,accept,opt){
+        const id=ecu.toString(16)+':'+Buffer.from(bytes).toString('hex');
+        calls.push({id,sid,opt});
+        if(delay) await delay;
+        const frame=Array.from(Buffer.from(replies[id] || '7f2231','hex'));
+        return accept(frame) ? frame : null;
+    }};
+    const monitor=createMonitor({diag, readBatteries, readAux, readLoads, redraw(){}, clock:()=>now,
+        visible:()=>visible, readPark:async()=>park, readCabin:async()=>['Front blower · 4','Rear blower · 3','Driver heat · 2','Rear window heating','Right rear screen']});
+    const sample=()=>monitor.state().sample;
+    const step=async(ms=5000)=>{now+=ms;await monitor.poll();};
+    function preview(name,index=0) {
+        const cv=new Recorder(1600,520);
+        cv.own=true;
+        cv.clear('#0b0d10');
+        render(cv,monitor.state(),index,()=>{},()=>{});
+        assert.deepStrictEqual(cv.targets.map(t=>t.key),monitor.state().reason ? ['BATTERIES'] : ['BATTERIES','LOADS']);
+        if(!process.argv[2]) return;
+        const canvas=new Canvas(cv.w,cv.h);
+        play(cv.words(),canvas);
+        fs.writeFileSync(path.join(process.argv[2],'battery-'+name+'.png'),canvas.png());
+    }
+    await step(0);
+    assert.strictEqual(sample().rate.minutes,null);
+    assert.strictEqual(sample().main.soh,97);
+    assert.strictEqual(sample().aux.chargeAh,291);
+    assert.strictEqual(sample().loads.length,5);
+    assert.strictEqual(sample().seconds,1177);
+    const count=calls.length;
+    await step(4999);
+    assert.strictEqual(count,calls.length);
+    await step(1); await step(); await step();
+    assert(Math.abs(sample().rate.minutes-60)<1e-6);
+    preview('main'); preview('cabin',1);
+    // Simulate 15 minutes of consecutive BUM readings. A 2 Ah delta
+    // does not establish direction with two whole-Ah counters.
+    for(let i=1;i<=180;i++){
+        replies['2e:da5b']='62da5b0123'+(113+Math.floor(i/60)).toString(16).padStart(4,'0');
+        await step();
+        if (i===179) assert.strictEqual(sample().trend,null);
+    }
+    assert.strictEqual(sample().trend.charging,false);
+    assert(sample().trend.low<=4 && sample().trend.high>=19);
+    replies['2e:da5b']='62da5b00000001';
+    await step();
+    assert.strictEqual(sample().trend,null,'a reset is not a sudden charge');
+    replies['12:40c6']='6240c6389aff340801';
+    replies['2e:e2d8']='62e2d801';
+    replies['40:db2e']='62db2efffe';
+    await step();
+    assert.strictEqual(sample().rate.direction,-1);
+    assert.strictEqual(sample().rate.minutes,null);
+    assert.strictEqual(sample().seconds,null);
+    preview('charge');
+    replies['12:40c6']='6240c62e8401480401';
+    replies['12:40b6']='6240b6033406680a00010001';
+    await step();
+    assert.strictEqual(sample().rate.avg,null);
+    assert.strictEqual(sample().margin,null);
+    replies['12:40b6']='6240b60334fff50a00010101';
+    await step();
+    assert.strictEqual(sample().rate.minutes,0);
+    await step(13000);
+    assert.strictEqual(sample().rate.avg,null);
+    park={controlParkConsumer:'VORANKUENDIGUNG_ABSCHALTUNG_STANDVERBRAUCHER'};
+    const n=calls.length;
+    await step(); await step();
+    assert.strictEqual(calls.length,n);
+    assert.strictEqual(sample(),null);
+    assert(monitor.state().reason.includes('pending'));
+    preview('warning');
+    park={}; monitor.reset();
+    let finish;
+    delay=new Promise(resolve=>{finish=resolve;});
+    const pending=monitor.poll();
+    await new Promise(resolve=>setImmediate(resolve));
+    await step(5500);
+    visible=false; monitor.reset(); finish(); await pending;
+    await step();
+    assert.strictEqual(calls.length,n+1);
+    assert.strictEqual(sample(),null);
+    assert(calls.every(c=>c.sid===0x22 && c.opt.maxRetries===0));
+    console.log('Power monitor: current direction, reserve, timer, warnings, interruption and serial sampling passed.');
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
