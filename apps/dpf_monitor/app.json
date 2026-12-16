@@ -2,7 +2,7 @@
   "id": "dpf_monitor",
   "title": "DPF Monitor",
   "description": "Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "vendor": "alexp50",
   "loggingId": "OAA3",
   "iconGlyph": "DPF",
@@ -27,6 +27,7 @@
     {
       "name": "MAIN",
       "kind": "canvas",
+      "preferKitRenderer": true,
       "title": "DPF Monitor",
       "buttons": [
         [

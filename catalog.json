@@ -30,17 +30,17 @@
     {
       "id": "dpf_monitor",
       "kind": "app",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "title": "DPF Monitor",
       "description": "Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "dpf_monitor@0.4.1.tgz",
-        "size": 1088338,
-        "sha256": "67d5f509d1babe0f072d998d76abe790489f27e56d2008070cf1b262ed1d69af",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/dpf_monitor@0.4.1/dpf_monitor@0.4.1.tgz"
+        "name": "dpf_monitor@0.4.2.tgz",
+        "size": 1089064,
+        "sha256": "874a87856012c53b6b4fc9a2acf8d7b492f6dc08919b52523a19971ce7b8d459",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/dpf_monitor@0.4.2/dpf_monitor@0.4.2.tgz"
       },
       "uninstallable": true,
       "requires": {

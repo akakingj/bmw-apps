@@ -2,7 +2,7 @@
 
 ## Applications
 * **Cockpit Tools** `0.6.5` — G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.
-* **DPF Monitor** `0.4.1` — Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates
+* **DPF Monitor** `0.4.2` — Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates
 * **Hotspot Studio** `0.1.10` — Share Huawei LTE over BMW-ENET or pair a laptop for read-only ISTA on the factory hotspot
 * **Rear Comfort** `0.5.7` — G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment
 
