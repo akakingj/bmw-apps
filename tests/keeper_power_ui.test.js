@@ -31,21 +31,25 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function simulate(own) {
     const b = await bench();
-    const shown = {};
+    const shown = {}, warnings = [];
     const enabled = {}, buttons = {}, events = {};
     let vehicleSpeed = 0, binds = 0, tick, frame;
+    let renderer = own, parkReads = 0, finishPark;
     const ctx = {
         spec: {config: {vehicleVerifier: verifier}},
         app: {on(name, fn) { events[name] = fn; }},
-        log: {info() {}, warn() {}},
+        log: {info() {}, warn(msg) { warnings.push(msg); }},
         settings: {get() {}, set() { assert.fail('power must not edit settings'); }},
         onLayout(fn) { events.layout = fn; }, hideButton() {}, onTouch() {},
         signals: Object.assign({}, b.signals, {
             async proxy(iface) {
                 ++binds;
                 if (iface.endsWith('Vehicle2')) return {
-                    getValue: async name => name==='statusControlParkConsumer' ?
-                        {controlParkConsumer:1} : {speedVehicleCentreOfGravity: vehicleSpeed}
+                    getValue: async name => {
+                        if (name!=='statusControlParkConsumer') return {speedVehicleCentreOfGravity:vehicleSpeed};
+                        if (++parkReads===1) return new Promise(resolve=>{finishPark=resolve;});
+                        return {controlParkConsumer:1};
+                    }
                 };
                 return {};
             }
@@ -59,7 +63,7 @@ async function simulate(own) {
             image(id, cv) { frame = cv; }
         },
         loop(id, fps, fn) { tick = fn; },
-        canvas(w, h) { const cv = new Recorder(w, h); cv.own = own; return cv; }
+        canvas(w, h) { const cv = new Recorder(w, h); cv.own = renderer; return cv; }
     };
     const mocks = Object.assign({}, imports, {
         fs: {statSync() { throw Error('Cluster Functions not installed'); }},
@@ -103,7 +107,22 @@ async function simulate(own) {
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
     await click('BATTERIES');
     await wait(1);
+    // Lose the renderer mid-read. The fallback canvas must show the same
+    // monitor, and restoring the renderer must not clear BMW's stop warning.
+    renderer = !own;
+    events.layout();
     tick();
+    assert(!enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN, 'fallback closed the monitor');
+    finishPark({controlParkConsumer:1});
+    await wait(1);
+    tick();
+    assert(warnings.some(msg=>msg.includes('cut-off pending')), 'the in-flight BMW warning must still be handled');
+    renderer = own;
+    events.layout();
+    tick();
+    await wait(1);
+    tick();
+    assert.strictEqual(parkReads,1,'reconnecting must not restart the session');
     if (own) assert.deepStrictEqual(frame.targets.map(t=>t.key),['BATTERIES']);
     else assert(shown.BTN_BATTERIES && !shown.BTN_CHECK && !shown.BTN_POWER_DOWN);
     assert(!enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN);
@@ -111,6 +130,14 @@ async function simulate(own) {
     await buttons.BTN_POWER_DOWN();
     assert.strictEqual(b.calls.length,0,'a BMW load warning must not initiate any diagnostics');
     await click('BATTERIES');
+    for (const event of ['focus', 'visible', 'shutdown']) {
+        await click('BATTERIES');
+        await wait(1);
+        events[event]('MAIN', false);
+        events.layout();
+        tick();
+        assert(enabled.BTN_CHECK, event + ' must dismiss the monitor even after a layout change');
+    }
     const check = frame.targets.find(t => t.key === 'CHECK');
     await click('CHECK');
     checkTargets();

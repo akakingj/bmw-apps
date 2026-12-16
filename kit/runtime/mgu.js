@@ -151,6 +151,10 @@ class Ui {
         this._focusHandlers = [];
         this.timing = { png: 0, push: 0 };    // ms spent encoding / handing images to the HMI
         this._cnText = new HmiText();
+        const canvas = (SPEC.screens || []).find(s => s.kind === 'canvas');
+        this._bar = canvas && canvas.nativeBarRows ?
+            new Map((canvas.buttons || []).map(([name]) => [name, { visible: true }])) : null;
+        this._barHidden = false;
     }
     comp(name) {
         const c = this.rhmi && this.rhmi.getByName(name);
@@ -163,9 +167,33 @@ class Ui {
         return Promise.race([Promise.resolve(p), slow]).catch((e) => log.warn(what + ': ' + e)).then((v) => { clearTimeout(timer); return v; });
     }
 
+    // The SDK starts with local rows, but the HMI has not yet been sent
+    // the canvas bar. Send just the buttons, never the canvas graphic.
+    async _initBar() {
+        await Promise.all(Array.from(this._bar.keys(), name => this.comp(name).updateResources()));
+        await this.rhmi.flush();
+    }
+    _setBarHidden(hide) {
+        if (!this._bar || hide === this._barHidden) return;
+        this._barHidden = hide;
+        this._bar.forEach((state, name) => {
+            if (!hide) {
+                if (state.text !== undefined) this.text(name, state.text);
+                if (state.enabled !== undefined) this.enabled(name, state.enabled);
+            }
+            if (state.visible) this._visibility(name, !hide);
+        });
+    }
     text(name, text, row, cell) {
         const c = this.comp(name);
-        if (c && !row && (!cell || cell === 'Text') && this.display) this.display.label(name, text);   // slim bar mirrors it
+        if (c && !row && (!cell || cell === 'Text')) {
+            if (this.display) this.display.label(name, text);
+            const state = this._bar && this._bar.get(name);
+            if (state) {
+                state.text = text;
+                if (this._barHidden) return Promise.resolve();
+            }
+        }
         return c ? this._try('text ' + name, this._cnText.set(c, name, row || 0, cell || 'Text', text)) : Promise.resolve();
     }
     /** Set several cells of one row: ui.cells('LIST', 3, { Text1stCol: 'a', Text2ndCol: 'b' }) */
@@ -180,8 +208,27 @@ class Ui {
         return c ? this._try('selected ' + name, c.setValue('SelectedItem', row, 'UInt')) : Promise.resolve();
     }
     rows(name, n) { const c = this.comp(name); return c ? this._try('rows ' + name, c.setRowCount(n)) : Promise.resolve(); }
-    visible(name, on) { const c = this.comp(name); return c ? this._try('visible ' + name, c.setProperty('Visible', on ? 1 : 0, 'UInt')) : Promise.resolve(); }
-    enabled(name, on) { const c = this.comp(name); return c ? this._try('enabled ' + name, c.setProperty('Enabled', on ? 1 : 0, 'UInt')) : Promise.resolve(); }
+    _visibility(name, on) {
+        const c = this.comp(name);
+        return c ? this._try('visible ' + name, c.setProperty('Visible', on ? 1 : 0, 'UInt')) : Promise.resolve();
+    }
+    visible(name, on) {
+        const state = this._bar && this._bar.get(name);
+        if (state) {
+            state.visible = on;
+            if (this._barHidden) return Promise.resolve();
+        }
+        return this._visibility(name, on);
+    }
+    enabled(name, on) {
+        const state = this._bar && this._bar.get(name);
+        if (state) {
+            state.enabled = on;
+            if (this._barHidden) return Promise.resolve();
+        }
+        const c = this.comp(name);
+        return c ? this._try('enabled ' + name, c.setProperty('Enabled', on ? 1 : 0, 'UInt')) : Promise.resolve();
+    }
     checked(name, on, row) {
         const c = this.comp(name);
         if (!c) return Promise.resolve();
@@ -516,7 +563,7 @@ function wireSettings(ctx) {
     // Settings: drawn over the page by the renderer (sheet.js) where the kit runs the screen,
     // else the HMI's settings screen. The HMI's screen shows the values chosen in either.
     settings.onChange(() => { if (!ctx.display.sheet) refresh(); });
-    if (ui.comp('BTN_SETTINGS')) {
+    if (ui.rhmi.getByName('BTN_SETTINGS')) {
         ui.onClick('BTN_SETTINGS', () => {
             const d = ctx.display;
             if (d.sheet && d.sheet.settings) { d.closeSheet(); return null; }
@@ -843,6 +890,8 @@ async function runInner(impl) {
         .concat(SPEC.settings && SPEC.settings.length ? [{ name: 'SETTINGS' }] : [])
         .map((s) => ui.comp(s.name)).filter((st) => st && st.updateResources)
         .map((st) => st.updateResources())), 4000);
+    if (stopping) return;
+    if (ui._bar) await step('native button rows', ui._initBar(), 2000);
     if (stopping) return;
     await step('settings screen', wireSettings(ctx), 3000);
     if (stopping) return;

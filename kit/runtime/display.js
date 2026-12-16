@@ -558,6 +558,7 @@ class Display {
         const hide = this._hideHmiBar() && !!this.screen;
         if (this.hmiBarHidden === hide) return;
         this.hmiBarHidden = hide;
+        if (this.screen.nativeBarRows && this.ui._setBarHidden) return this.ui._setBarHidden(hide);
         (this.screen.buttons || []).forEach((b) => { if (this.ui.visible) this.ui.visible(b[0], !hide); });
     }
 

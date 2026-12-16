@@ -215,9 +215,12 @@ mgu.run({start(ctx) {
     }
     function switchView() { selectPage(page === 'display' ? 'status' : 'display'); }
     function switchPower() { selectPage(page === 'power' ? 'status' : 'power'); }
-    function invalidateView() {
+    function invalidateView(layoutOnly = false) {
         cancelTest();
-        if (power) power.invalidate();
+        // Switching between the GPU and iDrive's fallback canvas changes the
+        // layout, not the page. Keep only the focused, read-only session.
+        const keepMonitor = layoutOnly && page === 'power' && power.monitoring() && visible();
+        if (power && !keepMonitor) power.invalidate();
         if (rear) rear.setActive(false);
     }
     function change(index, value) {
@@ -269,8 +272,8 @@ mgu.run({start(ctx) {
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
     }
-    ctx.onLayout(() => { barPage = ''; invalidateView(); resume(); });
-    ctx.app.on('shutdown', invalidateView);
+    ctx.onLayout(() => { barPage = ''; invalidateView(true); resume(); });
+    ctx.app.on('shutdown', () => invalidateView());
     ui.onVisible((name, on) => {
         if (name !== 'MAIN') return;
         if (!on) invalidateView();
@@ -300,14 +303,14 @@ mgu.run({start(ctx) {
         const barKey = page + ':' + subpage + ':' + cv.own + ':' + monitor;
         if (barPage !== barKey) {
             barPage = barKey;
-            if (!cv.own) {
-                for (const id of ['BTN_GONG', 'BTN_TEST']) ui.visible(id, page === 'status');
-                for (const id of controls) ui.visible(id, hasControls);
-                ui.visible('BTN_CABIN', !!subpage);
-                ui.visible('BTN_STOP', subpage === 2);
-                ui.visible('BTN_BATTERIES', page === 'power');
-                for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power' && !monitor);
-            }
+            // Keep the fallback button set current even when the native
+            // bar is hidden. The runtime defers those writes until handoff.
+            for (const id of ['BTN_GONG', 'BTN_TEST']) ui.visible(id, page === 'status');
+            for (const id of controls) ui.visible(id, hasControls);
+            ui.visible('BTN_CABIN', !!subpage);
+            ui.visible('BTN_STOP', subpage === 2);
+            ui.visible('BTN_BATTERIES', page === 'power');
+            for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power' && !monitor);
             ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Display settings');
             ui.text('BTN_POWER', page === 'power' ? 'Green light' : 'Vehicle power');
             ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear control');

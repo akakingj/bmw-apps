@@ -24,7 +24,30 @@ function fixture(options) {
     screen.getId = () => 1;
     let app, nextTimer = 0;
     const rhmi = new EventEmitter();
-    rhmi.getByName = (name) => name === 'MAIN' ? screen : null;
+    const canvas = { name: 'MAIN', kind: 'canvas' };
+    const components = { MAIN: screen }, labels = {}, native = {};
+    if (options.bar) {
+        canvas.nativeBarRows = true;
+        canvas.buttons = [['GO', 'Go'], ['STOP', 'Stop']];
+        // The SDK resolves setters when queued. Only a flush creates the
+        // native rows, and touching the entire canvas would reset MAIN_GFX.
+        screen.updateResources = async () => { calls.push('resources MAIN'); };
+        for (const [name, text] of [['MAIN_GFX', ''], ...canvas.buttons]) {
+            const queue = (key, value) => rhmi.updatePackage.push({ name, key, value });
+            components[name] = {
+                async updateResources() {
+                    calls.push('resources ' + name);
+                    queue('initial', text);
+                },
+                async setProperty(key, value) { queue(key, value); },
+                async setValue(row, key, value) {
+                    assert.strictEqual(row, 0);
+                    queue(key, value);
+                },
+            };
+        }
+    }
+    rhmi.getByName = (name) => components[name] || null;
     rhmi.mapEntryState = (uuid) => { calls.push('map ' + uuid); return Promise.resolve(); };
     rhmi.openEntryState = (uuid) => {
         opens.push(uuid);
@@ -33,12 +56,16 @@ function fixture(options) {
     };
     rhmi.updatePackage = options.batch || [];
     rhmi.sendCachedUpdates = function () {
+        if (options.bar) for (const { name, key, value } of this.updatePackage) {
+            if (key === 'initial') native[name] = { Text: value, Visible: 1, Enabled: 1 };
+            else native[name][key] = value;
+        }
         this.updatePackage = [];
         return options.flushError ? Promise.reject(new Error(options.flushError)) : Promise.resolve();
     };
     rhmi.flush = function () {
         calls.push('flush');
-        if (options.flushGate) return options.flushGate.promise;
+        if (options.flushGate) return options.flushGate.promise.then(() => this.sendCachedUpdates());
         return this.sendCachedUpdates();
     };
 
@@ -80,7 +107,7 @@ function fixture(options) {
             readFileSync(file) {
                 const name = path.basename(file);
                 if (name === 'app-spec.json') return JSON.stringify({
-                    id: 'test_app', version: '0.0.0', screens: [{ name: 'MAIN', kind: 'canvas' }], settings: [],
+                    id: 'test_app', version: '0.0.0', screens: [canvas], settings: [],
                 });
                 if (name === 'application.json') return JSON.stringify({
                     application: { entryPoints: [{ uuid: MAIN }, { uuid: OTHER }] },
@@ -90,8 +117,12 @@ function fixture(options) {
         },
         path,
         'oap-sdk': { OnlineApp: FakeOnlineApp, logging: { getSDKLogger: () => sdkLog } },
-        './display': { Display: class Display {} },
-        './hmi-text': { HmiText: class HmiText {} },
+        './display': { Display: class Display {
+            label(name, text) { labels[name] = text; }
+        } },
+        './hmi-text': { HmiText: class HmiText {
+            set(component, name, row, cell, text) { return component.setValue(row, cell, text, 'Text'); }
+        } },
         './themes': {}, './sheet': {}, './signals': {},
     };
     vm.runInNewContext(source, {
@@ -111,7 +142,7 @@ function fixture(options) {
         calls.push('app setup done');
     } });
     return {
-        running, calls, logs, opens,
+        running, calls, logs, opens, labels, native,
         tile(uuid) { app.emit('entryPointExecute', uuid, 'ENTRY_POINT', 'test'); },
         shutdown() { app.emit('shutdown'); },
         runTimers(delay) {
@@ -125,7 +156,46 @@ function fixture(options) {
     };
 }
 
+async function nativeBar() {
+    const flushGate = deferred();
+    const f = fixture({ reason: 'ENTRY_POINT', metadata: MAIN, bar: true, flushGate });
+    await tick();
+    assert.deepStrictEqual(f.calls.filter(x => x.startsWith('resources ')).sort(), ['resources GO', 'resources STOP']);
+    assert(f.calls.includes('flush') && !f.calls.includes('app setup'), 'app must await native rows');
+    flushGate.finish();
+    const { ui } = await f.running;
+    assert(f.calls.includes('app setup'));
+    assert.strictEqual(f.native.GO.Text, 'Go');
+    assert.strictEqual(f.native.STOP.Text, 'Stop');
+    await ui._setBarHidden(true);
+    await ui.rhmi.flush();
+    assert.strictEqual(f.native.GO.Visible, 0);
+    assert.strictEqual(f.native.STOP.Visible, 0);
+    await ui.text('GO', 'Wait');
+    await ui.text('GO', 'Resume');
+    await ui.text('STOP', 'Cancel');
+    await ui.visible('GO', true);
+    await ui.visible('STOP', false);
+    await ui.enabled('GO', false);
+    await ui.enabled('STOP', false);
+    await ui.enabled('STOP', true);
+    assert.strictEqual(ui.rhmi.updatePackage.length, 0, 'no hidden bar updates queued');
+    await ui.rhmi.flush();
+    assert.deepStrictEqual(f.labels, { GO: 'Resume', STOP: 'Cancel' });
+    assert.deepStrictEqual(f.native, {
+        GO: { Text: 'Go', Visible: 0, Enabled: 1 },
+        STOP: { Text: 'Stop', Visible: 0, Enabled: 1 },
+    }, 'hidden native controls must not receive virtual bar updates');
+    await ui._setBarHidden(false);
+    await ui.rhmi.flush();
+    assert.deepStrictEqual(f.native, {
+        GO: { Text: 'Resume', Visible: 1, Enabled: 0 },
+        STOP: { Text: 'Cancel', Visible: 0, Enabled: 1 },
+    }, 'native fallback restores current controls, not default labels or visibility');
+}
+
 async function main() {
+    await nativeBar();
     const config = fixture({ reason: 'CONFIG_STATE', headless: true });
     assert.strictEqual(await config.running, undefined);
     assert.deepStrictEqual(config.calls, ['start', 'inactive', 'initialized', 'initialized acknowledged']);
