@@ -171,17 +171,22 @@ async function simulate(own) {
 
 // The native diagnostic proxy can bind before it is available. The first
 // request must wait, and leaving during that wait must cancel it entirely.
-async function delayedStartup(leave) {
-    let ready=false, receive, bound;
+async function delayedStartup(leave, failOnce=false) {
+    let ready=false, receive, bound, binds=0, retired=0;
+    const messages=[];
     const waiting=new Promise(resolve=>{bound=resolve;});
     const requests=[];
     const signals={
         async proxy(iface) {
             if (iface.endsWith('Vehicle2')) return {getValue:async()=>({})};
             if (!iface.endsWith('InternalTasu')) throw Error('Optional provider');
-            return {isAvailable:()=>ready};
+            binds++;
+            return {isAvailable:()=>ready,shutdown(){retired++;}};
         },
-        async on(_,event,fn){receive=fn;},
+        async on(_,event,fn){
+            if (failOnce && binds===1) throw Error('temporary subscription failure');
+            receive=fn;
+        },
         async onAvailable(_,fn){fn(false);bound();},
         async call(_,method,p) {
             requests.push({ready,service:p.serviceID});
@@ -192,14 +197,26 @@ async function delayedStartup(leave) {
         }
     };
     const pg=page.exports.createPowerPage({signals,spec:{},ui:{enabled(){},text(){}},
-        log:{info(){},warn(){}}},()=>true,()=>{});
+        log:{info:msg=>messages.push(msg),warn:msg=>messages.push(msg)}},()=>true,()=>{});
     pg.batteries();
+    if (failOnce) {
+        await pg.tick();
+        assert(messages.some(msg=>/40c6.*service unavailable/i.test(msg)));
+        assert.strictEqual(requests.length,0);
+        const cv=new Recorder(1600,520),labels=[];
+        cv.text=label=>labels.push(label);
+        pg.render(cv);
+        assert(labels.includes('Retry in 5 s') && !labels.includes('Paused'));
+        pg.invalidate();
+        pg.batteries();
+    }
     const first=pg.tick();
-    await waiting;
+    await Promise.race([waiting,wait(1000).then(()=>{throw Error('rebind timed out');})]);
     await wait(10);
     if(leave) pg.invalidate();
     ready=true;
     await first;
+    if (failOnce) assert.strictEqual(retired,1);
     assert(requests.every(r=>r.ready && r.service===0x22),'wait before reading');
     if(leave) assert.strictEqual(requests.length,0);
     else {
@@ -212,6 +229,6 @@ async function delayedStartup(leave) {
     }
 }
 
-Promise.all([simulate(true), simulate(false), delayedStartup(true), delayedStartup(false)]).then(() => {
+Promise.all([simulate(true), simulate(false), delayedStartup(true), delayedStartup(false), delayedStartup(false,true)]).then(() => {
     console.log('Keeper Power: touch and bar, interruption, recheck, and single-send passed.');
 }).catch(err => { console.error(err); process.exitCode = 1; });

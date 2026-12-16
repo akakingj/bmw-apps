@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.2** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.3** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.2 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.3 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -28,6 +28,8 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 ### Battery monitor
 
 Open **Vehicle power → Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Check vehicle** and **Power down** are unavailable in this view.
+
+A missed refresh clears stale readings and shows a retry countdown (5, 10, 20, then 30 seconds). A missing optional field leaves other valid readings visible. BMW load warnings and accessory power off stop polling until you reopen the page. The rotating app log in `data/cluster_light_keeper.log` records battery monitor starts, changed failures and recovery, including request IDs, error codes and elapsed time. It does not record raw battery replies.
 
 - **Main battery** shows battery charge, reported health, voltage, direction, current and net watts. The mean uses up to one minute of readings. A change of direction or a gap resets the mean.
 - **Est. to PoN** means time to BMW’s upper starting reserve at the present discharge rate. It needs four consistent samples over at least 15 seconds and the car’s valid reserve margin in Ah. A dash means no estimate. It is not a prediction of loss of starting ability or an exact time when the car will shut down. **Accessory timer** shows the separate terminal 30B run-on time when BMW supplies a finite value.

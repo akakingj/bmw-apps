@@ -25,17 +25,20 @@ const replies={
 };
 async function run(){
     let now=0, readTime=0, visible=true, park={}, delay=null;
-    const calls=[];
+    let refused=null;
+    const calls=[], messages=[];
+    const log={info:msg=>messages.push(msg),warn:msg=>messages.push(msg)};
     let cabin={climate:false,seats:false,screens:false};
     const diag={async physical(ecu,sid,bytes,timeout,accept,opt){
         const id=ecu.toString(16)+':'+Buffer.from(bytes).toString('hex');
         calls.push({id,sid,opt});
         if(delay) await delay;
         now+=readTime;
+        if(id===refused) throw Error('transport refused: BUSY');
         const frame=Array.from(Buffer.from(replies[id] || '7f2231','hex'));
         return accept(frame) ? frame : null;
     }};
-    const monitor=createMonitor({diag, readBatteries, readAux, redraw(){}, clock:()=>now,
+    const monitor=createMonitor({diag, log, readBatteries, readAux, redraw(){}, clock:()=>now,
         visible:()=>visible, readPark:async()=>park, readCabin:async()=>cabin});
     const sample=()=>monitor.state().sample;
     const step=async(ms=5000)=>{now+=ms;await monitor.poll();};
@@ -107,24 +110,85 @@ async function run(){
     readTime=0;
     assert(sample() && !monitor.state().reason);
     assert.strictEqual(sample().cabin.lights,null);
+    // A transient refusal on the first read used to stop the monitor until
+    // the user left the page. Retry only on a visible tick, with no stale sample.
+    refused='12:40c6';
+    await step();
+    assert(messages.some(msg=>/40c6/i.test(msg) && /busy/i.test(msg)), 'log the failed read and its cause');
+    for (const seconds of [5,10,20,30,30]) {
+        const failed=monitor.state(), before=calls.length;
+        assert.strictEqual(failed.sample,null);
+        assert.strictEqual(failed.reason,'');
+        assert.strictEqual(failed.retry,seconds);
+        if(seconds===5) preview('retry');
+        await step(seconds*1000-1);
+        assert.strictEqual(calls.length,before,'no early retry');
+        assert(monitor.state().retry>0);
+        await step(1);
+        assert.strictEqual(calls.length,before+1,'one request at each retry deadline');
+    }
+    refused=null;
+    await step(30000);
+    assert.strictEqual(sample().main.soc,81);
+    assert(!monitor.state().retry);
+    assert(messages.some(msg=>/recovered/i.test(msg)));
+    refused='12:40b5';
+    await step();
+    assert.strictEqual(sample().main.soh,null,'do not reuse old health');
+    assert.strictEqual(sample().main.soc,81,'a failed health read must not discard the battery sample');
+    refused='12:40c6';
+    await step();
+    assert.strictEqual(monitor.state().retry,5,'successful reads reset the delay');
+    visible=false; monitor.reset();
+    const hidden=calls.length;
+    refused=null;
+    await step(60000);
+    assert.strictEqual(calls.length,hidden);
+    assert(!monitor.state().retry);
+    visible=true;
+    await step(0);
+    assert(sample());
+    // This car returns 0x31 for its unsupported timer while supplying battery data.
+    replies['40:db2e']='7f2231';
+    await step();
+    assert(sample().main.soc===81 && sample().seconds===null);
+    assert(messages.some(msg=>/db2e NRC 0x31/i.test(msg)));
+    const logCount=messages.length;
+    await step();
+    assert.strictEqual(messages.length,logCount,'suppress repeated unsupported timer responses');
+    // An explicit BMW stop must stay latched even after the signal clears.
+    replies['40:db2e']='62db2e0000';
+    await step();
+    assert.strictEqual(sample(),null);
+    assert.strictEqual(monitor.state().reason,'Accessory power is off');
+    const stopped=calls.length;
+    replies['40:db2e']='62db2e0499';
+    await step(60000);
+    assert.strictEqual(calls.length,stopped);
+    monitor.reset();
     park={controlParkConsumer:'VORANKUENDIGUNG_ABSCHALTUNG_STANDVERBRAUCHER'};
     const n=calls.length;
-    await step(); await step();
+    await step();
+    park={};
+    await step(60000);
     assert.strictEqual(calls.length,n);
     assert.strictEqual(sample(),null);
     assert(monitor.state().reason.includes('pending'));
     preview('warning');
-    park={}; monitor.reset();
+    monitor.reset();
     let finish;
     delay=new Promise(resolve=>{finish=resolve;});
     const pending=monitor.poll();
     await new Promise(resolve=>setImmediate(resolve));
-    await step(5500);
-    visible=false; monitor.reset(); finish(); await pending;
+    const anotherTick=step(5500);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.strictEqual(calls.length,n+1,'a second tick must not overlap a pending read');
+    visible=false; monitor.reset(); finish();
+    await Promise.all([pending,anotherTick]);
     await step();
     assert.strictEqual(calls.length,n+1);
     assert.strictEqual(sample(),null);
     assert(calls.every(c=>c.sid===0x22 && c.opt.maxRetries===0));
-    console.log('Power monitor: current direction, reserve, timer, warnings, interruption and serial sampling passed.');
+    console.log('Power monitor: battery readings, recovery, logging, warnings, interruption and serial sampling passed.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

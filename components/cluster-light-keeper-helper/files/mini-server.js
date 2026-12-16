@@ -7,7 +7,7 @@ const pocAsset = require('./poc-asset');
 const OAP = '/var/opt/public/oap';
 const SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
 const LOCK = '/var/opt/mgu-deploy/lock';
-const GONG_MODE_CLIENTS = ['0.2.3', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.6.0', '0.6.1', '0.6.2'];
+const GONG_MODE_CLIENTS = ['0.2.3', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3'];
 const SUPPORTED_CLIENTS = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2'].concat(GONG_MODE_CLIENTS);
 
 function readJSON(file) {

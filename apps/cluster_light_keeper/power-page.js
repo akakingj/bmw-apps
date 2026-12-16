@@ -64,8 +64,12 @@ function conditions(cv, s) {
 // Constructed once, on first visit. The single-send latch survives every page switch.
 function createPowerPage(ctx, visible, redraw) {
     const { ui, log } = ctx;
-    const diag = new Diag(ctx.signals, log);
-    diag.quiet = true;
+    function createLink() {
+        const link = new Diag(ctx.signals, log);
+        link.quiet = true;
+        return link;
+    }
+    let diag = createLink();
     let starting = null, session = 0;
     async function bounded(pending, ms) {
         let timer;
@@ -89,7 +93,15 @@ function createPowerPage(ctx, visible, redraw) {
             // confirmation go directly to the controller's no-retry transport.
             if (!starting && diag.p && !diag.error && (!showing || !diag.p.isAvailable || diag.p.isAvailable()))
                 return diag.physical(...args);
-            if (diag.error || args[1] !== 0x22) throw new Error('Diagnostics unavailable');
+            if (args[1] !== 0x22) throw new Error('Diagnostics unavailable');
+            // init() stores its error on the instance. A new monitor sample
+            // may rebind a failed link; shutdown commands never take this path.
+            if (showing && !starting && diag.error) {
+                const old = diag.p;
+                diag = createLink();
+                if (old && old.shutdown) Promise.resolve().then(()=>old.shutdown()).catch(()=>{});
+            }
+            if (diag.error) throw new Error('Diagnostics unavailable');
             const ticket = session;
             if (!starting && !diag.p) starting = diag.init().then(() => { starting = null; });
             return bounded(starting, 1800).then(async () => {
@@ -126,12 +138,13 @@ function createPowerPage(ctx, visible, redraw) {
         if (!monitor) {
             const cabin=require('./power-cabin').createCabin(ctx.signals);
             monitor=require('./power-monitor').createMonitor({
-                diag:transport, visible:()=>showing && visible(), redraw, readPark,
+                diag:transport, log, visible:()=>showing && visible(), redraw, readPark,
                 readBatteries:require('./batteries').readBatteries,
                 readAux:require('./power-aux').readAux,
                 readCabin:active=>cabin.read(active)
             });
         }
+        log.info('Battery monitor: opened');
         session++;
         showing=true;
         nativeMask='';
@@ -185,6 +198,7 @@ function createPowerPage(ctx, visible, redraw) {
     }
 
     function invalidateView() {
+        if (showing) log.info('Battery monitor: closed');
         session++;
         showing=false;
         if (monitor) monitor.reset();

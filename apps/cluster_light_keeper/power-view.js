@@ -144,7 +144,7 @@ function consumers(cv,s) {
 }
 
 function render(cv,state,back) {
-    const {sample:s,age,reason,busy}=state;
+    const {sample:s,age,reason,busy,retry}=state;
     UI.panel(cv,0,73,987,306);
     if (!reason) UI.divider(cv,494,73,445);
     UI.keyFace(cv,0,0,317,73,false);
@@ -152,7 +152,8 @@ function render(cv,state,back) {
     cv.text('Vehicle power',65,48,33,T.orange);
     if(cv.own) cv.target(0,0,317,73,back,'BATTERIES',2);
     cv.text('Battery monitor',351,49,35,T.text);
-    UI.fit(cv,reason?'Paused':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting',954,46,26,282,reason?T.amber:T.dim,RIGHT);
+    const status=reason?'Paused':retry?'Retry in '+retry+' s':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';
+    UI.fit(cv,status,954,46,26,282,reason || retry?T.amber:T.dim,RIGHT);
     UI.rule(cv,317,72,671);
     if(reason) {
         cv.text(reason,44,194,44,T.amber);

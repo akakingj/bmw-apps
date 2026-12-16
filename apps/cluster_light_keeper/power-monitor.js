@@ -83,43 +83,81 @@ function powerWarning(v) {
     return null;
 }
 
-// Triggered by the visible screen's tick only; no background timer, wakeup,
-// session change or diagnostic write. A pending read is never overlapped.
+// Log codes and timing only, never raw replies or vehicle identifiers.
+function classify(err) {
+    const msg=String(err && err.message || err);
+    if (/busy|temporarily.not.accepted/i.test(msg)) return 'busy';
+    if (/timeout|timed out/i.test(msg)) return 'timeout';
+    if (/unavailable|not available/i.test(msg)) return 'service unavailable';
+    if (/refused/i.test(msg)) return 'refused';
+    if (msg==='Expired' || msg==='No response') return msg;
+    return 'read error';
+}
+
+const RETRY_MS=[5000,10000,20000,30000];
+
+// Only the visible screen's tick can start a read. No timer can wake the car.
 function createMonitor(opts) {
-    const {diag, visible, redraw, readBatteries, readAux, readCabin, readPark} = opts;
+    const {diag, visible, redraw, readBatteries, readAux, readCabin, readPark, log} = opts;
     const clock=opts.clock || Date.now;
-    let trend=counters(), rate=rateWindow(), generation=0, busy=false, sample=null, reason='', due=0, lastAge=-1;
-    function reset() {
-        generation++;
+    let trend=counters(), rate=rateWindow(), generation=0, busy=false, sample=null, reason='', due=0;
+    let failures=0, lastDisplay='', lastEvent='';
+    function report(event,detail,warning) {
+        if (event===lastEvent) return;
+        lastEvent=event;
+        if (log) log[warning?'warn':'info']('Battery monitor: '+event+detail);
+    }
+    function clearReadings() {
         sample=null;
-        reason='';
-        due=0;
-        lastAge=-1;
         rate=rateWindow(); trend=counters();
     }
+    function reset() {
+        generation++;
+        clearReadings();
+        reason=lastDisplay=lastEvent='';
+        due=failures=0;
+    }
     function state() {
-        const elapsed=sample ? clock()-sample.at : 0;
+        const now=clock(), elapsed=sample ? now-sample.at : 0;
         return {sample:elapsed>=0 && elapsed<STALE ? sample : null,
-            age:Math.floor(elapsed/1000),reason,busy};
+            age:Math.floor(elapsed/1000),reason,busy,
+            retry:failures ? Math.max(0,Math.ceil((due-now)/1000)) : 0};
+    }
+    function stop(why) {
+        clearReadings();
+        failures=0;
+        reason=why;
+        report('stopped: '+why,'',true);
     }
     async function poll() {
         if (!visible()) return;
         const now=clock();
-        if (sample && (now<sample.at || now-sample.at>=STALE)) {
-            sample=null; rate=rateWindow(); trend=counters(); redraw();
-        }
-        const age=state().age;
-        if (age!==lastAge) {lastAge=age; redraw();}
-        if (busy || reason || (due>now && due-now<=POLL)) return;
+        if (sample && (now<sample.at || now-sample.at>=STALE)) clearReadings();
+        const {age,retry}=state(), display=age+':'+retry;
+        if (display!==lastDisplay) {lastDisplay=display; redraw();}
+        if (busy || reason || (due>now && due-now<=RETRY_MS[RETRY_MS.length-1])) return;
         const ticket=generation;
         const current=()=>ticket===generation && visible();
         const active=()=>current() && clock()>=now && clock()-now<9000;
-        // Bound this entire series as well as each request. The transport in
-        // power-page also rejects requests if the page closes during init.
+        const issues=[];
+        let stage='park status', blocked=false;
+        // Capture failures here: the battery decoders deliberately return
+        // partial records on transport errors. Don't send more after a refusal.
         const reader={
-            async physical(ecu,service,...rest) {
+            async physical(ecu,service,data,...rest) {
                 if (service!==0x22 || !active()) throw Error('Read cancelled');
-                return diag.physical(ecu,service,...rest);
+                if (blocked) return null;
+                stage=ecu.toString(16)+':'+word(data,0).toString(16);
+                try {
+                    const reply=await diag.physical(ecu,service,data,...rest);
+                    if (!reply) issues.push(stage+' timeout');
+                    else if (reply[0]===0x7f) issues.push(stage+' NRC 0x'+Number(reply[2]).toString(16));
+                    return reply;
+                } catch (e) {
+                    issues.push(stage+' '+classify(e));
+                    blocked=true;
+                    return null;
+                }
             }
         };
         busy=true;
@@ -128,8 +166,9 @@ function createMonitor(opts) {
         try {
             const warning=powerWarning(await readPark());
             if (!current()) return;
-            if (warning) {sample=null;reason=warning;return;}
+            if (warning) return stop(warning);
             if (!active()) throw Error('Expired');
+            stage='battery';
             const readings=await readBatteries(reader,active);
             if (!active()) throw Error('Expired');
             const {main,aux:rail}=readings;
@@ -138,7 +177,7 @@ function createMonitor(opts) {
             const runOn=await field(reader,0x40,0xdb2e,2);
             const seconds=runOn ? word(runOn,0) : null;
             if (seconds===0) {
-                if (current()) {sample=null;reason='Accessory power is off';}
+                if (current()) stop('Accessory power is off');
                 return;
             }
             const margin=reserveAh(await field(reader,0x12,0x40b6,9));
@@ -160,14 +199,22 @@ function createMonitor(opts) {
             if (!active()) throw Error('Expired');
             sample={at,main,rail,aux,trend:trend(at,aux),margin,seconds:seconds>=65534 ? null : seconds,
                 rate:rate(at,main.amps,margin),cabin};
-        } catch (_) {
-            if (current()) {sample=null;reason='Readings unavailable';}
+            const detail=' ('+(clock()-now)+' ms)';
+            if (failures) report('recovered after '+failures+' failed sample(s)',detail,false);
+            failures=0;
+            report(issues.length?'partial: '+issues.join(', '):'reading',detail,issues.length>0);
+        } catch (e) {
+            if (current()) {
+                clearReadings();
+                const delay=RETRY_MS[Math.min(failures++,RETRY_MS.length-1)];
+                due=clock()+delay;
+                const cause=classify(e);
+                if (!issues.length || cause!=='No response') issues.push(stage+' '+cause);
+                report('retry in '+delay/1000+' s: '+issues.join(', '),' ('+(clock()-now)+' ms)',true);
+            }
         } finally {
             busy=false;
-            if (current()) {
-                // Leave breathing room even after a slow sample.
-                due=Math.max(due,clock()+1000);
-            }
+            if (current()) due=Math.max(due,clock()+1000);
             redraw();
         }
     }
