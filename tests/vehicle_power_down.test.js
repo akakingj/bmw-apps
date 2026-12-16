@@ -3,7 +3,7 @@
 const assert = require('assert');
 const crypto = require('crypto');
 const { Diag } = require('../kit/runtime/diag');
-const { createController } = require('../apps/vehicle_power_down/controller');
+const { createController } = require('../apps/cluster_light_keeper/power-controller');
 
 const vin = 'TEST0000000000001';
 const salt = Buffer.alloc(16, 7);
@@ -72,7 +72,7 @@ async function bench(settings) {
         verifier: s.verifier === undefined ? verifier : s.verifier
     });
     return {
-        ctrl, diag, calls, at: (n) => { t = n; }, speed: (n) => { speed = n; },
+        ctrl, diag, calls, signals, at: (n) => { t = n; }, speed: (n) => { speed = n; },
         writes: () => calls.filter((a) => a[0] === 0x31).length
     };
 }
@@ -175,4 +175,5 @@ async function main() {
     console.log('Vehicle Power Down: safety, one-send transport, focus loss and uncertain response checks passed.');
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+module.exports = { bench, verifier };
+if (require.main === module) main().catch((e) => { console.error(e); process.exitCode = 1; });

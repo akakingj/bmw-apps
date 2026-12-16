@@ -1,30 +1,44 @@
 # Cluster Light Keeper
 
+Version 0.3.0 brings **Green light**, **Display** and **Vehicle power** together in one app. Update Keeper and its matching 0.3.0 helper to keep your existing settings. You no longer need the separate Vehicle Power Down app.
+
+On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Open **Vehicle power** → **Check vehicle**. When the checks pass, press **Power down** within 12 seconds. Keeper checks again before sending one request. Acceptance does not confirm that the car has finished going to sleep.
+
+## Screen previews
+
+Rendered with simulated readings. The signal illustrates the saved profile, not a live traffic light.
+
+![Green light and gong level](../../docs/keeper-030/keeper-status.png)
+![Cluster display settings](../../docs/keeper-030/keeper-display.png)
+![Parked shutdown confirmation](../../docs/keeper-030/power-ready.png)
+
+## Green light
+
 Install **Cluster Light Keeper** from the AlexP50 BMW Apps source on the iDrive 7 Store. The Store installs its background tool as a dependency. Keep Cluster Functions connected to its original Store source. Install the keeper while the correct colours still work; after the next full iDrive boot, open the keeper and look for **Profile protected**.
 
 On first use the keeper saves profile B only if Cluster Functions already has it set and its saved camera learning agrees (green 2, red 0). While the head unit is awake the background tool checks about every 40 seconds, skipping Store deployments in progress. If a compatible update resets the profile, it restores that single setting and preserves all other settings. If the installed version no longer describes B as green 2, red 0, or learned values contradict the profile, the tool leaves it alone.
 
 The same check repairs the green-light gong when the installed Cluster Functions build uses the known numeric request and the BMW audio interface confirms the expected enum names. It keeps a backup of the latest original source in the background tool's data directory and changes only the gong request. This check is independent of whether the camera profile has been saved. Builds with a different request or audio interface are left alone.
 
-**Gong request ready** means the fix is on disk. It takes effect the next time Cluster Functions starts. The background helper does not restart Cluster Functions or verify that the car's speakers played the gong. If settings were restored while the app was running, the next app start will load them too. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
+A ready gong with a POC volume selection means the fix is on disk. It takes effect the next time Cluster Functions starts. The background helper does not restart Cluster Functions or verify that the car's speakers played the gong. If settings were restored while the app was running, the next app start will load them too. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
 
 ## Automatic POC
 
-Version 0.2.3 starts in **BMW** mode, including on upgrade. It requests a single POC from the BMW gong player instead of opening a media overlay. BMW controls its volume and how it mixes with other audio. This path was tested offline; confirm loudness and CarPlay behaviour in your car.
+The default **BMW** mode requests a single POC from the BMW gong player instead of opening a media overlay. BMW controls its volume and how it mixes with other audio. This path was tested offline; confirm loudness and CarPlay behaviour in your car.
 
-With iDrive awake, the vehicle stopped and the transmission in Park, open Keeper's status page. Select **BMW**, **Original**, **+2**, **+4**, **+5** or **+6 dB**, then press **Test gong**. Each selection is saved for the next green light. The iDrive bar can also cycle through the choices and run the test. A request without a playback confirmation does not prove that the gong sounded.
+With iDrive awake, the vehicle stopped and the transmission in Park, open **Green light**. Select **BMW**, **Original**, **+2**, **+4**, **+5** or **+6 dB**, then press **Test gong**. Each selection is saved for the next green light. The iDrive bar can also cycle through the choices and run the test. A request without a playback confirmation does not prove that the gong sounded.
 
 To compare the recorded levels, stop CarPlay audio first. When Keeper detects front CarPlay audio it blocks recorded tests and requests the native BMW gong for automatic cues instead. Other priority audio may interrupt playback. If Keeper cannot submit a cue, Cluster Functions can still use its existing gong.
 
 Original uses the verified POC recording from the head unit. Boosts describe the change in recording RMS level, not measured cabin loudness. They preserve the attack, peak and duration. Keeper does not edit BMW's sound bank or the car's volume settings.
 
-Update Keeper and its matching background helper in the Store. Restart iDrive and allow about 40 seconds for the helper to prepare the recordings. Look for **POC selected** and reopen Cluster Functions if it loaded the previous code. The status shows that the hook is installed; you can test the sound without waiting for a green light.
+Update Keeper and its matching background helper in the Store. Restart iDrive and allow about 40 seconds for the helper to prepare the recordings. When the gong is ready, reopen Cluster Functions if it loaded the previous code. The status shows that the hook is installed; you can test the sound without waiting for a green light.
 
 ## Optional cluster display
 
 Update Cluster Light Keeper and its matching background helper in the Store. Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
-1. In Keeper, open **Display settings**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
+1. In Keeper, open **Display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.
 3. Use **BC** on the full-screen map to select the battery or DPF page. Each can be switched off separately. The pages need a running engine and live readings. Pausing briefly on a page starts its first read; further reads are at most once per 10 seconds per page. Missing readings show dashes.
 

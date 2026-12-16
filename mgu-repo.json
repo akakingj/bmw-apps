@@ -16,6 +16,7 @@
       "telemetry_studio",
       "vehicle_health",
       "vehicle_network",
+      "vehicle_power_down",
       "waze_hud",
       "xdrive_studio"
     ],

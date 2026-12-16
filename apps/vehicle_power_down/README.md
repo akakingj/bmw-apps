@@ -1,5 +1,7 @@
 # Vehicle Power Down
 
+**Archived:** Use **Vehicle power** in [Cluster Light Keeper](../cluster_light_keeper) 0.3.0 or later. The same vehicle pairing applies. The instructions below cover the historical standalone release.
+
 This iDrive 7 release is paired to one enrolled G12. It is not a general-purpose BMW shutdown tool.
 
 With the engine off, transmission in Park and the parking brake applied, open **Vehicle Power Down** and press **Check vehicle**. When all four checks pass, press **Power down** within 12 seconds. Leaving the screen or losing focus cancels confirmation.

@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
-  "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
-  "version": "0.2.3",
+  "description": "Green-light colours, POC gong and cluster display settings, plus parked power down for the paired BMW.",
+  "version": "0.3.0",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.2.3"},
+  "requires": {"mgu-cluster-light-keeper": "0.3.0"},
   "signals": {
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "Confirm Park before testing the gong",
@@ -18,8 +18,14 @@
       "_broadcasts": ["gongStatusChangeAndConfirmation", "reportGongAvailability"]
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
-      "_optional": "Verify zero speed for the parked sound preview",
+      "_optional": "Confirm zero speed for gong tests and parked shutdown",
       "statusCarSpeed2": "rs"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "Check the paired car and request parked shutdown",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
     },
     "org.genivi.am.commandinterface.CommandControl": {
       "_optional": "Allocate and release a one-shot overlay audio route",
@@ -35,12 +41,16 @@
     {
       "name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false,
       "buttons": [
-        ["BTN_VIEW", "Switch view"],
+        ["BTN_VIEW", "Display settings"],
+        ["BTN_POWER", "Vehicle power"],
         ["BTN_GONG", "Gong level"],
         ["BTN_TEST", "Test gong"],
         ["BTN_PREV", "Previous"],
         ["BTN_NEXT", "Next"],
-        ["BTN_CHANGE", "Change"]
+        ["BTN_CHANGE", "Change"],
+        ["BTN_CHECK", "Check vehicle"],
+        ["BTN_CANCEL", "Cancel"],
+        ["BTN_POWER_DOWN", "Power down"]
       ]
     }
   ],
@@ -48,6 +58,9 @@
     {"key": "layout", "label": "Screen layout", "type": "choice", "default": "full", "options": [["full", "Full screen"]]},
     {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto", "options": [["auto", "Automatic"]]}
   ],
-  "config": {"fullScreenRequired": true},
+  "config": {
+    "fullScreenRequired": true,
+    "vehicleVerifier": "a3e566440851bf27c2435d9d25e51616:9305672bfabebbe9ca5aef3e715b116fd53d595ceb6ed369eda186801f7f1193"
+  },
   "bundleOapSdk": false
 }

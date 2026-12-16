@@ -16,10 +16,9 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 | App | Package | Purpose |
 | --- | --- | --- |
-| [Cluster Light Keeper](apps/cluster_light_keeper) | `cluster_light_keeper` | Preserves green-light colours and the POC cue. Optional map blending, speed styles, widget position, battery and DPF pages. |
+| [Cluster Light Keeper](apps/cluster_light_keeper) | `cluster_light_keeper` | Preserves green-light colours and the POC cue, offers optional cluster display settings and replaces Vehicle Power Down on the paired BMW. |
 | DPF Monitor | `dpf_monitor` | Read-only soot, current regeneration progress, next-regeneration time/distance estimate, temperatures, pressure and history. |
 | Rear Comfort | `rear_comfort` | Rear climate, comfort seats, massage, shades and entertainment for the G12. |
-| [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Requests parked shutdown after two checks. Paired to the enrolled BMW only. |
 
 ## Archived apps
 
@@ -44,6 +43,7 @@ The source and historical releases below remain available on GitHub. The current
 | Telemetry Studio | `telemetry_studio` | Read-only engine, thermal, tyre, chassis and xDrive telemetry. |
 | Vehicle Health Center | `vehicle_health` | Read-only tyres, fluids, service, Check Control, DPF and current faults. |
 | Vehicle Network | `vehicle_network` | Passive MGU network inventory and ENET laptop IPv4 guidance. |
+| [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Moved to **Vehicle power** in [Cluster Light Keeper](apps/cluster_light_keeper) 0.3.0. The same vehicle pairing applies. |
 | Waze HUD | `waze_hud` | Controls CarPlay map placement and perspective in the HUD. |
 | xDrive Studio | `xdrive_studio` | Read-only xDrive torque distribution, wheel slip and chassis dynamics. |
 

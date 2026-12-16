@@ -1,0 +1,133 @@
+'use strict';
+
+// Exercise the combined app, its actual controller and the kit transport with a
+// simulated vehicle. No bindings to the MGU, vehicle secrets or live traffic.
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+const { Recorder, play } = require('../kit/runtime/record');
+const { Canvas } = require('../kit/runtime/canvas');
+const { bench, verifier } = require('./vehicle_power_down.test');
+const root = '../apps/cluster_light_keeper/';
+const spec = require(root + 'app.json');
+const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
+const page = {exports: {}};
+const imports = {
+    './kit/diag': require('../kit/runtime/diag'),
+    './interface': require(root + 'interface'),
+    './sedan': require(root + 'sedan'),
+    './power-controller': require(root + 'power-controller'),
+};
+vm.runInNewContext(read('power-page.js'), {
+    require: key => imports[key], module: page, setTimeout, clearTimeout
+});
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function simulate(own) {
+    const b = await bench();
+    const shown = {};
+    const enabled = {}, buttons = {}, events = {};
+    let vehicleSpeed = 0, binds = 0, tick, frame;
+    const ctx = {
+        spec: {config: {vehicleVerifier: verifier}},
+        app: {on(name, fn) { events[name] = fn; }},
+        log: {info() {}, warn() {}},
+        settings: {get() {}, set() { assert.fail('power must not edit settings'); }},
+        onLayout(fn) { events.layout = fn; }, hideButton() {},
+        signals: Object.assign({}, b.signals, {
+            async proxy(iface) {
+                ++binds;
+                if (iface.endsWith('Vehicle2')) return {
+                    getValue: async () => ({speedVehicleCentreOfGravity: vehicleSpeed})
+                };
+                return {};
+            }
+        }),
+        ui: {
+            isVisible: () => true, hasFocus: () => true, text() {},
+            visible(id, value) { shown[id] = value; },
+            enabled(id, value) { enabled[id] = value; },
+            onClick(id, fn) { buttons[id] = fn; },
+            onVisible(fn) { events.visible = fn; }, onFocus(fn) { events.focus = fn; },
+            image(id, cv) { frame = cv; }
+        },
+        loop(id, fps, fn) { tick = fn; },
+        canvas(w, h) { const cv = new Recorder(w, h); cv.own = own; return cv; }
+    };
+    const mocks = Object.assign({}, imports, {
+        fs: {statSync() { throw Error('Cluster Functions not installed'); }},
+        './kit/mgu': {run: app => app.start(ctx)},
+        './power-page': page.exports, './mini-preview': {}
+    });
+    vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
+    tick();
+    const click = async id => {
+        const cb = own ? frame.targets.find(t => t.key === id).run : buttons['BTN_' + id];
+        const job = cb();
+        tick();
+        await job;
+        tick();
+    };
+    const preview = name => {
+        if (!own || !process.argv[2]) return;
+        const cv = new Canvas(frame.w, frame.h);
+        play(frame.words(), cv);
+        fs.writeFileSync(path.join(process.argv[2], 'power-' + name + '.png'), cv.png());
+    };
+    const back = own ? 'STATUS' : 'POWER';
+    buttons.BTN_POWER_DOWN();
+    await click('POWER');
+    preview('idle');
+    if (!own) assert(shown.BTN_CHECK && !shown.BTN_GONG && !shown.BTN_NEXT);
+    assert.strictEqual(binds, 0, 'entering Power must not contact the car');
+    await click('CHECK');
+    assert.strictEqual(b.calls.length, 6);
+    await buttons.BTN_POWER_DOWN();
+    assert.strictEqual(b.writes(), 0, 'immediate repeat');
+    await click(back);
+    await click('POWER');
+    await wait(550);
+    tick();
+    await buttons.BTN_POWER_DOWN();
+    assert.strictEqual(b.writes(), 0, 'stale confirmation after leaving the page');
+    for (const event of ['focus', 'visible', 'layout', 'shutdown']) {
+        await click('CHECK');
+        events[event]('MAIN', false);
+        tick();
+        assert(enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN, event + ' must clear the check');
+    }
+    await click('CHECK');
+    await click(own ? 'DISPLAY' : 'VIEW');
+    assert(!enabled.BTN_POWER_DOWN);
+    await click('POWER');
+    assert(enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN);
+    await click('CHECK');
+    await click('CANCEL');
+    assert(enabled.BTN_CHECK);
+    await click('CHECK');
+    await wait(550);
+    tick();
+    assert(enabled.BTN_POWER_DOWN);
+    preview('ready');
+    vehicleSpeed = 1;
+    await click('POWER_DOWN');
+    assert.strictEqual(b.writes(), 0, 'speed changed on recheck');
+    preview('blocked');
+    vehicleSpeed = 0;
+    await click('CHECK');
+    await wait(550);
+    tick();
+    await click('POWER_DOWN');
+    assert.strictEqual(b.writes(), 1);
+    await click(back);
+    await click('POWER');
+    await buttons.BTN_CHECK();
+    await buttons.BTN_POWER_DOWN();
+    assert.strictEqual(b.writes(), 1, 'no second send after reopening');
+    assert.strictEqual(binds, 2, 'one transport and one speed proxy per app');
+}
+
+Promise.all([simulate(true), simulate(false)]).then(() => {
+    console.log('Keeper Power: touch and bar, interruption, recheck, and single-send passed.');
+}).catch(err => { console.error(err); process.exitCode = 1; });

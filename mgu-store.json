@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "Cluster Light Keeper",
-      "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
+      "description": "Green-light colours, POC gong and cluster display settings, plus parked power down for the paired BMW.",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "88ea8ac20ed184422d91dcb5130c639be434444ae94e8d249e818255621dffb5"
@@ -27,13 +27,6 @@
       "author": "alexp50",
       "icon": "rear_comfort.png",
       "iconSha256": "1e4729deebc48e40735de3ed7ae9c6eea046f1f93a4fc6df1931889c2a2ac1af"
-    },
-    "vehicle_power_down": {
-      "title": "Vehicle Power Down",
-      "description": "Request parked shutdown from iDrive after checking Park, brake, engine and speed. Paired to the enrolled BMW only.",
-      "author": "alexp50",
-      "icon": "vehicle_power_down.png",
-      "iconSha256": "068f6f1231228389a0855a8bba02e182481d89621eedc4c96f67823f18e641f3"
     }
   }
 }

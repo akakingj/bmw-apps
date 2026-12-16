@@ -5,23 +5,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.2.3",
+      "version": "0.3.0",
       "title": "Cluster Light Keeper",
-      "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
+      "description": "Green-light colours, POC gong and cluster display settings, plus parked power down for the paired BMW.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.2.3.tgz",
-        "size": 813893,
-        "sha256": "249ed7c5b8d88ceba468110c73609182b5b29300a80e1e6d26177eba9f1032a1",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.2.3/cluster_light_keeper@0.2.3.tgz"
+        "name": "cluster_light_keeper@0.3.0.tgz",
+        "size": 824487,
+        "sha256": "174363eade126caa8edeaa6deef31d17dda3e494ec4848cfbd9ee0704f72b3d2",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.3.0/cluster_light_keeper@0.3.0.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.2.3"
+        "mgu-cluster-light-keeper": "0.3.0"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -101,43 +101,19 @@
       "iconSha256": "1e4729deebc48e40735de3ed7ae9c6eea046f1f93a4fc6df1931889c2a2ac1af"
     },
     {
-      "id": "vehicle_power_down",
-      "kind": "app",
-      "version": "0.1.1",
-      "title": "Vehicle Power Down",
-      "description": "Request parked shutdown from iDrive after checking Park, brake, engine and speed. Paired to the enrolled BMW only.",
-      "mguHmi": [
-        "ID7"
-      ],
-      "artifact": {
-        "name": "vehicle_power_down@0.1.1.tgz",
-        "size": 811536,
-        "sha256": "f17c313e9b2673469a44f77d72f6a4e01681f37e78ccb25a62327c6d1408ac7d",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/vehicle_power_down@0.1.1/vehicle_power_down@0.1.1.tgz"
-      },
-      "uninstallable": true,
-      "requires": {
-        "idrive7-renderd": "2.1.7",
-        "mgu-inputgate": "1.0.0"
-      },
-      "author": "alexp50",
-      "icon": "vehicle_power_down.png",
-      "iconSha256": "068f6f1231228389a0855a8bba02e182481d89621eedc4c96f67823f18e641f3"
-    },
-    {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.2.3",
+      "version": "0.3.0",
       "title": "Cluster Light Keeper background check",
       "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.2.3.tgz",
-        "size": 27004,
-        "sha256": "b77051b5354353dc366eb5fc65b70256e53c4c09ace240b4d5c9c2aff2979e13",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.2.3/mgu-cluster-light-keeper@0.2.3.tgz"
+        "name": "mgu-cluster-light-keeper@0.3.0.tgz",
+        "size": 27008,
+        "sha256": "c5f0aba24e586fc7d6e1eb50e360f14363d7006c5cc3ac017820e289bf37070e",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.3.0/mgu-cluster-light-keeper@0.3.0.tgz"
       },
       "uninstallable": true,
       "requires": {

@@ -13,12 +13,13 @@ const defaults = {enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, he
 
 // Run both the kit-owned canvas and the native iDrive bar against the same app.
 function screen(own, saved, savedLevel) {
+    const shown = {};
     let tick, time = 5000, frame;
     const buttons = {}, texts = [], writes = [], levels = [], enabled = {}, tests = [];
     const status = {phase: 'watching', pinned: true, version: '0.9.163', restored: 2,
         gong: 'ready', mini: true, clips: { 6:'verified' }, display: {phase: 'off', config: defaults}};
     const ctx = {
-        focus: true,
+        focus: true, app: {on() {}},
         settings: {
             get: key => key === 'keeperExtras' ? saved : key === 'gongMode' ? savedLevel : undefined,
             set(key, cfg) {
@@ -28,8 +29,9 @@ function screen(own, saved, savedLevel) {
             },
         },
         ui: {
-            isVisible: () => true, hasFocus: () => ctx.focus, onVisible() {}, onFocus(fn) { ctx.notify = fn; },
+            text() {}, isVisible: () => true, hasFocus: () => ctx.focus, onVisible() {}, onFocus(fn) { ctx.notify = fn; },
             onClick(id, fn) { assert(declared.includes(id)); buttons[id] = fn; },
+            visible(id, value) { shown[id] = value; },
             enabled(id, value) { enabled[id] = value; },
             image(id, cv) { frame = cv; },
         },
@@ -48,7 +50,7 @@ function screen(own, saved, savedLevel) {
     const imports = {
         fs: {statSync: () => ({size: 250}), readFileSync: () => JSON.stringify(status)},
         './kit/mgu': {run: app => app.start(ctx)},
-        './kit/gauges': require('../kit/runtime/gauges'),
+        './interface': require(app + 'interface'),
         './mini-preview': {preview(ctx, cancelled, verify, sleep, options) {
             tests.push({level:options.level, sha:options.assetSha, cancelled});
             return Promise.resolve('Requested');
@@ -57,7 +59,7 @@ function screen(own, saved, savedLevel) {
     vm.runInNewContext(source, {require: name => imports[name], Date: {now: () => time}});
     tick();
     return {
-        status, ctx, writes, levels, enabled, tests,
+        status, ctx, writes, levels, enabled, tests, shown,
         shows: str => texts.some(line => line.includes(str)),
         refresh() { time += 1100; tick(); },
         press(key) {
@@ -77,7 +79,7 @@ function screen(own, saved, savedLevel) {
 const ui = screen(true);
 assert(ui.shows('Profile protected') && ui.shows('BMW controls') && ui.shows('Green 2, red 0'));
 ui.preview('keeper-status');
-assert(ui.shows('TEST GONG'));
+assert(ui.shows('Test gong'));
 for (const n of [0,2,4,5,6,'bmw']) ui.press('GONG:' + n);
 assert.deepStrictEqual(ui.levels, [0,2,4,5,6,'bmw']);
 ui.press('DISPLAY');
@@ -89,13 +91,18 @@ ui.status.display = {phase: 'ready', config: ui.writes[0]};
 ui.refresh();
 assert(ui.shows('Ready'));
 ui.preview('keeper-display');
+ui.press('FIELD:feather');
 ui.press('feather:96');
 assert(ui.shows('Waiting'), 'a previous ready status is not acknowledgement of this change');
-['speed:bold', 'x:-24', 'y:16', 'health:false', 'dpf:false'].forEach(key => ui.press(key));
+['speed:bold', 'x:-24', 'y:16', 'health:false', 'dpf:false'].forEach(key => {
+    ui.press('FIELD:' + key.split(':')[0]);
+    ui.press(key);
+});
 assert.deepStrictEqual(ui.writes[6], {enabled: true, feather: 96, speed: 'bold', x: -24, y: 16, health: false, dpf: false});
 ui.status.display.phase = 'unsupported';
 ui.refresh();
 assert(ui.shows('not supported'));
+ui.press('FIELD:enabled');
 ui.press('enabled:false');
 assert.strictEqual(ui.writes[7].enabled, false);
 ui.press('STATUS');
@@ -117,7 +124,9 @@ assert.strictEqual(parked.enabled.BTN_TEST, false);
 native.press('BTN_GONG');
 assert(native.shows('Recorded POC'));
 assert.strictEqual(native.enabled.BTN_CHANGE, false);
+assert(native.shown.BTN_GONG && !native.shown.BTN_CHECK);
 native.press('BTN_VIEW');
+assert(!native.shown.BTN_GONG && native.shown.BTN_CHANGE);
 native.press('BTN_GONG');
 assert.deepStrictEqual(native.levels, [0]);
 native.press('BTN_NEXT');

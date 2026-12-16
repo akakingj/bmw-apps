@@ -37,9 +37,8 @@ function version(value, fallback) {
     return typeof value === 'string' && SAFE_VERSION.test(value) ? value : fallback;
 }
 
-const G = require('./kit/gauges');
-const T = { accent: '#2379b8', text: '#f2f6fa', dim: '#adbaca', green: '#53d897', amber: '#eeb66d' };
-const BOLD = {font: 'bold'};
+const UI = require('./interface');
+const { T } = UI;
 const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true };
 const SWITCH = [false, true];
 const GONG_LEVELS = ['bmw', 0, 2, 4, 5, 6];
@@ -65,7 +64,7 @@ function preferences(raw) {
 function displayState(status, cfg) {
     const d = status.display || {};
     const matches = d.config && FIELDS.every(([field]) => d.config[field] === cfg[field]);
-    if (d.phase === 'unsupported') return ['This Cluster Functions version is not supported.', T.amber];
+    if (d.phase === 'unsupported') return ['Version not supported', T.amber];
     if (d.phase === 'error') return ['Check failed. Keeper will try again.', T.amber];
     if (d.phase === 'retry') return ['Waiting to recheck Cluster Functions.', T.amber];
     if (!cfg.enabled && (!d.phase || d.phase === 'off')) return ['Off', T.dim];
@@ -73,68 +72,60 @@ function displayState(status, cfg) {
     return ['Waiting for the next check', T.amber];
 }
 
-function statusPage(cv, s, state, switchView, level, setLevel, test, testing, message) {
+function statusPage(cv, s, level, setLevel, test, testing, message) {
     const view = Object.prototype.hasOwnProperty.call(PHASES, s.phase) ? PHASES[s.phase] : WAITING;
-    cv.roundRect(44, 18, 1512, 376, 14, '#1a222b');
-    cv.fillRect(44, 42, 5, 328, view[2]);
-    cv.text(view[0], 82, 77, 43, view[2], BOLD);
-    cv.text(view[1], 82, 119, 26, T.text);
-    cv.fillRect(82, 146, 1436, 1, '#3c4753');
-    cv.text('Camera profile', 82, 187, 24, T.dim);
-    cv.text(s.pinned ? 'B  |  Green 2, red 0' : 'Not saved', 82, 231, 35, T.text);
-    cv.text('Cluster Functions', 662, 187, 24, T.dim);
-    cv.text(version(s.version, 'Unknown'), 662, 231, 35, T.text);
-    cv.text('Restores', 1320, 187, 24, T.dim);
-    cv.text(Number.isInteger(s.restored) ? String(s.restored) : '0', 1320, 231, 35, T.text);
+    const protectedProfile = s.phase === 'watching' && s.pinned;
+    UI.signal(cv, protectedProfile);
+    cv.text(view[0], 406, 79, cv.textWidth(view[0], 45) > 654 ? 38 : 45, T.text);
+    if (protectedProfile) {
+        cv.text('Profile B', 408, 139, 32, T.dim);
+        cv.fillRect(550, 114, 1, 28, T.line);
+        cv.text('Green 2, red 0', 579, 139, 32, T.text);
+        const count = Number.isInteger(s.restored) ? s.restored : 0;
+        cv.text('Cluster Functions ' + version(s.version, '') + '   /   ' + count +
+            (count === 1 ? ' restore' : ' restores'), 408, 198, 29, T.dim);
+    } else {
+        UI.lines(cv, view[1], 408, 140, 30, 648, T.amber);
+    }
+    cv.fillRect(404, 245, 1148, 1, T.line);
+    cv.text('Gong volume', 406, 298, 35, T.text);
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
     const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic POC unavailable. Test in Park.' :
-        level === 'bmw' ? 'BMW controls the volume. Test in Park.' : 'Recorded POC. Green lights use BMW when CarPlay audio is active.';
-    cv.text('Green-light gong', 82, 285, 27, T.text, BOLD);
-    cv.text(message || hint, 360, 285, 24, message ? T.text : gong[1]);
-    GONG_LEVELS.forEach((value, i) => {
-        const x = 82 + 189 * i, selected = value === level;
-        cv.roundRect(x, 305, 178, 62, 10, selected ? T.accent : '#263442');
-        cv.text(levelName(value), x + 89, 346, 26, selected ? '#ffffff' : '#c1d0df', {align:'center', font:'bold'});
-        if (cv.own && !testing) cv.target(x, 305, 178, 62, () => setLevel(value), 'GONG:' + value);
-    });
-    if (cv.own) G.button(cv, T, 1236, 305, 282, 62, testing ? 'Testing...' : 'Test gong', test,
-        {key:'TEST', primary:true, busy:testing});
-    else cv.text(testing ? 'Testing...' : 'Test gong in bar', 1518, 346, 25, T.dim, {align:'right'});
-    cv.text('Cluster display', 82, 466, 30, T.text, BOLD);
-    cv.text(state[0], 354, 466, 27, state[1]);
-    if (cv.own) {
-        G.button(cv, T, 1150, 422, 406, 66, 'Display settings', switchView, {key: 'DISPLAY', primary: true});
-    } else {
-        cv.text('Switch view for settings', 1518, 466, 25, T.dim, {align: 'right'});
-    }
+        level === 'bmw' ? 'BMW controls the volume. Test in Park.' : 'Recorded POC. CarPlay uses the BMW gong during playback.';
+    UI.lines(cv, message || hint, 408, 340, 27, 1128, message ? T.text : gong[1]);
+    UI.segments(cv, 406, 400, 820, 88, GONG_LEVELS.map(levelName), GONG_LEVELS.indexOf(level),
+        testing ? null : i => setLevel(GONG_LEVELS[i]), i => 'GONG:' + GONG_LEVELS[i]);
+    if (cv.own) UI.action(cv, 1252, 300, testing ? 'Testing...' : 'Test gong', 'TEST', testing ? null : test);
+    else cv.text('Test gong in bar', 1402, 455, 30, T.dim, UI.MID);
 }
 
-function settingsPage(cv, cfg, state, cursor, change, switchView) {
-    function row(index, x, y, width, offset) {
-        const [field, title, values, names] = FIELDS[index];
-        const focused = !cv.own && index === cursor;
-        if (focused) cv.fillRect(x - 15, y + 5, 4, 50, T.green);
-        cv.text(title, x, y + 40, index ? 27 : 33, focused ? T.green : T.text, BOLD);
-        const gap = 9, w = (width - offset + gap) / values.length - gap;
-        values.forEach((value, i) => {
-            const bx = x + offset + i * (w + gap);
-            const selected = value === cfg[field];
-            cv.roundRect(bx, y, w, 60, 10, selected ? T.accent : '#263442');
-            cv.text(names[i], bx + w / 2, y + 39, 24, selected ? '#ffffff' : '#c1d0df', {align: 'center', font: 'bold'});
-            if (cv.own) cv.target(bx, y, w, 60, () => change(index, value), field + ':' + value);
-        });
-    }
+const TIPS = [
+    'Restart Cluster Functions after switching the display on or off. Allow up to 40 seconds.',
+    'A wider blend softens the transition between the map and the instrument cluster.',
+    'Choose how the speed appears on the full-screen map.',
+    'Move the widget left or right from the centre of its usual position.',
+    'Move the widget up or down from its usual height.',
+    'With the engine running, press BC on the full-screen map to view the battery page.',
+    'With the engine running, press BC on the full-screen map to view the DPF page.'
+];
 
-    row(0, 64, 22, 532, 276);
-    cv.text(state[0], 631, 61, 24, state[1]);
-    G.button(cv, T, 1272, 22, 264, 60, 'Back to status', switchView, {key: 'STATUS'});
-    cv.roundRect(44, 105, 1512, 276, 14, '#1a222b');
-    cv.fillRect(799, 126, 2, 234, '#3c4753');
-    for (let i = 1; i < FIELDS.length; ++i) {
-        row(i, i % 2 ? 72 : 832, 127 + Math.floor((i - 1) / 2) * 86, 696, 221);
-    }
-    cv.text('Allow up to 40 seconds for changes. After switching on or off, restart Cluster Functions.', 64, 433, 25, T.text);
-    cv.text('With the engine running, press BC on the full-screen map to cycle through the extra pages.', 64, 481, 25, T.dim);
+function settingsPage(cv, cfg, state, cursor, focus, change) {
+    FIELDS.forEach(([field, title, values, names], i) => {
+        const y = 8 + i*72;
+        if (cursor === i) UI.highlight(cv, 374, y, 543, 72);
+        else if (i > 0 && cursor !== i-1) cv.fillRect(394, y, 500, 1, T.line);
+        cv.text(title, 406, y+47, 31, T.text);
+        cv.text(names[values.indexOf(cfg[field])], 876, y+47, 31, cursor === i ? T.text : T.dim, UI.RIGHT);
+        if (cv.own) cv.target(374, y, 543, 72, () => focus(i), 'FIELD:' + field, 2);
+    });
+    const [field, title, values, names] = FIELDS[cursor];
+    cv.text(title, 974, 80, 44, T.text);
+    UI.lines(cv, TIPS[cursor], 976, 142, 30, 566, T.dim);
+    UI.segments(cv, 976, 264, 574, 84, names, values.indexOf(cfg[field]),
+        i => change(cursor, values[i]), i => field + ':' + values[i]);
+    cv.fillRect(976, 396, 574, 1, T.line);
+    cv.text('Display status', 976, 439, 27, T.dim);
+    cv.text(state[0], 976, 482, 29, state[1]);
 }
 
 mgu.run({start(ctx) {
@@ -144,21 +135,22 @@ mgu.run({start(ctx) {
     let level = ctx.settings.get('gongMode');
     if (!GONG_LEVELS.includes(level)) level = 'bmw';
     let testing = false, generation = 0, message = '', until = 0;
-    let settings = false, cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
+    let page = 'status', barPage = '', power = null;
+    let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     function setLevel(value) {
-        if (settings || testing || !visible() || level === value) return;
+        if (page !== 'status' || testing || !visible() || level === value) return;
         level = value;
         ctx.settings.set('gongMode', value);
         message = '';
         dirty = true;
     }
     async function testGong() {
-        if (settings || testing || !visible()) return;
+        if (page !== 'status' || testing || !visible()) return;
         testing = true;
         dirty = true;
         message = 'Checking Park and speed...';
         const ticket = ++generation;
-        const cancelled = () => generation !== ticket || settings || !visible();
+        const cancelled = () => generation !== ticket || page !== 'status' || !visible();
         try {
             const clips = readStatus().clips || {};
             const reply = await audio.preview(ctx, cancelled, undefined, undefined, {level, assetSha:clips[level]});
@@ -172,15 +164,27 @@ mgu.run({start(ctx) {
         }
     }
     function cancelTest() { ++generation; message = ''; dirty = true; }
-    function switchView() {
-        if (!visible()) return;
+    function selectPage(next) {
+        if (!visible() || page === next) return;
         cancelTest();
-        settings = !settings;
+        if (page === 'power') power.invalidate();
+        if (next === 'power' && !power) {
+            power = require('./power-page').createPowerPage(ctx,
+                () => page === 'power' && visible(), () => { dirty = true; });
+        }
+        page = next;
         cursor = 0;
+        lastRead = 0;
         dirty = true;
     }
+    function switchView() { selectPage(page === 'display' ? 'status' : 'display'); }
+    function switchPower() { selectPage(page === 'power' ? 'status' : 'power'); }
+    function invalidateView() {
+        cancelTest();
+        if (power) power.invalidate();
+    }
     function change(index, value) {
-        if (!settings || !visible()) return;
+        if (page !== 'display' || cursor !== index || !visible()) return;
         const field = FIELDS[index][0];
         if (value === cfg[field]) return;
         cfg = Object.assign({}, cfg, { [field]: value });
@@ -189,12 +193,17 @@ mgu.run({start(ctx) {
     }
 
     // The HMI bar remains usable without the kit's touch and controller routing.
-    function move(step) {
-        if (!settings || !visible()) return;
-        cursor = (cursor + step + FIELDS.length) % FIELDS.length;
+    function focus(index) {
+        if (page !== 'display' || !visible()) return;
+        cursor = index;
         dirty = true;
     }
+    function move(step) {
+        if (page !== 'display' || !visible()) return;
+        focus((cursor + step + FIELDS.length) % FIELDS.length);
+    }
     ui.onClick('BTN_VIEW', switchView);
+    ui.onClick('BTN_POWER', switchPower);
     ui.onClick('BTN_GONG', () => setLevel(GONG_LEVELS[(GONG_LEVELS.indexOf(level) + 1) % GONG_LEVELS.length]));
     ui.onClick('BTN_TEST', testGong);
     ui.onClick('BTN_PREV', () => move(-1));
@@ -203,31 +212,57 @@ mgu.run({start(ctx) {
         const [field, , values] = FIELDS[cursor];
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
+    const powerActions = {BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
+    for (const id of Object.keys(powerActions)) {
+        ui.enabled(id, false);
+        ui.onClick(id, () => {
+            if (page === 'power' && visible()) return power.invoke(powerActions[id]);
+        });
+    }
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
-    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST'].concat(controls)) ctx.hideButton(id);
-    ctx.onLayout(() => { dirty = true; });
+    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER'].concat(controls, Object.keys(powerActions))) ctx.hideButton(id);
+    ctx.onLayout(() => { barPage = ''; invalidateView(); });
+    ctx.app.on('shutdown', invalidateView);
     ui.onVisible((name, on) => {
-        if (name === 'MAIN' && on) { dirty = true; lastRead = 0; }
-        if (name === 'MAIN' && !on) cancelTest();
+        if (name !== 'MAIN') return;
+        if (!on) invalidateView();
+        else { dirty = true; lastRead = 0; }
     });
-    ui.onFocus((name, on) => { if (name === 'MAIN' && !on) cancelTest(); });
+    ui.onFocus((name, on) => {
+        if (name !== 'MAIN') return;
+        if (!on) invalidateView();
+        else dirty = true;
+    });
     ctx.loop('MAIN', 4, () => {
-        if (Date.now() - lastRead >= 1000) {
+        if (page !== 'power' && Date.now() - lastRead >= 1000) {
             lastRead = Date.now();
             status = readStatus();
             const next = JSON.stringify(status);
             if (key !== next) { key = next; dirty = true; }
         }
         if (message && !testing && Date.now() >= until) { message = ''; dirty = true; }
-        if (!dirty) return;
+        if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
-        for (const id of controls) ui.enabled(id, settings);
-        ui.enabled('BTN_GONG', !settings && !testing);
-        ui.enabled('BTN_TEST', !settings && !testing);
-        const cv = ctx.canvas(1600, 520).clear('#10151b');
-        const state = displayState(status, cfg);
-        if (settings) settingsPage(cv, cfg, state, cursor, change, switchView);
-        else statusPage(cv, status, state, switchView, level, setLevel, testGong, testing, message);
+        const cv = ctx.canvas(1600, 520).clear(T.bg);
+        const barKey = page + ':' + cv.own;
+        if (barPage !== barKey) {
+            barPage = barKey;
+            if (!cv.own) {
+                for (const id of ['BTN_GONG', 'BTN_TEST']) ui.visible(id, page === 'status');
+                for (const id of controls) ui.visible(id, page === 'display');
+                for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power');
+            }
+            ui.text('BTN_VIEW', page === 'display' ? 'Back to Keeper' : 'Display settings');
+            ui.text('BTN_POWER', page === 'power' ? 'Back to Keeper' : 'Vehicle power');
+            for (const id of controls) ui.enabled(id, page === 'display');
+            if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
+        }
+        ui.enabled('BTN_GONG', page === 'status' && !testing);
+        ui.enabled('BTN_TEST', page === 'status' && !testing);
+        UI.menu(cv, page, selectPage);
+        if (page === 'power') power.render(cv);
+        else if (page === 'display') settingsPage(cv, cfg, displayState(status, cfg), cursor, focus, change);
+        else statusPage(cv, status, level, setLevel, testGong, testing, message);
         return ui.image('MAIN_GFX', cv);
     });
 }});

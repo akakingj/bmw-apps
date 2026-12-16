@@ -28,7 +28,7 @@ function installed(id) {
 function gongLevel(keeper) {
     // Older clients verify only the unmodified recording during a Store update.
     const legacy = keeper.version === '0.2.2';
-    if (!legacy && keeper.version !== '0.2.3') return 0;
+    if (!legacy && !['0.2.3', '0.3.0'].includes(keeper.version)) return 0;
     const fallback = legacy ? 4 : 'bmw';
     try {
         const file = path.join(keeper.source, '..', 'data', 'settings.json');
@@ -59,7 +59,7 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2', '0.2.3'];
+        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2', '0.2.3', '0.3.0'];
         if (!supported.includes(keeper.version) || keeper.uid === caller.uid) throw new Error('Update Keeper first');
         // The app UID can only read the verified runtime copy, not the bank.
         const level = gongLevel(keeper);
