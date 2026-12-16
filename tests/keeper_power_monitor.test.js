@@ -21,16 +21,18 @@ const replies={
     '2e:e2d8':'62e2d800',
     '2e:da5b':'62da5b01230071',
     '2e:db0c':'62db0c510a78007faa902ee0000007c102'+'41'.repeat(24),
-    '12:43fe56e34a9d4256491a49274933':'6243fe01f456e387cf4a9d46425604491a05492719493323',
-    '40:d0746ab1':'62d07401015002016ab10000300000002ee000000120ffffffff'
+    '12:43fe':'6243fe01f4', '12:56e3':'6256e387cf', '12:4a9d':'624a9d46',
+    '12:4256':'62425604', '12:491a':'62491a05', '12:4927':'62492719', '12:4933':'62493323',
+    '40:d074':'62d0740101500201', '40:6ab1':'626ab10000300000002ee000000120ffffffff'
 };
 async function run(){
-    let now=0, visible=true, park={}, delay=null;
+    let now=0, readTime=0, visible=true, park={}, delay=null;
     const calls=[];
     const diag={async physical(ecu,sid,bytes,timeout,accept,opt){
         const id=ecu.toString(16)+':'+Buffer.from(bytes).toString('hex');
         calls.push({id,sid,opt});
         if(delay) await delay;
+        now+=readTime;
         const frame=Array.from(Buffer.from(replies[id] || '7f2231','hex'));
         return accept(frame) ? frame : null;
     }};
@@ -91,6 +93,43 @@ async function run(){
     assert.strictEqual(sample().rate.minutes,0);
     await step(13000);
     assert.strictEqual(sample().rate.avg,null);
+    // Power data is optional: preserve the fresh battery sample while a
+    // partial, refused or slow scan clears the last ranking.
+    replies['12:40b6']='6240b6033406680a00010101';
+    replies['40:db2e']='62db2e0499';
+    const allMeters={...replies};
+    for (const id of ['12:4a9d','12:4256','12:491a','12:4927','12:4933','40:6ab1']) delete replies[id];
+    replies['12:43fe']='6243fe0000';
+    replies['12:56e3']='6256e37fff';
+    await step();
+    assert.strictEqual(sample().coverage,3);
+    assert.deepStrictEqual(sample().loads.map(r=>r.name),['Steering heater']);
+    preview('partial');
+    delete replies['40:d074'];
+    await step();
+    assert.strictEqual(sample().coverage,2);
+    assert.deepStrictEqual(sample().loads,[]);
+    preview('idle');
+    delete replies['12:43fe'];
+    delete replies['12:56e3'];
+    await step();
+    assert.strictEqual(sample().coverage,0);
+    assert.strictEqual(sample().main.soc,81);
+    assert.strictEqual(sample().issue,'Refused (NRC 31)');
+    preview('unavailable');
+    const beforeSlow=calls.length;
+    readTime=750;
+    await step();
+    readTime=0;
+    assert(sample() && !monitor.state().reason);
+    const slowMeters=calls.slice(beforeSlow+8).map(c=>c.id);
+    assert.deepStrictEqual(slowMeters,['12:43fe','12:56e3'],'reserve time for cabin readings');
+    Object.assign(replies,allMeters);
+    const afterSlow=calls.length;
+    await step();
+    assert.strictEqual(calls[afterSlow+8].id,'40:d074','start with the first skipped meter');
+    assert.strictEqual(sample().coverage,9);
+    assert.strictEqual(sample().issue,undefined);
     park={controlParkConsumer:'VORANKUENDIGUNG_ABSCHALTUNG_STANDVERBRAUCHER'};
     const n=calls.length;
     await step(); await step();

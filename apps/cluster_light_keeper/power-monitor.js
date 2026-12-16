@@ -87,7 +87,9 @@ function createMonitor(opts) {
     const {diag, visible, redraw, readBatteries, readLoads, readAux, readCabin, readPark} = opts;
     const clock=opts.clock || Date.now;
     let trend=counters(), rate=rateWindow(), generation=0, busy=false, sample=null, reason='', due=0, lastAge=-1;
+    let nextMeter=0;
     function reset() {
+        nextMeter=0;
         generation++;
         sample=null;
         reason='';
@@ -145,12 +147,16 @@ function createMonitor(opts) {
             const health=await field(reader,0x12,0x40b5,22);
             main.soh=health && health[19]<=100 && health[20]<=100 ? health[19] : null;
             const aux=await readAux(reader,active);
-            const {coverage,loads}=await readLoads(reader,active,main.volts);
+            // Leave time for one in-flight request plus the cabin snapshot.
+            // A silent meter must never cost us the battery sample.
+            const loadDeadline=Math.min(now+6800,clock()+2750);
+            const {coverage,loads,issue,next}=await readLoads(reader,active,main.volts,()=>clock()<loadDeadline,nextMeter);
             if (!active()) throw Error('Expired');
             const cabin=await readCabin(active);
             if (!active()) throw Error('Expired');
+            nextMeter=next || 0;
             sample={at,main,rail,aux,trend:trend(at,aux),margin,seconds:seconds>=65534 ? null : seconds,
-                rate:rate(at,main.amps,margin),coverage,loads,cabin};
+                rate:rate(at,main.amps,margin),coverage,loads,issue,cabin};
         } catch (_) {
             if (current()) {sample=null;reason='Readings unavailable';}
         } finally {

@@ -112,10 +112,24 @@ function consumers(cv,s,cabinPage,change) {
             UI.fit(cv,watts+(v.kind==='Calculated'?' *':''),1567,y,30,181,T.text,RIGHT);
         }
     });
-    if (!rows.length) UI.lines(cv,!s?'Waiting for readings…':page?'No active settings reported.':
-        s.coverage?'No monitored loads drawing power.':'Load readings unavailable.',1020,212,29,532,T.dim);
+    const emptyMeters=s && !page && !rows.length;
+    if (emptyMeters) {
+        const idle=s.coverage>0;
+        cv.text(idle?'Reporting meters show 0 W.':'No meters reporting.',1020,190,30,idle?T.text:T.amber);
+        if (cabin.length) {
+            UI.rule(cv,1005,220,576);
+            cv.text('Active settings · power unknown',1020,260,27,T.dim);
+            cabin.slice(0,3).forEach((value,i)=>{
+                cv.circle(1029,297+i*53,5,T.orange);
+                UI.fit(cv,value,1054,307+i*53,30,510,T.text);
+            });
+        }
+    } else if (!rows.length) {
+        UI.lines(cv,!s?'Waiting for readings…':'No active settings reported.',1020,212,29,532,T.dim);
+    }
     const note=page?'Reported settings only. No wattage.':
-        s && s.coverage?s.coverage+' of 9 channels   ·   * calculated from amps':'Only reported electrical loads are ranked.';
+        !s?'Only reported electrical loads are ranked.':
+        s.coverage+' of 9 channels'+(!emptyMeters?'   ·   * calculated from amps':s.issue?'   ·   '+s.issue:'');
     UI.rule(cv,1005,450,576);
     UI.fit(cv,note,1020,491,26,550,T.dim);
     UI.keyFace(cv,988,0,612,73,false);

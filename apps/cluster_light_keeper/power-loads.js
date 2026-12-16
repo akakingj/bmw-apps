@@ -39,61 +39,70 @@ const body = [
     {did:0x6AB1, name:'Front wipers', size:16, amps:wipers}
 ];
 
-const empty = () => ({loads:[], coverage:0});
-function matches(reply, channels) {
-    if (!reply || !reply.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) return false;
-    if (reply[0] === 0x7f) return reply.length === 3 && reply[1] === 0x22 && reply[2] !== 0x78;
-    if (reply[0] !== 0x62) return false;
-    let pos = 1;
-    for (const {did,size} of channels) {
-        if (reply[pos] !== (did >> 8) || reply[pos+1] !== (did & 255)) return false;
-        pos += 2 + size;
-    }
-    return pos === reply.length;
-}
-
-async function readLoads(diag, active, volts) {
+// Query one identifier at a time: the G12 can omit channels from a batch.
+// Ask for direct watts and body loads first so missing pump data cannot
+// block them. A busy ECU is left alone for the remainder of this sample.
+const channels = power.concat(body, currents);
+async function readLoads(diag, active, volts, withinBudget = () => true, start = 0) {
     const enabled = () => diag && diag.available !== false && typeof active === 'function' && active() === true;
     const validVoltage = Number.isFinite(volts) && volts >= 6 && volts <= 18;
-    const result = empty();
-
-    async function read(ecu, channels, fallback) {
-        if (!enabled()) return false;
-        const request = [];
-        for (const {did} of channels) request.push(did >> 8, did & 255);
-        const accept = reply => matches(reply, channels);
-        const reply = await diag.physical(ecu, 0x22, request, 750, accept, READ);
-        if (!enabled() || !accept(reply)) return false;
-        if (reply[0] === 0x7f) {
-            // Only split an explicitly unsupported group. Never resend a timed
-            // out, busy or malformed request; transport retries stay disabled.
-            if (fallback && [0x13,0x14,0x31].includes(reply[2])) {
-                for (const part of fallback) if (!await read(ecu, part)) return false;
+    const empty = () => ({loads:[], coverage:0});
+    const result = empty(), busy = new Set();
+    const problems = new Set();
+    if (!validVoltage) problems.add('No battery voltage');
+    for (let i=0; i<channels.length; i++) {
+        const index = (start+i) % channels.length;
+        const channel = channels[index];
+        if (!enabled()) return empty();
+        const {did,size,name,amps,watts} = channel;
+        const ecu = body.includes(channel) ? BDC : DDE;
+        if ((amps && !validVoltage) || busy.has(ecu)) continue;
+        if (!withinBudget()) {
+            // Resume with the first untried meter. Never carry readings over.
+            result.next = index;
+            problems.add('Scan incomplete');
+            break;
+        }
+        const id = [did >> 8, did & 255];
+        const accept = u => u && (
+            (u[0] === 0x62 && u[1] === id[0] && u[2] === id[1]) ||
+            (u[0] === 0x7f && u[1] === 0x22 && u.length === 3 && u[2] !== 0x78)
+        );
+        let u;
+        try {
+            u = await diag.physical(ecu, 0x22, id, 750, accept, READ);
+        } catch (e) {
+            // TASU transport contention applies to the whole link.
+            if (/BUSY|TEMPORARILY_NOT_ACCEPTED/i.test(String(e))) {
+                result.next = (index+1) % channels.length;
+                problems.add('Link busy');
+                break;
             }
-            return reply[2] !== 0x21;
+            problems.add('Read failed');
+            busy.add(ecu);
+            continue;
         }
-        let pos = 1;
-        for (const {size,name,amps,watts} of channels) {
-            const b = reply.slice(pos+2, pos+2+size);
-            pos += 2 + size;
-            if (size <= 2 && b.every(n => n === 255)) continue;
-            const value = amps ? amps(b) : watts(b);
-            if (!Number.isFinite(value) || value < 0) continue;
-            result.coverage++;
-            if (value > 0) result.loads.push({name, watts:amps ? value * volts : value, kind:amps ? 'Calculated' : 'Measured'});
+        if (!enabled()) return empty();
+        if (!u) { problems.add('No reply'); continue; }
+        if (!accept(u) || !u.every(b => Number.isInteger(b) && b >= 0 && b <= 255)) {
+            problems.add('Invalid reply');
+            continue;
         }
-        return true;
-    }
-
-    try {
-        const groups = power.map(channel => [channel]);
-        if (validVoltage) groups.push(currents);
-        const ok = await read(DDE, validVoltage ? power.concat(currents) : power, groups);
-        if (ok && validVoltage) await read(BDC, body, body.map(channel => [channel]));
-    } catch (_) {
-        // Keep only successfully decoded readings from this sample.
+        if (u[0] === 0x7f) {
+            if (u[2] === 0x21) busy.add(ecu);
+            problems.add(u[2] === 0x21 ? 'Controller busy' : 'Refused (NRC '+u[2].toString(16).toUpperCase()+')');
+            continue;
+        }
+        if (u.length !== 3+size) { problems.add('Unexpected length'); continue; }
+        const b = u.slice(3);
+        if (size <= 2 && b.every(n => n === 255)) { problems.add('Invalid value'); continue; }
+        const value = amps ? amps(b) : watts(b);
+        if (!Number.isFinite(value) || value < 0) { problems.add('Invalid value'); continue; }
+        result.coverage++;
+        if (value > 0) result.loads.push({name, watts:amps ? value * volts : value, kind:amps ? 'Calculated' : 'Measured'});
     }
     if (!enabled()) return empty();
+    if (!result.coverage) result.issue = Array.from(problems).slice(0,2).join(' · ');
     result.loads.sort((a,b) => b.watts - a.watts);
     result.loads = result.loads.slice(0,5);
     return result;
