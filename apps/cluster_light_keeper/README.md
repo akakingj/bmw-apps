@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.5** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.6** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.5 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.6 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -23,26 +23,26 @@ Keep the car stationary for the memory sequence. If BMW cannot confirm a step, c
 
 ## Vehicle power
 
-On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Open **Vehicle power** → **Check vehicle**. When the checks pass, press **Power down** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
+On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Select **Vehicle power → Prepare shutdown**. When the checks pass, press **Confirm shutdown** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
 
 ### Battery monitor
 
-Open **Vehicle power → Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Check vehicle** and **Power down** are unavailable in this view.
+Open **Vehicle power → Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Prepare shutdown** and **Confirm shutdown** are unavailable in this view.
 
 When both renderers are installed, Cockpit Tools connects to the iDrive 7 kit renderer first. It falls back to the Store renderer if needed. A change between the full-screen renderer and iDrive's built-in display keeps an open battery monitor running while the page has focus. It also preserves BMW stop warnings. Leaving the screen or losing focus still ends monitoring.
 
 A missed refresh clears stale readings and shows a retry countdown (5, 10, 20, then 30 seconds). A missing optional field leaves other valid readings visible. BMW load warnings and accessory power off stop polling until you reopen the page. The rotating app log in `data/cluster_light_keeper.log` records battery monitor starts, changed failures and recovery, including request IDs, error codes and elapsed time. It does not record raw battery replies.
 
-- **Main battery** shows battery charge, reported health, voltage, direction, current and net watts. The mean uses up to one minute of readings. A change of direction or a gap resets the mean.
-- **Est. to PoN** means time to BMW’s upper starting reserve at the present discharge rate. It needs four consistent samples over at least 15 seconds and the car’s valid reserve margin in Ah. A dash means no estimate. It is not a prediction of loss of starting ability or an exact time when the car will shut down. **Accessory timer** shows the separate terminal 30B run-on time when BMW supplies a finite value.
+- **Main battery** highlights charging in green and discharging in amber. Amps and watts are net flow at the battery, not the charger output or total vehicle consumption. The mean uses up to one minute of readings. A change of direction or a gap resets the mean.
+- **Estimated time to start reserve** means time to BMW’s upper starting reserve at the present discharge rate. It needs four consistent samples over at least 15 seconds and the car’s valid reserve margin in Ah. A dash means no estimate. It is not a prediction of loss of starting ability or an exact time when the car will shut down. **Accessory timer** shows the separate terminal 30B run-on time when BMW supplies a finite value.
 - **Auxiliary battery** adapts to the reported power control unit. BUM shows auxiliary rail voltage, converter current and whole-Ah charge and discharge counters since reset. After at least 15 minutes of continuous readings, a net change above 2 Ah allows a conservative average current range instead of the counters. LTO can report charge, health, voltage and signed battery current. Its sign is shown as reported. Converter amps are not net battery amps.
-- **Consumer status** shows climate, seat heaters, steering wheel heating, rear screens and exterior lights together. An orange **On** means at least one monitored function in that group is on. **Off** requires explicit off readings. **Unavailable** means there was not enough information to tell. These are switch states, not measured watts.
+- **Consumer status** shows climate, seat heaters, steering wheel heating, rear screens and exterior lights together. The count includes only confirmed active groups. **All off** requires all five groups to report off. An orange **On** means at least one monitored function in that group is on. **Off** requires explicit off readings. **Unavailable** means there was not enough information to tell. These are switch states, not measured watts.
 
 These previews use simulated values.
 
-![Vehicle power menu](../../docs/cockpit-060/power-idle.png)
-![Battery monitor and consumer status](../../docs/cockpit-062/battery-main.png)
-![Charging and LTO layout](../../docs/cockpit-062/battery-charge.png)
+![Vehicle power menu](../../docs/cockpit-066/landing.png)
+![Battery monitor and consumer status](../../docs/cockpit-066/discharge.png)
+![Charging and LTO layout](../../docs/cockpit-066/charge.png)
 
 ## Screen previews
 
@@ -63,7 +63,7 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 ![Massage](../../docs/cockpit-050/rear-massage.png)
 ![Sun blinds](../../docs/cockpit-050/rear-shades.png)
 ![Rear screens](../../docs/cockpit-050/rear-screens.png)
-![Parked shutdown confirmation](../../docs/cockpit-050/power-ready.png)
+![Parked shutdown confirmation](../../docs/cockpit-066/ready.png)
 
 ## Green light
 

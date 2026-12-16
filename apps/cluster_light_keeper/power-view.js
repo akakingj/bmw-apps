@@ -5,20 +5,19 @@ const num=Number.isFinite;
 const dash='—';
 const amt=(v,unit,places) => num(v) ? v.toFixed(places)+' '+unit : dash;
 const signed=v => num(v) ? (v>0?'+':'')+amt(v,'A',2) : dash;
-const colour=d => d===1?T.amber:d===-1?T.green:T.text;
 function duration(minutes) {
     if (!num(minutes)) return dash;
     if (minutes<=0) return 'At reserve';
     if (minutes<1) return '< 1 min';
-    if (minutes>=1440) return '> 24 h';
+    if (minutes>1440) return '> 24 h';
     const m=Math.floor(minutes);
     return m<60 ? m+' min' : Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':'');
 }
 
-function row(cv,x,y,label,value,ink) {
-    UI.rule(cv,x,y-37,430);
-    cv.text(label,x,y,27,T.dim);
-    UI.fit(cv,value,x+430,y,29,212,ink || T.text,RIGHT);
+function row(cv,x,y,label,value,end) {
+    UI.rule(cv,x,y-34,end-x);
+    cv.text(label,x,y,28,T.dim);
+    UI.fit(cv,value,end,y,30,198,T.text,RIGHT);
 }
 function battery(cv,x,y,soc) {
     const ink=!num(soc) ? T.dim : soc>=70 ? T.green : soc>=40 ? T.amber : T.red;
@@ -30,66 +29,105 @@ function battery(cv,x,y,soc) {
         if (fill) cv.fillRect(x+4+i*9,y+5,7*fill,34,ink);
     }
 }
+// All values in this view are from the same foreground snapshot. No
+// cached readings are carried across a missed poll or a BMW stop warning.
+const split=544, side=1026, footer=383;
+const dirColour=d => d===1?T.amber:d===-1?T.green:T.text;
 function mainBattery(cv,s) {
-    const m=s ? s.main : {}, r=s ? s.rate : {};
-    cv.text('Main battery',32,117,34,T.text);
-    if (num(m.soh)) cv.text('Health '+m.soh+'%',462,116,26,T.dim,RIGHT);
+    const m=s.main, r=s.rate, dir=r.direction;
+    const end=split-30;
+    cv.text('Main battery',32,120,36,T.text);
+    if(num(m.soh)) cv.text('Health '+m.soh+'%',end,119,27,T.dim,RIGHT);
     battery(cv,33,145,m.soc);
-    cv.text(num(m.soc)?m.soc+'%':dash,158,184,47,T.text);
-    cv.text(amt(m.volts,'V',2),462,183,36,T.text,RIGHT);
-    const dir=r.direction;
-    row(cv,32,243,dir===-1?'Charging':dir===1?'Discharging':dir===0?'Balanced':'Current',
-        amt(Math.abs(m.amps == null?NaN:m.amps),'A',2),colour(dir));
-    row(cv,32,298,'Net power',num(m.volts) && num(m.amps) ? amt(Math.abs(m.volts*m.amps),'W',1):dash);
-    row(cv,32,353,num(r.avg)?'Mean · '+Math.floor(r.span/1000)+' s':'Mean current',num(r.avg)?amt(Math.abs(r.avg),'A',2):dash);
+    cv.text(num(m.soc)?m.soc+'%':dash,155,187,52,T.text);
+    cv.text(amt(m.volts,'V',2),end,185,37,T.text,RIGHT);
+
+    const flow=dir===-1?'Charging':dir===1?'Discharging':dir===0?'Balanced':'Current';
+    const ink=dirColour(dir);
+    const tint=dir===-1?'#318d653b':dir===1?'#b47a363b':'#868b9120';
+    cv.rampRect(0,211,split,70,0,[tint,tint,'#0b0d1000']);
+    cv.fillRect(0,211,5,70,ink);
+    cv.text(flow,32,258,37,ink);
+    cv.text(num(m.amps)?amt(Math.abs(m.amps),'A',2):dash,end,258,38,ink,RIGHT);
+
+    row(cv,32,319,dir===-1?'Power in':dir===1?'Power out':'Net power',
+        num(m.volts) && num(m.amps) ? amt(Math.abs(m.volts*m.amps),'W',1):dash,end);
+    row(cv,32,366,num(r.avg)?'Average over '+Math.floor(r.span/1000)+' s':'Average current',
+        num(r.avg)?amt(Math.abs(r.avg),'A',2):dir?'Measuring…':dash,end);
 }
 
 function auxiliary(cv,s) {
-    const a=s?s.aux:{}, rail=s?s.rail:{};
-    const direct=a.type==='LTO', bum=a.type==='BUM';
-    cv.text('Auxiliary battery',528,117,34,T.text);
-    cv.text(a.type || '',958,116,26,T.dim,RIGHT);
-    if (direct) {
-        battery(cv,528,145,a.soc);
-        cv.text(num(a.soc)?a.soc+'%':dash,654,184,47,T.text);
-        cv.text(amt(a.volts,'V',2),958,183,36,T.text,RIGHT);
-        row(cv,528,243,'Battery current',signed(a.amps));
-        row(cv,528,298,'Battery health',amt(a.soh,'%',1));
-        row(cv,528,353,'Converter',signed(rail.amps));
+    const a=s.aux, rail=s.rail, x=split+30, end=side-30;
+    cv.text('Auxiliary battery',x,120,36,T.text);
+    if(a.type==='LTO') {
+        battery(cv,x,145,a.soc);
+        cv.text(num(a.soc)?a.soc+'%':dash,x+118,187,49,T.text);
+        cv.text(amt(a.volts,'V',2),end,185,36,T.text,RIGHT);
+        // Keep the PCU's reported sign: the IBS sign convention only
+        // applies to the main battery.
+        row(cv,x,252,'Battery current',signed(a.amps),end);
+        row(cv,x,311,'Battery health',num(a.soh)?a.soh+'%':dash,end);
+        row(cv,x,366,'Converter',signed(rail.amps),end);
+        return;
+    }
+    row(cv,x,174,'Supply voltage',amt(rail.volts,'V',2),end);
+    row(cv,x,228,'Converter current',signed(rail.amps),end);
+    UI.rule(cv,x,249,end-x);
+    const t=s.trend;
+    if (t) {
+        cv.text('Average over '+t.minutes+' min',x,291,28,T.dim);
+        cv.text(t.charging?'Charging':'Discharging',x,350,32,t.charging?T.green:T.amber);
+        UI.fit(cv,t.low+' to '+t.high+' A',end,350,32,214,T.text,RIGHT);
+    } else if (a.type==='BUM' && (num(a.chargeAh)||num(a.dischargeAh))) {
+        cv.text('Since reset',x,287,27,T.dim);
+        cv.text('In',x,344,28,T.dim);
+        cv.text(amt(a.chargeAh,'Ah',0),x+39,344,30,T.text);
+        cv.text('Out',x+211,344,28,T.dim);
+        cv.text(amt(a.dischargeAh,'Ah',0),x+267,344,30,T.text);
     } else {
-        cv.text('Auxiliary rail',528,177,30,T.dim);
-        cv.text(amt(rail.volts,'V',2),958,180,39,T.text,RIGHT);
-        row(cv,528,243,'Converter',signed(rail.amps));
-        if (bum && s.trend) {
-            const t=s.trend;
-            row(cv,528,298,'Trend period',t.minutes+' min');
-            row(cv,528,353,t.charging?'Avg. charging':'Avg. discharge',
-                t.low+' to '+t.high+' A',t.charging?T.green:T.amber);
-        } else if (bum) {
-            row(cv,528,298,'Total charged',amt(a.chargeAh,'Ah',0));
-            row(cv,528,353,'Total discharged',amt(a.dischargeAh,'Ah',0));
-        } else {
-            cv.text('Net current and charge level',528,302,28,T.dim);
-            cv.text('unavailable.',528,338,28,T.dim);
-        }
+        UI.lines(cv,'Charge level and battery current unavailable.',x,299,28,end-x,T.dim);
     }
 }
 
 function estimate(cv,s,age) {
-    const rate=s?s.rate:{};
-    const eta=rate.direction===-1?'Charging':rate.direction===0?'Balanced':
-        !s || !num(s.margin) || rate.direction!==1 ? dash :
-        rate.minutes===null?'Sampling…':duration(rate.minutes);
-    UI.rule(cv,0,379,986);
-    cv.text('Est. to PoN',32,429,31,T.text);
-    UI.fit(cv,eta,462,429,36,258,rate.minutes===0?T.red:colour(rate.direction),RIGHT);
-    cv.text(s && num(s.margin)?amt(s.margin,'Ah',2)+' to start reserve':'Start reserve unavailable',32,482,26,T.dim);
+    const {rate,margin}=s;
+    const atLimit=num(margin) && margin<=0;
+    const steady=rate.direction===-1 || rate.direction===0;
+    let eta;
+    if (atLimit) eta=margin===0?'At reserve':'Below reserve';
+    else if (steady) eta='Not draining';
+    else if (!num(margin) || rate.direction!==1) eta='Unavailable';
+    else if (!num(rate.minutes)) eta='Measuring…';
+    else eta=duration(rate.minutes);
 
-    cv.text('Accessory timer',528,429,30,T.text);
-    const secs=s && num(s.seconds)?Math.max(0,s.seconds-age):null;
-    const time=secs===null?dash:secs===0?'Checking…':Math.floor(secs/60)+' min '+secs%60+' s';
-    UI.fit(cv,time,958,429,31,208,T.text,RIGHT);
-    cv.text('BMW 30B run-on time',528,482,26,T.dim);
+    const note=!num(margin) ? 'Reserve margin not reported' :
+        margin===0?'No charge above start reserve':
+        amt(Math.abs(margin),'Ah',2)+(margin<0?' below':' above')+' start reserve';
+    UI.rule(cv,0,footer,side);
+    const ink=atLimit?T.red:steady || !num(rate.minutes)?T.dim:T.amber;
+    if (!num(s.seconds)) {
+        // When the car does not report an accessory countdown, use the
+        // space for the basis of the estimate rather than a second timer.
+        cv.text('Estimated time to start reserve',32,435,33,T.text);
+        UI.fit(cv,eta,side-30,435,38,355,ink,RIGHT);
+        const detail=atLimit || !num(margin) || steady ? '' :
+            !num(s.main.amps) ? 'Current unavailable' :
+            !num(rate.minutes) ? 'Needs 15 s of steady discharge' :
+            'Based on the last '+Math.floor(rate.span/1000)+' s of discharge';
+        cv.text(note,32,486,27,T.dim);
+        if(detail) UI.fit(cv,detail,side-30,486,27,490,T.dim,RIGHT);
+        return;
+    }
+
+    cv.text('Est. time to reserve',32,435,30,T.text);
+    UI.fit(cv,eta,split-30,435,34,237,ink,RIGHT);
+    cv.text(note,32,486,27,T.dim);
+    const x=split+30, end=side-30;
+    const secs=Math.max(0,s.seconds-age);
+    const time=secs===0?'Checking…':Math.floor(secs/60)+' min '+secs%60+' s';
+    cv.text('Accessory timer',x,435,30,T.text);
+    UI.fit(cv,time,end,435,31,215,T.text,RIGHT);
+    cv.text('Separate from battery reserve',x,486,27,T.dim);
 }
 
 const CONSUMERS = [
@@ -130,42 +168,54 @@ function consumerIcon(cv,key,x,y,ink) {
 }
 
 function consumers(cv,s) {
-    cv.text('Consumer status',1020,49,35,T.text);
-    UI.rule(cv,989,72,611);
+    const active=CONSUMERS.filter(([key])=>s.cabin[key]===true).length;
+    const known=CONSUMERS.filter(([key])=>typeof s.cabin[key]==='boolean').length;
+    cv.text('Consumer status',side+30,49,35,T.text);
+    const summary=known===CONSUMERS.length ? (active?active+' on':'All off') :
+        active?'At least '+active+' on':known?'Partial data':'No data';
+    if(summary) cv.text(summary,1568,48,30,active?T.orange:T.dim,RIGHT);
+    UI.rule(cv,side+2,72,1598-side);
     CONSUMERS.forEach(([key,label],i)=>{
-        const y=118+i*89;
-        const state=s && s.cabin[key];
-        const value=!s ? dash : state===true?'On':state===false?'Off':'Unavailable';
-        if(i) UI.rule(cv,1006,y-45,576);
-        consumerIcon(cv,key,1039,y,state===true?T.orange:T.dim);
-        cv.text(label,1086,y+11,31,T.text);
-        UI.fit(cv,value,1568,y+11,31,168,state===true?T.orange:state===false?T.text:T.dim,RIGHT);
+        const y=118+i*89, state=s.cabin[key];
+        const value=state===true?'On':state===false?'Off':'Unavailable';
+        if(i) UI.rule(cv,side+18,y-45,1560-side);
+        if(state===true) cv.rampRect(side+2,y-44,1598-side,87,0,['#ce501b30','#76361925','#e2852800']);
+        consumerIcon(cv,key,side+50,y,state===true?T.orange:T.dim);
+        UI.fit(cv,label,side+95,y+11,31,state==null?280:350,T.text);
+        UI.fit(cv,value,1568,y+11,31,162,state===true?T.orange:T.dim,RIGHT);
     });
+}
+
+function message(cv,reason,retry) {
+    const title=reason || (retry?'Waiting for the car':'Reading batteries…');
+    const detail=reason ? 'To check again, go back to Vehicle power and reopen Battery monitor.' :
+        retry ? 'Battery readings unavailable. Trying again automatically.' :
+            'Checking both batteries and vehicle systems.';
+    UI.panel(cv,0,73,1600,447);
+    battery(cv,48,184,null);
+    cv.text(title,197,225,44,reason||retry?T.amber:T.text);
+    UI.lines(cv,detail,199,289,32,1040,T.dim);
 }
 
 function render(cv,state,back) {
     const {sample:s,age,reason,busy,retry}=state;
-    UI.panel(cv,0,73,987,306);
-    if (!reason) UI.divider(cv,494,73,445);
     UI.keyFace(cv,0,0,317,73,false);
     UI.arrow(cv,32,36,'left');
     cv.text('Vehicle power',65,48,33,T.orange);
     if(cv.own) cv.target(0,0,317,73,back,'BATTERIES',2);
     cv.text('Battery monitor',351,49,35,T.text);
     const status=reason?'Paused':retry?'Retry in '+retry+' s':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';
-    UI.fit(cv,status,954,46,26,282,reason || retry?T.amber:T.dim,RIGHT);
-    UI.rule(cv,317,72,671);
-    if(reason) {
-        cv.text(reason,44,194,44,T.amber);
-        UI.lines(cv,'Monitoring has stopped. Return to Vehicle power and open Battery monitor to check again.',45,269,32,862,T.text);
-    } else {
-        mainBattery(cv,s);
-        auxiliary(cv,s);
-        estimate(cv,s,age);
-    }
-    if (!reason) consumers(cv,s);
-    else UI.lines(cv,'Readings cleared',1020,124,34,548,T.dim);
-    UI.divider(cv,987,0,520);
+    UI.fit(cv,status,(s?side:1600)-30,46,26,282,reason||retry?T.amber:T.dim,RIGHT);
+    UI.rule(cv,317,72,(s?side:1600)-317);
+    if(reason || !s) return message(cv,reason,retry);
+
+    UI.panel(cv,0,73,side,footer-73);
+    mainBattery(cv,s);
+    auxiliary(cv,s);
+    estimate(cv,s,age);
+    consumers(cv,s);
+    UI.divider(cv,split,73,num(s.seconds)?447:footer-73);
+    UI.divider(cv,side,0,520);
 }
 
 module.exports={render};

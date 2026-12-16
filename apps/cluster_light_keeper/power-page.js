@@ -13,12 +13,11 @@ const ITEMS = [
     ['stationary', 'Speed', '0 km/h', 'Vehicle moving']
 ];
 const PHASE = {
-    idle: ['Before powering down', T.dim],
-    checking: ['Checking vehicle', T.dim],
-    ready: ['Ready to power down', T.dim],
+    checking: ['Checking vehicle', T.text],
+    ready: ['Ready to power down', T.text],
     blocked: ['Power down unavailable', T.amber],
-    rechecking: ['Checking again', T.dim],
-    sending: ['Requesting shutdown', T.dim],
+    rechecking: ['Checking again', T.text],
+    sending: ['Requesting shutdown', T.text],
     accepted: ['Request accepted', T.green],
     rejected: ['Request refused', T.red],
     uncertain: ['No confirmation', T.amber]
@@ -42,6 +41,36 @@ function parkedCar(cv) {
     }
     cv.gradientRect(956, 430, 644, 90, [[0,'#0b0d1000'], [0.7,'#0b0d10dc'], [1,T.bg]]);
     sedan(cv, 1068, 245);
+}
+
+// The landing screen is a choice, not a pre-flight checklist. It makes no
+// reads; only an explicit selection starts monitoring or the parked check.
+function landing(cv, expired, enabled, batteries, check) {
+    parkedCar(cv);
+    cv.text(expired ? 'Check expired' : 'Before shutdown', 1002, 65, 40, expired ? T.amber : T.text);
+    UI.lines(cv, 'Select Park, apply the parking brake and switch off the engine.', 1002, 121, 33, 555, T.text);
+    cv.text('You will be asked to confirm.',1002,211,30,T.dim);
+
+    cv.gradientRect(346,0,609,520,[[0,'#1c1e22'],[0.55,'#1b1e22'],[1,T.bg]]);
+    function choice(y, title, caption, key, run, primary) {
+        UI.keyFace(cv,346,y,609,130,primary && enabled);
+        const ink = enabled ? T.text : T.dim;
+        if (primary) {
+            cv.strokeRoundRect(378,y+50,44,28,4,2.5,ink);
+            cv.fillRect(424,y+57,4,14,ink);
+            for (let i=0;i<3;i++) cv.fillRect(383+12*i,y+55,9,18,ink);
+        } else UI.tabIcon(cv,'power',402,y+65,ink);
+        cv.text(title,458,y+57,39,ink);
+        UI.fit(cv,caption,459,y+99,28,435,primary && enabled ? '#f6d5c6' : T.dim);
+        if (enabled) {
+            UI.arrow(cv,917,y+65,'right',primary ? T.text : T.orange);
+            if (cv.own) cv.target(346,y,609,130,run,key,2);
+        }
+    }
+    choice(0,'Battery monitor','Charge, current and active systems','BATTERIES',batteries,true);
+    choice(130,'Prepare shutdown','Check the parked vehicle','CHECK',check,false);
+    if (!enabled) cv.text('Finishing battery check…',380,331,30,T.dim);
+    UI.divider(cv,955,0,520);
 }
 
 function conditions(cv, s) {
@@ -210,14 +239,14 @@ function createPowerPage(ctx, visible, redraw) {
 
     function render(cv) {
         const s = controller.state();
-        const p = PHASE[s.phase] || PHASE.idle;
         const enabled = allowed(s);
         const monitorState=showing ? monitor.state() : null;
-        const mask = JSON.stringify([showing,enabled]);
+        const mask = JSON.stringify([showing,enabled,s.phase]);
         if (mask !== nativeMask) {
             nativeMask = mask;
             ui.enabled('BTN_BATTERIES', showing || enabled.check);
             ui.text('BTN_BATTERIES', showing ? 'Back to vehicle power' : 'Battery monitor');
+            ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_CHECK', enabled.check);
             ui.enabled('BTN_CANCEL', enabled.cancel);
             ui.enabled('BTN_POWER_DOWN', enabled.confirm);
@@ -228,20 +257,16 @@ function createPowerPage(ctx, visible, redraw) {
             return;
         }
         lastSeconds = s.seconds;
-        const idle = s.phase === 'idle', ready = s.phase === 'ready';
-        const showHint = idle && !s.message.includes('expired');
-        const message = showHint ? 'Select Park, apply the parking brake and switch off the engine.' :
-            ready ? 'The vehicle will be checked again before switching off.' : s.message;
+        if (s.phase === 'idle') {
+            landing(cv, s.message.includes('expired'), enabled.check, batteries, () => invoke('check'));
+            return;
+        }
+        const p = PHASE[s.phase];
+        const ready = s.phase === 'ready';
         parkedCar(cv);
-        cv.text(idle && !showHint ? 'Check expired' : p[0], 1001, 63, 39, T.text);
-        UI.lines(cv, message, 1002, 118, 32, 554, p[1]);
-        let hint;
-        if (!cv.own && enabled.check) hint = 'Select Check vehicle in the bar.';
-        else if (!cv.own && enabled.cancel) hint = ready ? 'Select Power down or Cancel in the bar.' : 'Select Cancel in the bar to stop.';
-        else if (ready) hint = 'Select Power down to confirm.';
-        else if (showHint) hint = 'Power down requires confirmation.';
-        if (hint) cv.text(hint, 1002, 210, 30, T.text);
-
+        UI.fit(cv, p[0],1001,63,39,554,p[1]);
+        const message = ready ? 'Select Confirm shutdown to switch off. The car will check again first.' : s.message;
+        UI.lines(cv, message, 1002, 118, 32, 554, T.text);
         if (enabled.check) {
             UI.keyFace(cv, 990, 432, 576, 79, false);
             cv.strokeRoundRect(1019, 458, 42, 26, 3, 2, T.orange);
@@ -253,11 +278,11 @@ function createPowerPage(ctx, visible, redraw) {
         }
         UI.panel(cv, 346, 0, 608, 520);
         conditions(cv, s);
-        // Check and Cancel share the top row. A repeat tap there can never
-        // become a shutdown request, even after the confirmation delay.
+        // Both Prepare shutdown and Check again stay above Confirm.
+        // Repeating either tap cannot send a shutdown request.
         const active = enabled.check || enabled.cancel;
         UI.keyFace(cv, 346, 0, 608, 96, enabled.check);
-        cv.text(enabled.cancel ? 'Cancel' : 'Check vehicle', 381, 61, 38, active ? T.text : T.dim);
+        cv.text(enabled.cancel ? 'Cancel' : enabled.check ? 'Check again' : 'Vehicle check', 381, 61, 38, active ? T.text : T.dim);
         if (active) UI.arrow(cv, 909, 48, enabled.check ? 'right' : 'left');
         if (cv.own && active) {
             const action = enabled.check ? 'check' : 'cancel';
@@ -265,7 +290,7 @@ function createPowerPage(ctx, visible, redraw) {
         }
 
         UI.keyFace(cv, 346, 424, 608, 96, enabled.confirm);
-        cv.text('Power down', 381, 485, 38, enabled.confirm ? T.text : '#93989d');
+        cv.text(ready ? 'Confirm shutdown' : 'Power down', 381, 485, 38, enabled.confirm ? T.text : '#93989d');
         if (ready) {
             cv.text(s.seconds + ' s left', 923, 485, 34, T.text, UI.RIGHT);
             cv.fillRect(346, 514, 608 * s.seconds / 12, 6, T.orange);

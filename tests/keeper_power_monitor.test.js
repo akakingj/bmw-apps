@@ -42,6 +42,12 @@ async function run(){
         visible:()=>visible, readPark:async()=>park, readCabin:async()=>cabin});
     const sample=()=>monitor.state().sample;
     const step=async(ms=5000)=>{now+=ms;await monitor.poll();};
+    function displayed() {
+        const cv=new Recorder(1600,520),labels=[];
+        cv.text=label=>labels.push(label);
+        render(cv,monitor.state(),()=>{});
+        return labels;
+    }
     function preview(name) {
         const cv=new Recorder(1600,520);
         cv.own=true;
@@ -65,6 +71,10 @@ async function run(){
     await step(1); await step(); await step();
     assert(Math.abs(sample().rate.minutes-60)<1e-6);
     preview('main');
+    let labels=displayed();
+    for(const text of ['Discharging','16.40 A','Power out','1 h','Accessory timer','All off','Since reset'])
+        assert(labels.includes(text),text);
+    assert(!labels.includes('Battery current'),'converter current is not the auxiliary battery current');
     // Simulate 15 minutes of consecutive BUM readings. A 2 Ah delta
     // does not establish direction with two whole-Ah counters.
     for(let i=1;i<=180;i++){
@@ -87,6 +97,10 @@ async function run(){
     assert.strictEqual(sample().rate.minutes,null);
     assert.strictEqual(sample().seconds,null);
     preview('charge');
+    labels=displayed();
+    for(const text of ['Charging','10.20 A','Power in','Not draining','3 on','Battery current'])
+        assert(labels.includes(text),text);
+    assert(!labels.includes('Accessory timer'),'unknown timer must not appear as a countdown');
     replies['12:40c6']='6240c62e8401480401';
     replies['12:40b6']='6240b6033406680a00010001';
     await step();
@@ -95,6 +109,7 @@ async function run(){
     replies['12:40b6']='6240b60334fff50a00010101';
     await step();
     assert.strictEqual(sample().rate.minutes,0);
+    assert(displayed().includes('0.11 Ah below start reserve'));
     await step(13000);
     assert.strictEqual(sample().rate.avg,null);
     replies['12:40b6']='6240b6033406680a00010101';
@@ -152,6 +167,9 @@ async function run(){
     replies['40:db2e']='7f2231';
     await step();
     assert(sample().main.soc===81 && sample().seconds===null);
+    labels=displayed();
+    assert(labels.includes('At least 2 on') && !labels.includes('All off'));
+    assert(!labels.includes('Accessory timer'));
     assert(messages.some(msg=>/db2e NRC 0x31/i.test(msg)));
     const logCount=messages.length;
     await step();

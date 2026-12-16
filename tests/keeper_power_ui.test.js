@@ -103,6 +103,12 @@ async function simulate(own) {
     buttons.BTN_POWER_DOWN();
     await click('POWER');
     preview('idle');
+    if (own) {
+        const monitor = frame.targets.find(t => t.key === 'BATTERIES');
+        const prepare = frame.targets.find(t => t.key === 'CHECK');
+        assert(monitor.y + monitor.h <= prepare.y, 'monitor should be first and separate from shutdown');
+    }
+    assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_CANCEL);
     if (!own) assert(shown.BTN_CHECK && !shown.BTN_GONG && !shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
     await click('BATTERIES');
@@ -252,7 +258,9 @@ async function delayedStartup(leave, failOnce=false) {
         cv.text=label=>labels.push(label);
         pg.render(cv);
         assert(labels.includes('Consumer status') && labels.includes('12.46 V'));
-        assert.strictEqual(labels.filter(label=>label==='Unavailable').length,5);
+        assert(!labels.includes('All off'), 'unknown consumers must never be treated as off');
+        const systems=labels.slice(labels.indexOf('Consumer status'));
+        assert.strictEqual(systems.filter(label=>label==='Unavailable').length,5);
     }
 }
 
