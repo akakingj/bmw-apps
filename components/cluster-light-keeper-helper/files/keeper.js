@@ -370,8 +370,13 @@ function run(p, ops) {
         p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeMini(t.uid));
     const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong,mini);
     const display=displayCheck(p,t,()=>stableInstall(false));
+    let clips;
+    if (p.tool === '/var/opt/mgu-cluster-light-keeper' && stableInstall(false)) {
+        try { clips = require('./poc-asset').preparePreviews(); }
+        catch (_) { /* A missing sound bank must not block native playback or profile protection. */ }
+    }
     const report=(phase,pinned,details)=>{
-        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,display},details));
+        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,display,clips},details));
         return gong.patched?Object.assign({gongPatched:true},s):s;
     };
     if(!t.compatible)return report('unsupported',pin);

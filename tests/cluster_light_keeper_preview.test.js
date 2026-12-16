@@ -4,28 +4,40 @@ const assert = require('assert');
 const fs = require('fs');
 const mini = require('../apps/cluster_light_keeper/mini-preview');
 const POC = '/run/mgu-cluster-light-keeper-mini/BMW_POC.wav';
+const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
+const LEVEL4 = '/run/mgu-cluster-light-keeper-mini/BMW_POC-4.wav';
 
 async function exercise(opts) {
-    const calls = [], watches = [], playback = [];
+    const calls = [], watches = [], playback = [], assets = [], proxies = [];
     const music = {sinkID:22,sourceID:11,mainConnectionID:8,connectionState:'CS_CONNECTED'};
     const overlay = {sinkID:22,sourceID:12,mainConnectionID:9,connectionState:'CS_CONNECTED'};
     const unknown = Object.assign({}, overlay, {sourceID:13});
     const available = {availability:'A_AVAILABLE'};
     const warning = {sinkID:22,sourceID:14,mainConnectionID:10,connectionState:'CS_CONNECTED'};
     let rows = opts.busy ? [music,overlay] : opts.priority ? [music,warning] : [music];
-    let gear, discoveryTicks = 0;
+    let gear, events, discoveryTicks = 0, cancelled = false, now = 10000;
     const sig = {
         async watch(i, one, cb) {
             watches.push(i);
             if (cb.statusCarSpeed2 && !opts.noSpeed)
                 cb.statusCarSpeed2({speedVehicleCentreOfGravity:opts.speed === undefined ? 0 : opts.speed});
-            if (cb.DataPowerTrain2) {
+            if (opts.staleSpeed && cb.statusCarSpeed2) now += 3000;
+            if (cb.DataPowerTrain2 && !opts.noGear) {
                 gear = cb.DataPowerTrain2;
                 gear({statusGearSelectionDrive:opts.park === false ? 'D' : 'P'});
+            }
+            if (cb.statusGearboxDrive && opts.stage !== undefined)
+                cb.statusGearboxDrive({statusActualStageDrive:opts.stage});
+            if (i === GONG) {
+                events = cb;
+                if (opts.cancelAtGong) cancelled = true;
+                if (opts.gongUnavailable) cb.reportGongAvailability({gongType:'POC',gongAvailability:'UNAVAILABLE'});
+                return {proxy:{i, instance:one, isAvailable:()=>true}, shutdown() { calls.push(['shutdown',i]); }};
             }
             return {shutdown() { calls.push(['shutdown',i]); }};
         },
         async proxy(i, instance) {
+            proxies.push(i);
             const delay = opts.delayed ? (instance === '1' ? 2 : 3) : 0;
             return {i, instance, isAvailable:()=>!opts.noProvider && discoveryTicks>=delay};
         },
@@ -34,8 +46,16 @@ async function exercise(opts) {
             calls.push([method,args,p.instance]);
             const ok = {amError:'E_OK'};
             switch (method) {
+            case 'requestGong':
+                assert.strictEqual(p.i,GONG);
+                assert.strictEqual(p.instance,'1');
+                events.gongStatusChangeAndConfirmation({
+                    identifier:args.identifier, gongHandle:opts.otherGong ? (args.handle+1)&255 : args.handle,
+                    gongStatus:opts.gongDeclined ? 'ERROR' : 'PLAYING'
+                });
+                return {};
             case 'getListMainSources': return Object.assign(ok,{listMainSources:[
-                {name:'FmDABCombined',sourceID:11,availability:available},
+                {name:opts.carPlay ? 'CarPlayMedia' : 'FmDABCombined',sourceID:11,availability:available},
                 {name:'OAPGenericOverlay',sourceID:12,availability:available},
                 {name:'WarningSignal',sourceID:14,availability:available}
             ]});
@@ -49,7 +69,7 @@ async function exercise(opts) {
                 return Object.assign(ok,{mainConnectionID:9});
             case 'playFile':
                 assert.strictEqual(p.instance,'OapGenericOverlay');
-                assert.deepStrictEqual(args,{path:POC,languageCode:0});
+                assert.deepStrictEqual(args,{path:opts.level === 4 && !opts.automatic ? LEVEL4 : POC,languageCode:0});
                 if (opts.selectDrive) gear({statusGearSelectionDrive:'D'});
                 return {EntError:opts.refuse ? 'NOT_AVAILABLE' : 'OK'};
             case 'sendButtonEvent':
@@ -64,16 +84,23 @@ async function exercise(opts) {
             }
         }
     };
-    const result = await mini.preview({signals:sig},()=>false,()=>opts.file !== false,async()=>{discoveryTicks++;}, {
-        automatic: !!opts.automatic,
-        beforeRequest() { playback.push('submit'); },
-        accepted() { playback.push('accepted'); },
-        rejected() { playback.push('rejected'); }
-    });
+    const verify = (sha, file) => { assets.push([sha,file]); return opts.file !== false; };
+    const originalNow = Date.now;
+    let result;
+    try {
+        Date.now = () => now;
+        result = await mini.preview({signals:sig},()=>cancelled,verify,async()=>{discoveryTicks++;}, {
+            level: opts.level, assetSha: opts.assetSha,
+            automatic: !!opts.automatic,
+            beforeRequest() { playback.push('submit'); },
+            accepted() { playback.push('accepted'); },
+            rejected() { playback.push('rejected'); }
+        });
+    } finally { Date.now = originalNow; }
     assert.ok(rows.includes(music),'Existing music connection stays present');
     if (opts.priority) assert.ok(rows.includes(warning),'Priority audio stays present');
-    return {result, watches, playback, calls,
-        mutations:calls.filter(([name])=>['connect','playFile','sendButtonEvent','disconnect'].includes(name))};
+    return {result, watches, playback, calls, assets, proxies,
+        mutations:calls.filter(([name])=>['connect','playFile','sendButtonEvent','disconnect','requestGong'].includes(name))};
 }
 
 (async () => {
@@ -112,6 +139,47 @@ async function exercise(opts) {
     assert.deepStrictEqual(neverReady.calls.map(([name])=>name),['shutdown']);
     assert.deepStrictEqual(neverReady.playback,[]);
 
+    // The factory chime needs neither a recording nor a media route.
+    const bmw = await exercise({level:'bmw', file:false, carPlay:true});
+    assert.deepStrictEqual(bmw.assets, []);
+    assert.deepStrictEqual(bmw.proxies, []);
+    assert.deepStrictEqual(bmw.mutations.map(([name])=>name), ['requestGong']);
+    const request = bmw.mutations[0][1];
+    assert(Number.isInteger(request.handle) && request.handle >= 0 && request.handle <= 255);
+    assert.deepStrictEqual(request, {location:0,identifier:208,handle:request.handle,
+        duration:'SINGLE',type:'POC',distance:0,angle:0});
+    assert.match(bmw.result, /reported POC playback/);
+    assert(bmw.calls.some(([name,iface])=>name === 'shutdown' && iface === GONG));
+    for (const opts of [{noSpeed:true}, {staleSpeed:true}, {speed:1}, {noGear:true}, {park:false},
+        {stage:'D'}, {stage:'P',park:false}, {cancelAtGong:true}, {gongUnavailable:true}]) {
+        const blocked = await exercise({...opts,level:'bmw'});
+        assert.deepStrictEqual(blocked.mutations, [],JSON.stringify(opts));
+        assert.deepStrictEqual(blocked.playback, []);
+    }
+    const stageOnly = await exercise({level:'bmw',noGear:true,stage:1});
+    assert.match(stageOnly.result,/reported POC playback/);
+    const unconfirmed = await exercise({level:'bmw',otherGong:true});
+    assert.match(unconfirmed.result,/not confirmed/);
+    const declined = await exercise({level:'bmw',gongDeclined:true});
+    assert.match(declined.result,/declined/);
+    for (const attempt of [unconfirmed,declined])
+        assert.deepStrictEqual(attempt.mutations.map(([name])=>name), ['requestGong']);
+
+    // Manual file previews are pinned to the selected, prepared level.
+    const level4 = {level:4,assetSha:'fixture-hash-4'};
+    const clip = await exercise(level4);
+    assert.deepStrictEqual(clip.assets, [[level4.assetSha,LEVEL4]]);
+    assert.deepStrictEqual(clip.mutations[1].slice(0,2), ['playFile',{path:LEVEL4,languageCode:0}]);
+    assert.deepStrictEqual((await exercise({level:4})).mutations,[]);
+    assert.deepStrictEqual((await exercise({...level4,level:99})).mutations,[]);
+    const manualCarPlay = await exercise({...level4,carPlay:true});
+    assert.match(manualCarPlay.result,/CarPlay/);
+    assert.deepStrictEqual(manualCarPlay.mutations,[]);
+    const autoCarPlay = await exercise({...level4,automatic:true,carPlay:true});
+    assert.deepStrictEqual(autoCarPlay.mutations.map(([name])=>name), ['requestGong']);
+    assert.strictEqual(autoCarPlay.mutations[0][1].type,'POC');
+    assert.deepStrictEqual(autoCarPlay.playback, ['submit','accepted']);
+
     // Reject a replaced cache file even if its length matches the BMW clip.
     const realStat = fs.statSync, realRead = fs.readFileSync;
     try {
@@ -120,5 +188,5 @@ async function exercise(opts) {
         const invalid = await mini.preview({get signals() { throw new Error('Invalid asset reached audio setup'); }},()=>false);
         assert.match(invalid,/Verified BMW POC audio is unavailable/);
     } finally { fs.statSync = realStat; fs.readFileSync = realRead; }
-    console.log('POC overlay preview: 18 simulated cases passed.');
+    console.log('POC preview: native and recorded cues, parked checks, route protection and CarPlay passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -2,11 +2,21 @@
   "id": "cluster_light_keeper",
   "title": "Cluster Light Keeper",
   "description": "Keeps your camera profile and POC gong, with optional map, speed and BC page controls",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.2.2"},
+  "requires": {"mgu-cluster-light-keeper": "0.2.3"},
   "signals": {
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "Confirm Park before testing the gong",
+      "DataPowerTrain2": "s",
+      "statusGearboxDrive": "s"
+    },
+    "de.bmw.infotainment.gp.gongplayer.IGPCommand": {
+      "_optional": "Use the BMW POC gong without opening a media overlay",
+      "_methods": ["requestGong"],
+      "_broadcasts": ["gongStatusChangeAndConfirmation", "reportGongAvailability"]
+    },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "Verify zero speed for the parked sound preview",
       "statusCarSpeed2": "rs"
@@ -27,6 +37,7 @@
       "buttons": [
         ["BTN_VIEW", "Switch view"],
         ["BTN_GONG", "Gong level"],
+        ["BTN_TEST", "Test gong"],
         ["BTN_PREV", "Previous"],
         ["BTN_NEXT", "Next"],
         ["BTN_CHANGE", "Change"]

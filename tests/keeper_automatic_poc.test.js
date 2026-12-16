@@ -19,7 +19,8 @@ async function request(version, saved) {
             mode: 0o600, isSocket: () => true, isFile: () => true, size: 100 }),
         statSync: () => ({ gid: 5050 }),
         readFileSync(file) {
-            if (file === '/var/opt/public/oap/oap_12221/data/settings.json') return JSON.stringify({pocLevel: saved});
+            if (file === '/var/opt/public/oap/oap_12221/data/settings.json')
+                return JSON.stringify({pocLevel: 4, gongMode: saved});
             if (file === '/etc/group') return 'mgu_persist:x:5050:\nmgu_someip:x:5051:\n';
             if (file.endsWith('/package.json')) return JSON.stringify(file.includes('oap_12220/')
                 ? { name: 'robertn_waze_cluster', version: '0.9.166' } : { name: manifest.id, version });
@@ -34,7 +35,14 @@ async function request(version, saved) {
             async preview(ctx, expired, a, b, options) {
                 assert.strictEqual(uid, 12221);
                 assert.strictEqual(options.automatic, true);
-                assert.strictEqual(options.assetSha, 'verified-' + level);
+                if (options.level === 'bmw') {
+                    assert.strictEqual(level, undefined, 'BMW does not load a sound file');
+                    assert.strictEqual(options.assetSha, undefined);
+                    level = 'bmw';
+                } else {
+                    assert.strictEqual(options.level, level);
+                    assert.strictEqual(options.assetSha, 'verified-' + level);
+                }
                 options.beforeRequest();
                 ++plays;
                 options.accepted();
@@ -51,10 +59,11 @@ async function request(version, saved) {
     const accepted = level => ({ replies: ['TRY', 'OK'], plays: 1, level });
     for (const version of ['0.1.7', '0.2.0', '0.2.1'])
         assert.deepStrictEqual(await request(version, 5), accepted(0), version);
-    for (const level of [0, 2, 4, 5])
+    assert.deepStrictEqual(await request('0.2.2'), accepted(4));
+    for (const level of ['bmw', 0, 2, 4, 5, 6])
         assert.deepStrictEqual(await request(manifest.version, level), accepted(level));
     for (const bad of [undefined, '5', 100, -1, null])
-        assert.deepStrictEqual(await request(manifest.version, bad), accepted(4));
+        assert.deepStrictEqual(await request(manifest.version, bad), accepted('bmw'));
     assert.deepStrictEqual(await request('99.99.99'), { replies: ['NO'], plays: 0, level: undefined });
     console.log('Automatic POC: current volume presets, defaults, legacy clients and unknown version rejection passed.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

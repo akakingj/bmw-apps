@@ -16,21 +16,25 @@ const LEVELS = new Map([
     [0, { cap: 100, sha: SHA }],
     [2, { cap: 131, sha: '65fdc0e153bb2de7d51371556d43281f7594b280b43033c9f84c52e547523d35' }],
     [4, { cap: 210, sha: 'ee60c3aaf3b1b9f30760229e705df0769dd277d4224bd7fb67a7d7dc40f6b0c3' }],
-    [5, { cap: 365, sha: '4a9016337cb17f75c63c555e56a44f220795face61e30e74c1014d0db47dd2a5' }]
+    [5, { cap: 365, sha: '4a9016337cb17f75c63c555e56a44f220795face61e30e74c1014d0db47dd2a5' }],
+    [6, { cap: 551, sha: '1246b77c8d504f2fa41a9cfee140dba821246f2d62de5a7f21509236ac5c18e9' }]
 ]);
 
 // Time (ms), gain (%). The first strike is already at -0.99 dBFS.
 // Keep it intact, lift the decay smoothly, and allow for the second strike.
 const CURVE = [[0,100], [6,100], [50,145], [90,162], [125,162], [170,210],
     [200,244], [240,295], [285,365]];
+const LOUD = [[0,100], [6,100], [12,112], [35,127], [56,154], [90,200],
+    [110,153], [150,185], [200,267], [250,356], [295,551]];
 
 function render(data, preset) {
     // Only called after verifying the 48 kHz mono source. Preserve its RIFF
     // header and trailing AFAn metadata. Integer ratios keep hashes portable.
     const output = Buffer.from(data);
+    const curve = preset === LEVELS.get(6) ? LOUD : CURVE;
     for (let n = 0, offset = 44, segment = 0; offset < 44 + 63528; ++n, offset += 2) {
-        if (segment < CURVE.length - 2 && n > CURVE[segment + 1][0] * 48) ++segment;
-        const [start, from] = CURVE[segment], [end, to] = CURVE[segment + 1];
+        if (segment < curve.length - 2 && n > curve[segment + 1][0] * 48) ++segment;
+        const [start, from] = curve[segment], [end, to] = curve[segment + 1];
         const span = (end - start) * 48;
         const gain = Math.min(preset.cap * span, from * span + (to - from) * Math.min(span, n - start * 48));
         const sample = Math.round(data.readInt16LE(offset) * gain / (100 * span));
@@ -105,4 +109,15 @@ function prepare(level = 0) {
     return LEVELS.get(level).sha;
 }
 
-module.exports = { prepare, cacheAsset };
+// Give the unprivileged UI verified, distinct clips before the first green.
+// Changing levels during a test can never overwrite the automatic player's file.
+function preparePreviews(factory = FACTORY, target = TARGET, uid = 0) {
+    const clips = {};
+    for (const [level, preset] of LEVELS) {
+        cacheAsset(factory, target.replace('.wav', '-' + level + '.wav'), SIZE, SHA, uid, level);
+        clips[level] = preset.sha;
+    }
+    return clips;
+}
+
+module.exports = { prepare, preparePreviews, cacheAsset };

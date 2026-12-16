@@ -9,6 +9,9 @@ const COMMAND = 'org.genivi.am.commandinterface.CommandControl';
 const PLAYER = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
 const INFO = 'de.bmw.infrastructure.VehicleInformation';
+const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
+let handle = Date.now() & 255;
+const unwrap = v => v && typeof v === 'object' ? (v.value === undefined ? v._value : v.value) : v;
 const PRIORITY = /emergency|gong|warning|navigation|telephony|phone|ring|speech|alert|safety/i;
 const T = 1150;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -19,11 +22,11 @@ const connected = c => c.connectionState === 2 || c.connectionState === 'CS_CONN
 const available = x => x.availability && [1, 'A_AVAILABLE'].includes(x.availability.availability);
 const amOK = r => r && (r.amError === 'E_OK' || r.amError === 0);
 
-function verifyAsset(expected = SHA) {
+function verifyAsset(expected = SHA, file = FILE) {
     try {
-        const st = fs.statSync(FILE);
+        const st = fs.statSync(file);
         if (!st.isFile() || st.size !== 65492) return false;
-        return crypto.createHash('sha256').update(fs.readFileSync(FILE)).digest('hex') === expected;
+        return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') === expected;
     } catch (_) { return false; }
 }
 
@@ -35,15 +38,69 @@ function list(reply, key, alternate) {
     return rows;
 }
 
+// The gong player owns the mix and volume. Never acquire a media connection
+// here, or retry a possibly accepted request through the file player.
+async function bmwPoc(ctx, safe, sleep, options) {
+    const sig = ctx.signals;
+    handle = (handle + 1) & 255;
+    const params = {location:0, identifier:208, handle,
+        duration:'SINGLE', type:'POC', distance:0, angle:0};
+    let playing = false, declined = false, unavailable = false, sent = false;
+    const sub = await sig.watch(GONG, '1', {
+        reportGongAvailability(v) {
+            if (!v || !['POC', 12].includes(unwrap(v.gongType))) return;
+            unavailable = ['UNAVAILABLE', 'SYSTEM_DEFECT', 1, 2].includes(unwrap(v.gongAvailability));
+        },
+        gongStatusChangeAndConfirmation(v) {
+            if (!sent || !v || unwrap(v.identifier) !== params.identifier ||
+                unwrap(v.gongHandle) !== params.handle) return;
+            const state = unwrap(v.gongStatus);
+            if (state === 'PLAYING' || state === 2) playing = true;
+            if (['ERROR', 'INTERRUPTED', 0, 3].includes(state)) declined = true;
+        }
+    }, ctx.log);
+    try {
+        const ready = () => sub.proxy && sub.proxy.isAvailable();
+        for (let i=0; i<10 && !ready() && safe(); ++i) await sleep(70);
+        if (!safe()) return 'Test cancelled. Keep Keeper open in Park.';
+        if (unavailable || !ready()) return 'BMW gong unavailable. Try a recorded level.';
+        if (options.beforeRequest) options.beforeRequest();
+        sent = true;
+        await sig.call(sub.proxy, 'requestGong', params, T);
+        if (options.accepted) options.accepted('BMW gong');
+        if (!options.automatic) {
+            for (let i=0; i<8 && safe() && !playing && !declined; ++i) await sleep(80);
+        }
+        if (declined) return 'BMW interrupted or declined the gong.';
+        return playing ? 'BMW reported POC playback.' : 'BMW POC requested. Playback not confirmed.';
+    } finally {
+        if (sub.shutdown) await sub.shutdown();
+    }
+}
+
 async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, options = {}) {
-    if (!verify(options.assetSha)) return 'Verified BMW POC audio is unavailable.';
+    const native = options.level === 'bmw';
+    const preset = options.level !== undefined && !native && !options.automatic;
+    if (preset && (![0, 2, 4, 5, 6].includes(options.level) || !options.assetSha))
+        return 'Recordings not ready. Wait for the next Keeper check.';
+    const file = preset ? FILE.replace('.wav', '-' + options.level + '.wav') : FILE;
+    if (!native && !verify(options.assetSha, file)) return 'Verified BMW POC audio is unavailable.';
     const sig = ctx.signals;
     const subscriptions = [];
-    let parkAt = -Infinity, speedAt = -Infinity, park = false, stopped = false;
+    let speedAt = -Infinity, stopped = false;
+    const gears = {};
+    function gear(key, value, code) {
+        const raw = unwrap(value);
+        gears[key] = { at: Date.now(), park: raw === code || raw === String(code) || raw === 'P' };
+    }
+    const inPark = () => {
+        const fresh = Object.values(gears).filter(g => Date.now() - g.at < 2500);
+        return fresh.length && fresh.every(g => g.park);
+    };
     let am, player, lease, submitted = false;
     const automatic = options.automatic === true;
     const motionOK = () => stopped && Date.now() - speedAt < 2500 &&
-        (automatic || (park && Date.now() - parkAt < 2500));
+        (automatic || inPark());
     const safe = () => !cancelled() && motionOK();
     const links = async () => list(await sig.call(am,'getListMainConnections',{},T),
         'listMainConnections','listConnections');
@@ -65,15 +122,12 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             }
         },ctx.log));
         if (!automatic) subscriptions.push(await sig.watch(INFO,'1',{
-            DataPowerTrain2(v) {
-                let raw = v && v.statusGearSelectionDrive;
-                if (raw && typeof raw === 'object') raw = raw.value === undefined ? raw._value : raw.value;
-                park = raw === 3 || raw === '3' || raw === 'P';
-                parkAt = Date.now();
-            }
+            DataPowerTrain2(v) { gear('selection', v && v.statusGearSelectionDrive, 3); },
+            statusGearboxDrive(v) { gear('stage', v && v.statusActualStageDrive, 1); }
         },ctx.log));
         for (let i=0; i<10 && !safe() && !cancelled(); i++) await sleep(120);
         if (!safe()) throw new Error(automatic ? 'Fresh low-speed reading required' : 'Put the car in Park with iDrive awake');
+        if (native) return await bmwPoc(ctx, safe, sleep, options);
         am = await sig.proxy(COMMAND,'1');
         player = await sig.proxy(PLAYER,'OapGenericOverlay');
         // SOME/IP proxy init does not wait for service discovery. Both
@@ -89,10 +143,16 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             !id(src[0].sourceID) || !id(sink[0].sinkID)) throw new Error('BMW overlay audio is unavailable');
         const source = src[0].sourceID, front = sink[0].sinkID;
         const names = new Map(sources.map(x => [x.sourceID,x.name]));
+        const carPlay = rows => rows.some(row => active(row) && row.sinkID === front &&
+            /^carplay/i.test(names.get(row.sourceID) || ''));
         const competing = rows => rows.some(row => active(row) && !ours(row) &&
             (row.sourceID === source || (row.sinkID === front && PRIORITY.test(names.get(row.sourceID) || ''))));
         const before = await links();
         if (!safe() || competing(before)) throw new Error('Parked test paused: audio is busy or the car is not in Park');
+        if (carPlay(before)) {
+            if (automatic) return await bmwPoc(ctx, safe, sleep, options);
+            return 'CarPlay is active. Select BMW or stop CarPlay audio to test a recording.';
+        }
         const grant = await sig.call(am,'connect',{sourceID:source,sinkID:front},T);
         if (!amOK(grant) || !id(connID(grant)) || before.some(c => active(c) && connID(c) === connID(grant)))
             throw new Error('BMW did not grant a new overlay connection');
@@ -100,14 +160,14 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
         let ready = false;
         for (let i=0; i<8 && safe(); i++) {
             const rows = await links();
-            if (competing(rows)) break;
+            if (competing(rows) || carPlay(rows)) break;
             if (rows.some(row => ours(row) && connected(row))) { ready = true; break; }
             await sleep(100);
         }
         if (!ready || !safe()) throw new Error('Overlay connection did not become ready');
         if (options.beforeRequest) options.beforeRequest();
         submitted = true;
-        const reply = await sig.call(player,'playFile',{path:FILE,languageCode:0},T);
+        const reply = await sig.call(player,'playFile',{path:file,languageCode:0},T);
         if (!reply || (reply.EntError !== 'OK' && reply.EntError !== 0)) {
             if (reply && reply.EntError !== undefined && options.rejected) options.rejected();
             throw new Error('BMW’s overlay player declined the file');
@@ -120,7 +180,7 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             if (!keepPlaying()) throw new Error('Playback stopped');
             if (i % 2 === 0) {
                 const rows = await links();
-                if (!keepPlaying() || competing(rows) || !rows.some(row => ours(row) && connected(row)))
+                if (!keepPlaying() || competing(rows) || carPlay(rows) || !rows.some(row => ours(row) && connected(row)))
                     throw new Error('Playback stopped when the audio route changed');
             }
         }

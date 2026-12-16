@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const {cacheAsset} = require('../components/cluster-light-keeper-helper/files/poc-asset');
+const {cacheAsset, preparePreviews} = require('../components/cluster-light-keeper-helper/files/poc-asset');
 const work = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'keeper-asset-'));
 const source = path.join(work, 'factory.wav');
 const target = path.join(work, 'BMW_POC.wav');
@@ -48,10 +48,13 @@ try {
         };
         const original = stats(wav);
         fs.writeFileSync(source, wav);
-        for (const level of [4, 5, 0, 2, 4]) {
+        const clips = preparePreviews([source], target, owner);
+        for (const level of [4, 5, 0, 2, 6, 4]) {
             if (process.platform === 'win32') fs.chmodSync(target, 0o600);
             cacheAsset([source], target, wav.length, digest, owner, level);
             const result = fs.readFileSync(target), current = stats(result);
+            assert.strictEqual(crypto.createHash('sha256').update(result).digest('hex'), clips[level]);
+            assert(fs.readFileSync(target.replace('.wav', '-' + level + '.wav')).equals(result));
             assert(result.subarray(0, 44 + 576).equals(wav.subarray(0, 44 + 576)), 'first 6 ms unchanged');
             assert(result.subarray(63572).equals(wav.subarray(63572)), 'metadata unchanged');
             assert.strictEqual(current.peak, original.peak);
@@ -64,5 +67,6 @@ try {
 } finally {
     remove(source);
     remove(target);
+    for (const level of [0, 2, 4, 5, 6]) remove(target.replace('.wav', '-' + level + '.wav'));
     fs.rmdirSync(work);
 }

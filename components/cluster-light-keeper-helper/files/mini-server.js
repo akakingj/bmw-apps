@@ -27,15 +27,18 @@ function installed(id) {
 
 function gongLevel(keeper) {
     // Older clients verify only the unmodified recording during a Store update.
-    if (keeper.version !== '0.2.2') return 0;
+    const legacy = keeper.version === '0.2.2';
+    if (!legacy && keeper.version !== '0.2.3') return 0;
+    const fallback = legacy ? 4 : 'bmw';
     try {
         const file = path.join(keeper.source, '..', 'data', 'settings.json');
         const stat = fs.lstatSync(file);
-        if (stat.uid !== keeper.uid && stat.uid !== 12201) return 4;
-        const value = readJSON(file).pocLevel;
-        if ([0, 2, 4, 5].includes(value)) return value;
+        if (stat.uid !== keeper.uid && stat.uid !== 12201) return fallback;
+        const settings = readJSON(file);
+        const value = legacy ? settings.pocLevel : settings.gongMode;
+        if ((legacy ? [0, 2, 4, 5] : [0, 2, 4, 5, 6]).includes(value)) return value;
     } catch (_) { /* no saved choice yet */ }
-    return 4;
+    return fallback;
 }
 
 function reply(s) {
@@ -56,10 +59,11 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2'];
+        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2', '0.2.3'];
         if (!supported.includes(keeper.version) || keeper.uid === caller.uid) throw new Error('Update Keeper first');
         // The app UID can only read the verified runtime copy, not the bank.
-        const assetSha = pocAsset.prepare(gongLevel(keeper));
+        const level = gongLevel(keeper);
+        const assetSha = level === 'bmw' ? undefined : pocAsset.prepare(level);
         if (expired()) throw new Error('Stale request');
         // Use the stock OAP traversal group and the routing socket group.
         // The private app tree remains protected by the app's own primary GID.
@@ -76,12 +80,12 @@ async function play(line, closed) {
         if (!sig.hasNative()) throw new Error('Audio SDK unavailable');
         const log = {warn(s) { console.error(String(s).slice(0,200)); }};
         const result = await audio.preview({signals:sig,log},expired,undefined,undefined,{
-            automatic:true, assetSha,
+            automatic:true, level, assetSha,
             beforeRequest() {
                 if (expired() || !reply('TRY')) throw new Error('Caller disconnected');
                 started = true;
             },
-            accepted() { accepted = true; answer('OK'); console.error('POC: BMW overlay player accepted the verified clip'); },
+            accepted(route) { accepted = true; answer('OK'); console.error('POC request accepted: ' + (route || 'overlay')); },
             rejected() { answer('NO'); }
         });
         if (!started) answer('NO');

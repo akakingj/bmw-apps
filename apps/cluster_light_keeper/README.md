@@ -10,13 +10,15 @@ The same check repairs the green-light gong when the installed Cluster Functions
 
 ## Automatic POC
 
-Keeper requests the BMW bank's factory POC recording (BMW_POC.wav) when Cluster Functions signals green after red. The helper verifies the recording on the head unit and prepares a temporary copy. If the verified recording or overlay route is unavailable, or the player rejects the request, Cluster Functions offers the existing gong.
+Version 0.2.3 starts in **BMW** mode, including on upgrade. It requests a single POC from the BMW gong player instead of opening a media overlay. BMW controls its volume and how it mixes with other audio. This path was tested offline; confirm loudness and CarPlay behaviour in your car.
 
-Version 0.2.2 defaults to **+4 dB**. Tap **Gong** on the status page or use **Gong level** on the iDrive bar to cycle through Original, +2, +4 and +5 dB. The setting is saved separately from the display controls and applies at the next green light. Original uses the unmodified POC recording.
+With iDrive awake, the vehicle stopped and the transmission in Park, open Keeper's status page. Select **BMW**, **Original**, **+2**, **+4**, **+5** or **+6 dB**, then press **Test gong**. Each selection is saved for the next green light. The iDrive bar can also cycle through the choices and run the test. A request without a playback confirmation does not prove that the gong sounded.
 
-The levels are approximate changes in the recording's RMS level, not measured cabin loudness. Keeper lifts the quieter parts of the cue while preserving the original attack, peak and duration. It does not change BMW's sound bank, system volume, music or warning levels.
+To compare the recorded levels, stop CarPlay audio first. When Keeper detects front CarPlay audio it blocks recorded tests and requests the native BMW gong for automatic cues instead. Other priority audio may interrupt playback. If Keeper cannot submit a cue, Cluster Functions can still use its existing gong.
 
-After updating Keeper and its background tool, restart iDrive so the new socket can start. Wait for Keeper to show **POC selected**, then reopen Cluster Functions if it already loaded the old source. The status shows that the hook is installed; audio playback depends on the head unit's overlay support.
+Original uses the verified POC recording from the head unit. Boosts describe the change in recording RMS level, not measured cabin loudness. They preserve the attack, peak and duration. Keeper does not edit BMW's sound bank or the car's volume settings.
+
+Update Keeper and its matching background helper in the Store. Restart iDrive and allow about 40 seconds for the helper to prepare the recordings. Look for **POC selected** and reopen Cluster Functions if it loaded the previous code. The status shows that the hook is installed; you can test the sound without waiting for a green light.
 
 ## Optional cluster display
 
