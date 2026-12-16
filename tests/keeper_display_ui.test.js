@@ -35,7 +35,7 @@ function screen(own, saved, savedLevel) {
             enabled(id, value) { enabled[id] = value; },
             image(id, cv) { frame = cv; },
         },
-        loop(id, fps, fn) { tick = fn; }, onLayout() {}, hideButton() {},
+        loop(id, fps, fn) { tick = fn; }, onLayout() {}, hideButton() {}, onTouch() {},
         canvas(w, h) {
             const cv = new Recorder(w, h);
             cv.own = own;

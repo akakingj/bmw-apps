@@ -135,7 +135,7 @@ mgu.run({start(ctx) {
     let level = ctx.settings.get('gongMode');
     if (!GONG_LEVELS.includes(level)) level = 'bmw';
     let testing = false, generation = 0, message = '', until = 0;
-    let page = 'status', barPage = '', power = null;
+    let page = 'status', barPage = '', power = null, rear = null;
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     function setLevel(value) {
         if (page !== 'status' || testing || !visible() || level === value) return;
@@ -168,11 +168,17 @@ mgu.run({start(ctx) {
         if (!visible() || page === next) return;
         cancelTest();
         if (page === 'power') power.invalidate();
+        if (page === 'rear') rear.reset();
+        if (next === 'rear' && !rear) {
+            rear = require('./rear-page').createRearPage(ctx,
+                () => page === 'rear' && visible(), () => { dirty = true; });
+        }
         if (next === 'power' && !power) {
             power = require('./power-page').createPowerPage(ctx,
                 () => page === 'power' && visible(), () => { dirty = true; });
         }
         page = next;
+        if (page === 'rear') rear.setActive(true);
         cursor = 0;
         lastRead = 0;
         dirty = true;
@@ -182,6 +188,7 @@ mgu.run({start(ctx) {
     function invalidateView() {
         cancelTest();
         if (power) power.invalidate();
+        if (rear) rear.setActive(false);
     }
     function change(index, value) {
         if (page !== 'display' || cursor !== index || !visible()) return;
@@ -199,16 +206,22 @@ mgu.run({start(ctx) {
         dirty = true;
     }
     function move(step) {
+        if (page === 'rear') return rear.native(step < 0 ? 'prev' : 'next');
         if (page !== 'display' || !visible()) return;
         focus((cursor + step + FIELDS.length) % FIELDS.length);
     }
     ui.onClick('BTN_VIEW', switchView);
     ui.onClick('BTN_POWER', switchPower);
+    ui.onClick('BTN_REAR', () => selectPage(page === 'rear' ? 'status' : 'rear'));
+    ui.onClick('BTN_CABIN', () => page === 'rear' && rear.native('back'));
+    ui.onClick('BTN_STOP', () => page === 'rear' && rear.native('stop'));
+    ctx.onTouch((phase,x,y) => page === 'rear' && rear.onTouch(phase,x,y));
     ui.onClick('BTN_GONG', () => setLevel(GONG_LEVELS[(GONG_LEVELS.indexOf(level) + 1) % GONG_LEVELS.length]));
     ui.onClick('BTN_TEST', testGong);
     ui.onClick('BTN_PREV', () => move(-1));
     ui.onClick('BTN_NEXT', () => move(1));
     ui.onClick('BTN_CHANGE', () => {
+        if (page === 'rear') return rear.native('change');
         const [field, , values] = FIELDS[cursor];
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
@@ -220,21 +233,25 @@ mgu.run({start(ctx) {
         });
     }
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
-    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER'].concat(controls, Object.keys(powerActions))) ctx.hideButton(id);
-    ctx.onLayout(() => { barPage = ''; invalidateView(); });
+    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, Object.keys(powerActions))) ctx.hideButton(id);
+    function resume() {
+        if (page === 'rear' && visible()) rear.setActive(true);
+        dirty = true;
+    }
+    ctx.onLayout(() => { barPage = ''; invalidateView(); resume(); });
     ctx.app.on('shutdown', invalidateView);
     ui.onVisible((name, on) => {
         if (name !== 'MAIN') return;
         if (!on) invalidateView();
-        else { dirty = true; lastRead = 0; }
+        else { resume(); lastRead = 0; }
     });
     ui.onFocus((name, on) => {
         if (name !== 'MAIN') return;
         if (!on) invalidateView();
-        else dirty = true;
+        else resume();
     });
     ctx.loop('MAIN', 4, () => {
-        if (page !== 'power' && Date.now() - lastRead >= 1000) {
+        if (page !== 'power' && page !== 'rear' && Date.now() - lastRead >= 1000) {
             lastRead = Date.now();
             status = readStatus();
             const next = JSON.stringify(status);
@@ -244,23 +261,31 @@ mgu.run({start(ctx) {
         if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);
-        const barKey = page + ':' + cv.own;
+        const isRear = page === 'rear';
+        const subpage = isRear && rear.section();
+        const hasControls = isRear || page === 'display';
+        const barKey = page + ':' + subpage + ':' + cv.own;
         if (barPage !== barKey) {
             barPage = barKey;
             if (!cv.own) {
                 for (const id of ['BTN_GONG', 'BTN_TEST']) ui.visible(id, page === 'status');
-                for (const id of controls) ui.visible(id, page === 'display');
+                for (const id of controls) ui.visible(id, hasControls);
+                ui.visible('BTN_CABIN', !!subpage);
+                ui.visible('BTN_STOP', subpage === 2);
                 for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power');
             }
-            ui.text('BTN_VIEW', page === 'display' ? 'Back to Keeper' : 'Display settings');
-            ui.text('BTN_POWER', page === 'power' ? 'Back to Keeper' : 'Vehicle power');
-            for (const id of controls) ui.enabled(id, page === 'display');
+            ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Display settings');
+            ui.text('BTN_POWER', page === 'power' ? 'Green light' : 'Vehicle power');
+            ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear control');
+            ui.text('BTN_CHANGE', isRear ? 'Select' : 'Change');
+            for (const id of controls) ui.enabled(id, hasControls);
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
         ui.enabled('BTN_GONG', page === 'status' && !testing);
         ui.enabled('BTN_TEST', page === 'status' && !testing);
-        UI.menu(cv, page, selectPage);
-        if (page === 'power') power.render(cv);
+        if (!subpage) UI.menu(cv, page, selectPage);
+        if (isRear) rear.render(cv);
+        else if (page === 'power') power.render(cv);
         else if (page === 'display') settingsPage(cv, cfg, displayState(status, cfg), cursor, focus, change);
         else statusPage(cv, status, level, setLevel, testGong, testing, message);
         return ui.image('MAIN_GFX', cv);

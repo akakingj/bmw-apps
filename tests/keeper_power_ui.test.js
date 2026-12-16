@@ -34,7 +34,7 @@ async function simulate(own) {
         app: {on(name, fn) { events[name] = fn; }},
         log: {info() {}, warn() {}},
         settings: {get() {}, set() { assert.fail('power must not edit settings'); }},
-        onLayout(fn) { events.layout = fn; }, hideButton() {},
+        onLayout(fn) { events.layout = fn; }, hideButton() {}, onTouch() {},
         signals: Object.assign({}, b.signals, {
             async proxy(iface) {
                 ++binds;

@@ -9,6 +9,7 @@ const MID = {align:'center'}, RIGHT = {align:'right'};
 const tabs = [
     ['status', 'Green light', 'STATUS'],
     ['display', 'Display', 'DISPLAY'],
+    ['rear', 'Rear control', 'REAR'],
     ['power', 'Vehicle power', 'POWER']
 ];
 
@@ -21,6 +22,10 @@ function tabIcon(cv, id, x, y, ink) {
         cv.line(x-19, y+15, x+19, y+15, 3, ink);
         cv.line(x, y+5, x+10, y-6, 3, ink);
         cv.circle(x, y+5, 4, ink);
+    } else if (id === 'rear') {
+        cv.roundRect(x+4, y-24, 15, 11, 4, ink);
+        cv.polyline([[x+19,y-6],[x+13,y+15],[x-17,y+15]], 4, ink);
+        cv.polyline([[x+9,y-6],[x+5,y+6],[x-12,y+6],[x-21,y+21]], 6, ink);
     } else {
         cv.arc(x, y+2, 18, 22, 38, 322, ink, {round:true});
         cv.line(x, y-22, x, y+2, 4, ink);
@@ -37,12 +42,12 @@ function menu(cv, current, select) {
     cv.gradientRect(0, 0, 356, 520, [[0,'#21242a'],[1,'#101114']]);
     cv.fillRect(356, 0, 2, 520, '#464a51');
     tabs.forEach(([id, label, key], i) => {
-        const y = 44 + i*144, on = current === id;
-        if (on) highlight(cv, 0, y, 356, 144);
+        const y = 20 + i*120, on = current === id;
+        if (on) highlight(cv, 0, y, 356, 120);
         else if (i !== 0 && current !== tabs[i-1][0]) cv.fillRect(24, y, 303, 1, T.line);
-        tabIcon(cv, id, 51, y+72, on ? T.orange : T.dim);
-        cv.text(label, 99, y+84, 36, on ? T.text : '#cdd2d7');
-        if (cv.own) cv.target(3, y, 348, 144, () => select(id), key, 2);
+        tabIcon(cv, id, 51, y+60, on ? T.orange : T.dim);
+        cv.text(label, 99, y+72, 36, on ? T.text : '#cdd2d7');
+        if (cv.own) cv.target(3, y, 348, 120, () => select(id), key, 2);
     });
 }
 

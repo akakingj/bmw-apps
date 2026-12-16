@@ -1,22 +1,37 @@
-# Cluster Light Keeper
+# Cockpit Tools
 
-Version 0.3.0 brings **Green light**, **Display** and **Vehicle power** together in one app. Update Keeper and its matching 0.3.0 helper to keep your existing settings. You no longer need the separate Vehicle Power Down app.
+Cluster Light Keeper is now **Cockpit Tools**. Version 0.4.0 adds **Rear control** alongside **Green light**, **Display** and **Vehicle power**. Look for the G12 icon in the iDrive 7 Store.
 
-On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Open **Vehicle power** → **Check vehicle**. When the checks pass, press **Power down** within 12 seconds. Keeper checks again before sending one request. Acceptance does not confirm that the car has finished going to sleep.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.4.0 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+
+## Rear control
+
+Open **Rear control** for G12 rear climate, seat adjustments, massage, shades and entertainment. The available controls depend on the car's equipment. If you only want these features, **Rear Comfort** remains available separately.
+
+Tap a seat on the overview to open its controls. Hold an adjustment to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
+
+**Lounge on** moves the front passenger seat, deploys the footrest and requests the right rear preset. **Lounge off** retracts the footrest and resets the right rear seat; it does not restore the previous front passenger position. **Sync** asks BMW to mirror the front climate settings at the rear.
+
+## Vehicle power
+
+On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Open **Vehicle power** → **Check vehicle**. When the checks pass, press **Power down** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
 
 ## Screen previews
 
 Rendered with simulated readings. The signal illustrates the saved profile, not a live traffic light.
 
-![Green light and gong level](../../docs/keeper-030/keeper-status.png)
-![Cluster display settings](../../docs/keeper-030/keeper-display.png)
-![Parked shutdown confirmation](../../docs/keeper-030/power-ready.png)
+![Green light and gong level](../../docs/cockpit-040/keeper-status.png)
+![Cluster display settings](../../docs/cockpit-040/keeper-display.png)
+![Rear control overview](../../docs/cockpit-040/rear-overview.png)
+![Right rear seat adjustments](../../docs/cockpit-040/rear-seats.png)
+![Rear climate and Sync](../../docs/cockpit-040/rear-climate.png)
+![Parked shutdown confirmation](../../docs/cockpit-040/power-ready.png)
 
 ## Green light
 
-Install **Cluster Light Keeper** from the AlexP50 BMW Apps source on the iDrive 7 Store. The Store installs its background tool as a dependency. Keep Cluster Functions connected to its original Store source. Install the keeper while the correct colours still work; after the next full iDrive boot, open the keeper and look for **Profile protected**.
+Keep Cluster Functions connected to its original Store source. Install Cockpit Tools while the correct colours still work. After the next full iDrive boot, open **Green light** and look for **Profile protected**.
 
-On first use the keeper saves profile B only if Cluster Functions already has it set and its saved camera learning agrees (green 2, red 0). While the head unit is awake the background tool checks about every 40 seconds, skipping Store deployments in progress. If a compatible update resets the profile, it restores that single setting and preserves all other settings. If the installed version no longer describes B as green 2, red 0, or learned values contradict the profile, the tool leaves it alone.
+On first use the helper saves profile B only if Cluster Functions already has it set and its saved camera learning agrees (green 2, red 0). While the head unit is awake the helper checks about every 40 seconds, skipping Store deployments in progress. If a compatible update resets the profile, it restores that single setting and preserves all other settings. If the installed version no longer describes B as green 2, red 0, or learned values contradict the profile, the tool leaves it alone.
 
 The same check repairs the green-light gong when the installed Cluster Functions build uses the known numeric request and the BMW audio interface confirms the expected enum names. It keeps a backup of the latest original source in the background tool's data directory and changes only the gong request. This check is independent of whether the camera profile has been saved. Builds with a different request or audio interface are left alone.
 
@@ -28,17 +43,17 @@ The default **BMW** mode requests a single POC from the BMW gong player instead 
 
 With iDrive awake, the vehicle stopped and the transmission in Park, open **Green light**. Select **BMW**, **Original**, **+2**, **+4**, **+5** or **+6 dB**, then press **Test gong**. Each selection is saved for the next green light. The iDrive bar can also cycle through the choices and run the test. A request without a playback confirmation does not prove that the gong sounded.
 
-To compare the recorded levels, stop CarPlay audio first. When Keeper detects front CarPlay audio it blocks recorded tests and requests the native BMW gong for automatic cues instead. Other priority audio may interrupt playback. If Keeper cannot submit a cue, Cluster Functions can still use its existing gong.
+To compare the recorded levels, stop CarPlay audio first. When Cockpit Tools detects front CarPlay audio it blocks recorded tests and requests the native BMW gong for automatic cues instead. Other priority audio may interrupt playback. If Cockpit Tools cannot submit a cue, Cluster Functions can still use its existing gong.
 
-Original uses the verified POC recording from the head unit. Boosts describe the change in recording RMS level, not measured cabin loudness. They preserve the attack, peak and duration. Keeper does not edit BMW's sound bank or the car's volume settings.
+Original uses the verified POC recording from the head unit. Boosts describe the change in recording RMS level, not measured cabin loudness. They preserve the attack, peak and duration. Cockpit Tools does not edit BMW's sound bank or the car's volume settings.
 
-Update Keeper and its matching background helper in the Store. Restart iDrive and allow about 40 seconds for the helper to prepare the recordings. When the gong is ready, reopen Cluster Functions if it loaded the previous code. The status shows that the hook is installed; you can test the sound without waiting for a green light.
+After updating the app and helper, restart iDrive and allow about 40 seconds for the helper to prepare the recordings. When the gong is ready, reopen Cluster Functions if it loaded the previous code. The status shows that the hook is installed; you can test the sound without waiting for a green light.
 
 ## Optional cluster display
 
-Update Cluster Light Keeper and its matching background helper in the Store. Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
-1. In Keeper, open **Display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
+1. Open **Display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.
 3. Use **BC** on the full-screen map to select the battery or DPF page. Each can be switched off separately. The pages need a running engine and live readings. Pausing briefly on a page starts its first read; further reads are at most once per 10 seconds per page. Missing readings show dashes.
 
@@ -46,4 +61,4 @@ The G12 main battery reading uses negative current for charging and positive for
 
 DPF activity is inferred from temperature and falling measured soot. Next distance and driving time are projections based on previous intervals and driving data, not a scheduled start or time to completion. When active regeneration is inferred, the estimates are hidden.
 
-**Restore before uninstalling:** turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing Keeper settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
+**Restore before uninstalling:** turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing Cockpit Tools settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.

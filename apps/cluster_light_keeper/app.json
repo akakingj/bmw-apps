@@ -1,12 +1,91 @@
 {
   "id": "cluster_light_keeper",
-  "title": "Cluster Light Keeper",
-  "description": "Green-light colours, POC gong and cluster display settings, plus parked power down for the paired BMW.",
-  "version": "0.3.0",
+  "title": "Cockpit Tools",
+  "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings and parked shutdown.",
+  "version": "0.4.0",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.3.0"},
+  "requires": {"mgu-cluster-light-keeper": "0.4.0"},
   "signals": {
+    "de.bmw.infotainment.climate.Climate": {
+      "_instances": "1",
+      "climateFond": "w",
+      "acFond": "w",
+      "acSpecialFunction": "w",
+      "seatHeatingLamination": "w",
+      "statusClimateFond": "rs",
+      "statusACFond2": "rs",
+      "statusACFront": "rs",
+      "statusSeatHeatingDRR": "rs",
+      "statusSeatHeatingPSR": "rs",
+      "statusSeatClimateDRR": "rs",
+      "statusSeatClimatePSR": "rs",
+      "_optional": "Rear control: Climate"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_instances": "1",
+      "seatAdjustmentDRR": "w",
+      "seatAdjustmentPSR": "w",
+      "seatMassageRL": "w",
+      "seatMassageRR": "w",
+      "adjustmentLumbarRL": "w",
+      "adjustmentLumbarRR": "w",
+      "statusSeatMassageRL": "rs",
+      "statusSeatMassageRR": "rs",
+      "_optional": "Rear control: ComfortFunctionIuK"
+    },
+    "de.bmw.infotainment.vehicle.A4A": {
+      "_instances": "1",
+      "sunblind": "w",
+      "statusSunblind": "rs",
+      "_optional": "Rear control: A4A"
+    },
+    "com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl": {
+      "_instances": "Inst1",
+      "_methods": [
+        "startSeatOperation",
+        "aliveSeatOperation",
+        "stopSeatOperation"
+      ],
+      "_optional": "Rear control: SeatCommandProxyCtrl"
+    },
+    "de.bmw.infotainment.lifecycle.lifecycle.Lifecycle": {
+      "_instances": "Front",
+      "_methods": [
+        "requestRSE",
+        "requestRSEEntertainmentMode"
+      ],
+      "rseHmiMenu": "w",
+      "rseLock": "w",
+      "powerStateDetailed": "rs"
+    },
+    "de.bmw.infotainment.lifecycle.lifecyclerse.LifecycleRSE": {
+      "_instances": "Rear",
+      "_methods": [
+        "leaveEntertainmentModeLeft",
+        "leaveEntertainmentModeRight"
+      ],
+      "focusIndicatorHMI": "rws",
+      "powerStateDetailedLeft": "rs",
+      "powerStateDetailedRight": "rs",
+      "_optional": "Rear control: LifecycleRSE"
+    },
+    "de.bmw.infotainment.rsedisplaycontrol.RSEDisplayControl": {
+      "_instances": "3",
+      "displayBrightness": "rws",
+      "displayState": "rws",
+      "normalModeReady": "rs",
+      "_optional": "Rear control: RSEDisplayControl"
+    },
+    "de.bmw.infotainment.rseremoteinput.RSERemoteInput": {
+      "_instances": "3",
+      "_methods": [
+        "sendCommandKey",
+        "sendDirectionKey"
+      ],
+      "remoteControlEnabled": "rs",
+      "_optional": "Rear control: RSERemoteInput"
+    },
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "Confirm Park before testing the gong",
       "DataPowerTrain2": "s",
@@ -39,15 +118,18 @@
   },
   "screens": [
     {
-      "name": "MAIN", "kind": "canvas", "title": "Cluster Light Keeper", "settingsTab": false,
+      "name": "MAIN", "kind": "canvas", "title": "Cockpit Tools", "settingsTab": false,
       "buttons": [
         ["BTN_VIEW", "Display settings"],
+        ["BTN_REAR", "Rear control"],
         ["BTN_POWER", "Vehicle power"],
         ["BTN_GONG", "Gong level"],
         ["BTN_TEST", "Test gong"],
         ["BTN_PREV", "Previous"],
         ["BTN_NEXT", "Next"],
         ["BTN_CHANGE", "Change"],
+        ["BTN_CABIN", "Rear menu"],
+        ["BTN_STOP", "Stop seats"],
         ["BTN_CHECK", "Check vehicle"],
         ["BTN_CANCEL", "Cancel"],
         ["BTN_POWER_DOWN", "Power down"]
