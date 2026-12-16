@@ -10,13 +10,17 @@ The same check repairs the green-light gong when the installed Cluster Functions
 
 ## Automatic POC
 
-Keeper requests the BMW bank's factory POC recording (BMW_POC.wav) when Cluster Functions signals green after red. The helper verifies the recording on the head unit and copies it into protected runtime storage so the app and overlay player can read it. The original sound bank stays untouched. If the verified recording or overlay route is unavailable, or the player rejects the request, Cluster Functions offers the existing gong.
+Keeper requests the BMW bank's factory POC recording (BMW_POC.wav) when Cluster Functions signals green after red. The helper verifies the recording on the head unit and prepares a temporary copy. If the verified recording or overlay route is unavailable, or the player rejects the request, Cluster Functions offers the existing gong.
+
+Version 0.2.2 defaults to **+4 dB**. Tap **Gong** on the status page or use **Gong level** on the iDrive bar to cycle through Original, +2, +4 and +5 dB. The setting is saved separately from the display controls and applies at the next green light. Original uses the unmodified POC recording.
+
+The levels are approximate changes in the recording's RMS level, not measured cabin loudness. Keeper lifts the quieter parts of the cue while preserving the original attack, peak and duration. It does not change BMW's sound bank, system volume, music or warning levels.
 
 After updating Keeper and its background tool, restart iDrive so the new socket can start. Wait for Keeper to show **POC selected**, then reopen Cluster Functions if it already loaded the old source. The status shows that the hook is installed; audio playback depends on the head unit's overlay support.
 
-## Optional cluster display (0.2.1)
+## Optional cluster display
 
-Update Cluster Light Keeper and its matching background helper to 0.2.1 in the Store. Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+Update Cluster Light Keeper and its matching background helper in the Store. Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
 1. In Keeper, open **Display settings**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.

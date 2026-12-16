@@ -25,6 +25,19 @@ function installed(id) {
     return {uid, source, version:p.version};
 }
 
+function gongLevel(keeper) {
+    // Older clients verify only the unmodified recording during a Store update.
+    if (keeper.version !== '0.2.2') return 0;
+    try {
+        const file = path.join(keeper.source, '..', 'data', 'settings.json');
+        const stat = fs.lstatSync(file);
+        if (stat.uid !== keeper.uid && stat.uid !== 12201) return 4;
+        const value = readJSON(file).pocLevel;
+        if ([0, 2, 4, 5].includes(value)) return value;
+    } catch (_) { /* no saved choice yet */ }
+    return 4;
+}
+
 function reply(s) {
     try { return fs.writeSync(1,s+'\n') === s.length+1; } catch (_) { return false; }
 }
@@ -43,11 +56,10 @@ async function play(line, closed) {
         if (!socket.isSocket() || socket.uid !== caller.uid || (socket.mode & 0o777) !== 0o600)
             throw new Error('Unexpected sender access');
         const keeper = installed('cluster_light_keeper');
-        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1'];
+        const supported = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2'];
         if (!supported.includes(keeper.version) || keeper.uid === caller.uid) throw new Error('Update Keeper first');
-        // The OEM bank isn't readable by the app UID. Cache only the verified
-        // BMW POC file in the socket's root-owned runtime directory.
-        pocAsset.prepare();
+        // The app UID can only read the verified runtime copy, not the bank.
+        const assetSha = pocAsset.prepare(gongLevel(keeper));
         if (expired()) throw new Error('Stale request');
         // Use the stock OAP traversal group and the routing socket group.
         // The private app tree remains protected by the app's own primary GID.
@@ -64,7 +76,7 @@ async function play(line, closed) {
         if (!sig.hasNative()) throw new Error('Audio SDK unavailable');
         const log = {warn(s) { console.error(String(s).slice(0,200)); }};
         const result = await audio.preview({signals:sig,log},expired,undefined,undefined,{
-            automatic:true,
+            automatic:true, assetSha,
             beforeRequest() {
                 if (expired() || !reply('TRY')) throw new Error('Caller disconnected');
                 started = true;

@@ -32,6 +32,35 @@ try {
     assert.strictEqual(run(), target, 'reuse the verified cache without needing the factory mount again');
     assert.deepStrictEqual(fs.readdirSync(work), ['BMW_POC.wav'], 'no temporary copies remain');
     console.log('POC asset cache: wrong hash rejected; verified factory bytes copied and reused.');
+
+    // Pass the enrolled car's original BMW_POC.wav locally. Never ship the sound bank.
+    if (process.argv[2]) {
+        const wav = fs.readFileSync(process.argv[2]);
+        const digest = crypto.createHash('sha256').update(wav).digest('hex');
+        const stats = buf => {
+            let peak = 0, energy = 0;
+            for (let i = 44; i < 63572; i += 2) {
+                const sample = buf.readInt16LE(i);
+                peak = Math.max(peak, Math.abs(sample));
+                energy += sample * sample;
+            }
+            return { peak, energy };
+        };
+        const original = stats(wav);
+        fs.writeFileSync(source, wav);
+        for (const level of [4, 5, 0, 2, 4]) {
+            if (process.platform === 'win32') fs.chmodSync(target, 0o600);
+            cacheAsset([source], target, wav.length, digest, owner, level);
+            const result = fs.readFileSync(target), current = stats(result);
+            assert(result.subarray(0, 44 + 576).equals(wav.subarray(0, 44 + 576)), 'first 6 ms unchanged');
+            assert(result.subarray(63572).equals(wav.subarray(63572)), 'metadata unchanged');
+            assert.strictEqual(current.peak, original.peak);
+            assert(Math.abs(10 * Math.log10(current.energy / original.energy) - level) < 0.05);
+            if (level === 0) assert(result.equals(wav));
+        }
+        assert(fs.readFileSync(source).equals(wav));
+        console.log('POC levels: original peak, attack, metadata, RMS gain and rollback passed.');
+    }
 } finally {
     remove(source);
     remove(target);

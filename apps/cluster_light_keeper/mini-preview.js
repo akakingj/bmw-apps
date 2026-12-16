@@ -19,11 +19,11 @@ const connected = c => c.connectionState === 2 || c.connectionState === 'CS_CONN
 const available = x => x.availability && [1, 'A_AVAILABLE'].includes(x.availability.availability);
 const amOK = r => r && (r.amError === 'E_OK' || r.amError === 0);
 
-function verifyAsset() {
+function verifyAsset(expected = SHA) {
     try {
         const st = fs.statSync(FILE);
         if (!st.isFile() || st.size !== 65492) return false;
-        return crypto.createHash('sha256').update(fs.readFileSync(FILE)).digest('hex') === SHA;
+        return crypto.createHash('sha256').update(fs.readFileSync(FILE)).digest('hex') === expected;
     } catch (_) { return false; }
 }
 
@@ -36,7 +36,7 @@ function list(reply, key, alternate) {
 }
 
 async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, options = {}) {
-    if (!verify()) return 'Verified BMW POC audio is unavailable.';
+    if (!verify(options.assetSha)) return 'Verified BMW POC audio is unavailable.';
     const sig = ctx.signals;
     const subscriptions = [];
     let parkAt = -Infinity, speedAt = -Infinity, park = false, stopped = false;

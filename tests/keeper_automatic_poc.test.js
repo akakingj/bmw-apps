@@ -8,16 +8,18 @@ const vm = require('vm');
 const manifest = require('../apps/cluster_light_keeper/app.json');
 const source = fs.readFileSync(require.resolve('../components/cluster-light-keeper-helper/files/mini-server'), 'utf8');
 
-async function request(version) {
+async function request(version, saved) {
     const replies = [], stdin = new EventEmitter();
     stdin.setEncoding = () => {};
-    let uid = 0, plays = 0;
+    let uid = 0, plays = 0, level;
     const process = { stdin, getuid: () => uid, setuid: n => { uid = n; }, setgroups() {}, setgid() {}, exit() {} };
     const files = {
         existsSync: () => false, realpathSync: file => file,
-        lstatSync: () => ({ uid: 12220, mode: 0o600, isSocket: () => true, isFile: () => true, size: 100 }),
+        lstatSync: file => ({ uid: file.endsWith('/settings.json') ? 12221 : 12220,
+            mode: 0o600, isSocket: () => true, isFile: () => true, size: 100 }),
         statSync: () => ({ gid: 5050 }),
         readFileSync(file) {
+            if (file === '/var/opt/public/oap/oap_12221/data/settings.json') return JSON.stringify({pocLevel: saved});
             if (file === '/etc/group') return 'mgu_persist:x:5050:\nmgu_someip:x:5051:\n';
             if (file.endsWith('/package.json')) return JSON.stringify(file.includes('oap_12220/')
                 ? { name: 'robertn_waze_cluster', version: '0.9.166' } : { name: manifest.id, version });
@@ -26,12 +28,13 @@ async function request(version) {
         writeSync(fd, data) { replies.push(data.trim()); return data.length; }
     };
     const modules = {
-        fs: files, path: require('path').posix, './poc-asset': { prepare() {} },
+        fs: files, path: require('path').posix, './poc-asset': { prepare(db) { level = db; return 'verified-' + db; } },
         '/var/opt/public/oap/oap_12221/source/javascript/kit/signals.js': { hasNative: () => true },
         '/var/opt/public/oap/oap_12221/source/javascript/mini-preview.js': {
             async preview(ctx, expired, a, b, options) {
                 assert.strictEqual(uid, 12221);
                 assert.strictEqual(options.automatic, true);
+                assert.strictEqual(options.assetSha, 'verified-' + level);
                 options.beforeRequest();
                 ++plays;
                 options.accepted();
@@ -41,12 +44,17 @@ async function request(version) {
     vm.runInNewContext(source, { require: id => modules[id], process, setTimeout, clearTimeout });
     stdin.emit('data', Date.now() + '\n');
     await new Promise(resolve => setImmediate(resolve));
-    return { replies, plays };
+    return { replies, plays, level };
 }
 
 (async () => {
-    for (const version of ['0.1.7', '0.2.0', manifest.version])
-        assert.deepStrictEqual(await request(version), { replies: ['TRY', 'OK'], plays: 1 }, version);
-    assert.deepStrictEqual(await request('99.99.99'), { replies: ['NO'], plays: 0 });
-    console.log('Automatic POC socket: legacy and current Keeper accepted; unknown version rejected.');
+    const accepted = level => ({ replies: ['TRY', 'OK'], plays: 1, level });
+    for (const version of ['0.1.7', '0.2.0', '0.2.1'])
+        assert.deepStrictEqual(await request(version, 5), accepted(0), version);
+    for (const level of [0, 2, 4, 5])
+        assert.deepStrictEqual(await request(manifest.version, level), accepted(level));
+    for (const bad of [undefined, '5', 100, -1, null])
+        assert.deepStrictEqual(await request(manifest.version, bad), accepted(4));
+    assert.deepStrictEqual(await request('99.99.99'), { replies: ['NO'], plays: 0, level: undefined });
+    console.log('Automatic POC: current volume presets, defaults, legacy clients and unknown version rejection passed.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

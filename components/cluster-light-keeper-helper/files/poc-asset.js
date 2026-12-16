@@ -10,6 +10,38 @@ const TARGET = '/run/mgu-cluster-light-keeper-mini/BMW_POC.wav';
 const SIZE = 65492;
 const SHA = 'eaf1cec72421d84960fe791646ac86d7e208ff83a3d5e9b391d48323072418fa';
 
+// Each output is pinned to the measured RMS increase for this exact recording.
+// The setting selects a preset, never a path, arbitrary gain or digest.
+const LEVELS = new Map([
+    [0, { cap: 100, sha: SHA }],
+    [2, { cap: 131, sha: '65fdc0e153bb2de7d51371556d43281f7594b280b43033c9f84c52e547523d35' }],
+    [4, { cap: 210, sha: 'ee60c3aaf3b1b9f30760229e705df0769dd277d4224bd7fb67a7d7dc40f6b0c3' }],
+    [5, { cap: 365, sha: '4a9016337cb17f75c63c555e56a44f220795face61e30e74c1014d0db47dd2a5' }]
+]);
+
+// Time (ms), gain (%). The first strike is already at -0.99 dBFS.
+// Keep it intact, lift the decay smoothly, and allow for the second strike.
+const CURVE = [[0,100], [6,100], [50,145], [90,162], [125,162], [170,210],
+    [200,244], [240,295], [285,365]];
+
+function render(data, preset) {
+    // Only called after verifying the 48 kHz mono source. Preserve its RIFF
+    // header and trailing AFAn metadata. Integer ratios keep hashes portable.
+    const output = Buffer.from(data);
+    for (let n = 0, offset = 44, segment = 0; offset < 44 + 63528; ++n, offset += 2) {
+        if (segment < CURVE.length - 2 && n > CURVE[segment + 1][0] * 48) ++segment;
+        const [start, from] = CURVE[segment], [end, to] = CURVE[segment + 1];
+        const span = (end - start) * 48;
+        const gain = Math.min(preset.cap * span, from * span + (to - from) * Math.min(span, n - start * 48));
+        const sample = Math.round(data.readInt16LE(offset) * gain / (100 * span));
+        if (Math.abs(sample) > 29250) throw new Error('POC peak exceeded');
+        output.writeInt16LE(sample, offset);
+    }
+    if (crypto.createHash('sha256').update(output).digest('hex') !== preset.sha)
+        throw new Error('POC level verification failed');
+    return output;
+}
+
 function verifiedRead(file, size, hash, validOwner, cache) {
     let fd;
     try {
@@ -29,13 +61,15 @@ function verifiedRead(file, size, hash, validOwner, cache) {
     }
 }
 
-function cacheAsset(factory, target, size, hash, ownerUid) {
+function cacheAsset(factory, target, size, hash, ownerUid, level = 0) {
+    const preset = LEVELS.get(level);
+    if (!preset || (level !== 0 && (size !== SIZE || hash !== SHA))) throw new Error('Unsupported POC preset');
     const dir = path.dirname(target);
     const safeOwner = st => process.platform === 'win32' || (st.uid === ownerUid && !(st.mode & 0o022));
     const st = fs.lstatSync(dir);
     if (!st.isDirectory() || !safeOwner(st) || fs.realpathSync(dir) !== dir)
         throw new Error('POC runtime directory is not trusted');
-    if (verifiedRead(target, size, hash, safeOwner, true)) return target;
+    if (verifiedRead(target, size, level === 0 ? hash : preset.sha, safeOwner, true)) return target;
 
     let data;
     for (const candidate of factory) {
@@ -43,6 +77,7 @@ function cacheAsset(factory, target, size, hash, ownerUid) {
         if (data) break;
     }
     if (!data) throw new Error('No matching factory BMW POC file');
+    if (level !== 0) data = render(data, preset);
     const stage = path.join(dir, '.BMW_POC-' + crypto.randomBytes(8).toString('hex') + '.tmp');
     let fd;
     try {
@@ -63,10 +98,11 @@ function cacheAsset(factory, target, size, hash, ownerUid) {
     }
 }
 
-function prepare() {
+function prepare(level = 0) {
     if (process.platform !== 'linux' || process.getuid() !== 0)
         throw new Error('POC asset preparation requires the service user');
-    return cacheAsset(FACTORY, TARGET, SIZE, SHA, 0);
+    cacheAsset(FACTORY, TARGET, SIZE, SHA, 0, level);
+    return LEVELS.get(level).sha;
 }
 
 module.exports = { prepare, cacheAsset };

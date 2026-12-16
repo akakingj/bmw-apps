@@ -12,16 +12,17 @@ const declared = require(app + 'app.json').screens[0].buttons.map(b => b[0]);
 const defaults = {enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true};
 
 // Run both the kit-owned canvas and the native iDrive bar against the same app.
-function screen(own, saved) {
+function screen(own, saved, savedLevel) {
     let tick, time = 5000, frame;
-    const buttons = {}, texts = [], writes = [], enabled = {};
+    const buttons = {}, texts = [], writes = [], levels = [], enabled = {};
     const status = {phase: 'watching', pinned: true, version: '0.9.163', restored: 2,
         gong: 'ready', mini: true, display: {phase: 'off', config: defaults}};
     const ctx = {
         focus: true,
         settings: {
-            get: key => key === 'keeperExtras' ? saved : undefined,
+            get: key => key === 'keeperExtras' ? saved : key === 'pocLevel' ? savedLevel : undefined,
             set(key, cfg) {
+                if (key === 'pocLevel') return levels.push(cfg);
                 assert.strictEqual(key, 'keeperExtras');
                 writes.push(JSON.parse(JSON.stringify(cfg)));
             },
@@ -52,7 +53,7 @@ function screen(own, saved) {
     vm.runInNewContext(source, {require: name => imports[name], Date: {now: () => time}});
     tick();
     return {
-        status, ctx, writes, enabled,
+        status, ctx, writes, levels, enabled,
         shows: str => texts.some(line => line.includes(str)),
         refresh() { time += 1100; tick(); },
         press(key) {
@@ -72,6 +73,9 @@ function screen(own, saved) {
 const ui = screen(true);
 assert(ui.shows('Profile protected') && ui.shows('POC selected') && ui.shows('Green 2, red 0'));
 ui.preview('keeper-status');
+assert(ui.shows('GONG: +4 DB'));
+for (let i = 0; i < 4; i++) ui.press('GONG');
+assert.deepStrictEqual(ui.levels, [5, 0, 2, 4]);
 ui.press('DISPLAY');
 ui.press('enabled:false');
 assert.strictEqual(ui.writes.length, 0, 'opening settings does not enable display changes');
@@ -94,8 +98,13 @@ ui.press('STATUS');
 assert(ui.shows('POC selected'));
 
 const native = screen(false, {enabled: 'true', x: 300, feather: 999, speed: 'huge'});
+assert(screen(false, defaults, 0).shows('Gong: Original'));
+native.press('BTN_GONG');
+assert(native.shows('Gong: +5 dB'));
 assert.strictEqual(native.enabled.BTN_CHANGE, false);
 native.press('BTN_VIEW');
+native.press('BTN_GONG');
+assert.deepStrictEqual(native.levels, [5]);
 native.press('BTN_NEXT');
 native.press('BTN_CHANGE');
 assert.deepStrictEqual(native.writes[0], Object.assign({}, defaults, {feather: 64}));

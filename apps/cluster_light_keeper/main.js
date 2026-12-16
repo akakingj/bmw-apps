@@ -41,6 +41,7 @@ const T = { accent: '#2379b8', text: '#f2f6fa', dim: '#adbaca', green: '#53d897'
 const BOLD = {font: 'bold'};
 const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true };
 const SWITCH = [false, true];
+const GONG_LEVELS = [0, 2, 4, 5];
 const FIELDS = [
     ['enabled', 'Cluster display', SWITCH, ['Off', 'On']],
     ['feather', 'Map edge blend', [40, 64, 96, 128], ['40 px', '64 px', '96 px', '128 px']],
@@ -70,7 +71,7 @@ function displayState(status, cfg) {
     return ['Waiting for the next check', T.amber];
 }
 
-function statusPage(cv, s, state, switchView) {
+function statusPage(cv, s, state, switchView, level, cycleGong) {
     const view = Object.prototype.hasOwnProperty.call(PHASES, s.phase) ? PHASES[s.phase] : WAITING;
     cv.roundRect(44, 18, 1512, 376, 14, '#1a222b');
     cv.fillRect(44, 42, 5, 328, view[2]);
@@ -90,6 +91,9 @@ function statusPage(cv, s, state, switchView) {
     cv.text(gong[0], 82, 321, 23, gong[1]);
     cv.text(s.mini ? 'POC selected for green lights. If unavailable, the original gong is used.' :
         'Using the original green-light gong while the POC route is unavailable.', 82, 363, 23, '#bfd4e8');
+    const label = 'Gong: ' + (level === 0 ? 'Original' : '+' + level + ' dB');
+    if (cv.own) G.button(cv, T, 1112, 300, 406, 66, label, cycleGong, {key: 'GONG'});
+    else cv.text(label, 1518, 346, 28, T.text, {align: 'right', font: 'bold'});
     cv.text('Cluster display', 82, 466, 30, T.text, BOLD);
     cv.text(state[0], 354, 466, 27, state[1]);
     if (cv.own) {
@@ -131,7 +135,15 @@ mgu.run({start(ctx) {
     const ui = ctx.ui;
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
+    let level = ctx.settings.get('pocLevel');
+    if (!GONG_LEVELS.includes(level)) level = 4;
     let settings = false, cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
+    function cycleGong() {
+        if (settings || !visible()) return;
+        level = GONG_LEVELS[(GONG_LEVELS.indexOf(level) + 1) % GONG_LEVELS.length];
+        ctx.settings.set('pocLevel', level);
+        dirty = true;
+    }
     function switchView() {
         if (!visible()) return;
         settings = !settings;
@@ -154,6 +166,7 @@ mgu.run({start(ctx) {
         dirty = true;
     }
     ui.onClick('BTN_VIEW', switchView);
+    ui.onClick('BTN_GONG', cycleGong);
     ui.onClick('BTN_PREV', () => move(-1));
     ui.onClick('BTN_NEXT', () => move(1));
     ui.onClick('BTN_CHANGE', () => {
@@ -161,7 +174,7 @@ mgu.run({start(ctx) {
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
-    for (const id of ['BTN_VIEW'].concat(controls)) ctx.hideButton(id);
+    for (const id of ['BTN_VIEW', 'BTN_GONG'].concat(controls)) ctx.hideButton(id);
     ctx.onLayout(() => { dirty = true; });
     ui.onVisible((name, on) => {
         if (name === 'MAIN' && on) { dirty = true; lastRead = 0; }
@@ -176,10 +189,11 @@ mgu.run({start(ctx) {
         if (!dirty) return;
         dirty = false;
         for (const id of controls) ui.enabled(id, settings);
+        ui.enabled('BTN_GONG', !settings);
         const cv = ctx.canvas(1600, 520).clear('#10151b');
         const state = displayState(status, cfg);
         if (settings) settingsPage(cv, cfg, state, cursor, change, switchView);
-        else statusPage(cv, status, state, switchView);
+        else statusPage(cv, status, state, switchView, level, cycleGong);
         return ui.image('MAIN_GFX', cv);
     });
 }});
