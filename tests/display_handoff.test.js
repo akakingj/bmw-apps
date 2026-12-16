@@ -37,7 +37,7 @@ renderd.RenderClient = Renderer;
 const { Display } = require('../kit/runtime/display');
 renderd.RenderClient = NativeClient;
 
-function setup(native) {
+function setup(native, preferKitRenderer = false) {
     Renderer.native = native;
     let focused = true, onFocus;
     const hmi = { images: [], buttons: [], invalidations: 0 };
@@ -52,7 +52,7 @@ function setup(native) {
     const settings = { get() {}, onChange() {} };
     const log = { info() {}, warn() {}, error() {} };
     const spec = { id: 'fixture', title: 'Fixture',
-        screens: [{ name: 'MAIN', kind: 'canvas', buttons: [['BTN_PAGE', 'Next']] }] };
+        screens: [{ name: 'MAIN', kind: 'canvas', preferKitRenderer, buttons: [['BTN_PAGE', 'Next']] }] };
     const display = new Display(ui, log, spec, settings, () => theme());
     const gpu = display.gpu;
     function openSurface() {
@@ -140,7 +140,50 @@ async function legacy() {
     } finally { cleanup(); }
 }
 
+// The Store daemon yields kit clients to a separately installed kit
+// renderer. Don't reconnect to the daemon that just handed us off.
+function socketSelection() {
+    const fs = require('fs'), vm = require('vm');
+    const paths = [], store = '/run/mgu-render/render.sock', kit = '/run/mgu-renderd/renderd.sock';
+    const net = { createConnection(path) {
+        paths.push(path);
+        const socket = new EventEmitter();
+        socket.write = () => true;
+        return socket;
+    } };
+    let clients = {}, retry;
+    vm.runInNewContext(fs.readFileSync(require.resolve('../kit/runtime/renderd'), 'utf8'), {
+        module: clients, Buffer, process: { env: {}, platform: 'linux' },
+        require: id => ({fs:{statSync:()=>({isSocket:()=>true})}, net, events:EventEmitter, './record':{}})[id],
+        setTimeout(fn) { retry=fn; return 1; }, clearTimeout() {}
+    });
+    const spec = require('../apps/cluster_light_keeper/app.json');
+    const { gpu, cleanup } = setup(true, spec.screens[0].preferKitRenderer);
+    const log = { info(){}, warn(){} };
+    try {
+        const c = new clients.exports.RenderClient(spec.id, log, gpu.opts);
+        c.connect();
+        c.sock.emit('error', Error('connection refused'));
+        c.sock.emit('close');
+        retry();
+        c.sock.emit('connect');
+        const ready = Buffer.alloc(20);
+        ready.writeUInt32LE(101, 0); ready.writeUInt32LE(12, 4);
+        ready.writeUInt32LE(1920, 12); ready.writeUInt32LE(720, 16);
+        c.sock.emit('data', ready);
+        c.sock.emit('close');
+        retry();
+        c.sock.emit('connect');
+        c.sock.emit('close'); // Kit accepts but closes before READY.
+        retry();
+        new clients.exports.RenderClient('another_app', log, {}).connect();
+        new clients.exports.RenderClient('explicit', log, {preferKit:true, socket:'/custom'}).connect();
+        assert.deepStrictEqual(paths,[kit,store,kit,store,store,'/custom']);
+    } finally { cleanup(); }
+}
+
 (async () => {
+    socketSelection();
     await nativeHandoff();
     await legacy();
     console.log('Display handoff: native pending, acknowledgment, loss, popup and legacy passed.');

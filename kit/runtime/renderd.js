@@ -22,8 +22,7 @@ const fs = require('fs');
 const EventEmitter = require('events');
 const rec = require('./record');
 
-// the Store's renderer (mgu-render) first, then the community socket (an older renderer, or mgu-render's
-// link): an older renderer still installed beside mgu-render never gets the apps
+// Store first by default. Apps targeting idrive7-renderd can opt into kit first.
 // Prefer mgu-render: its foreground gate follows the active OAP application.
 // Some units also retain IterioDev's older mgu-renderd socket; connecting to it
 // can accept frames while reporting the app is never in front, leaving a blank
@@ -93,6 +92,10 @@ class RenderClient extends EventEmitter {
         }
         // the first socket there; one nobody listens on (a stopped renderer's) passes to the next
         const list = this.opts.socket ? [this.opts.socket] : SOCKETS.filter(isSocket);
+        // When idrive7-renderd owns the shared socket, mgu-render evicts
+        // kit clients periodically. Prefer the kit renderer for those apps,
+        // keeping the Store socket as fallback and respecting overrides.
+        if (this.opts.preferKit && list.length > 1) list.reverse();
         if (!list.length) list.push(SOCKET);
         const path = list[(this.at || 0) % list.length];
         if (path !== this.path) { this.path = path; this.log.info('renderd: socket ' + path); }
@@ -113,11 +116,14 @@ class RenderClient extends EventEmitter {
         });
         s.on('data', (d) => this._data(d));
         s.on('error', (e) => {
-            if (!this.connected) this.at = (this.at || 0) + 1;      // the next socket at the next try
+            if (!this.opts.preferKit && !this.connected) this.at = (this.at || 0) + 1;      // the next socket at the next try
             if (!this.errLogged) { this.errLogged = true; this.log.warn('renderd: ' + e.message); }
         });
         s.on('close', () => {
             const was = this.ready;
+            // Accepting a socket is not a successful handshake. Try the other
+            // renderer on early close; after READY retry our preferred one.
+            if (this.opts.preferKit) this.at = was ? 0 : (this.at || 0) + 1;
             this.connected = this.ready = this.native = false; this.sock = null; this.waiting = false; this.onScreen = null;
             if (was) { this.log.warn('renderd: connection closed'); this.emit('close'); }
             if (!this.closed) this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 3000);
