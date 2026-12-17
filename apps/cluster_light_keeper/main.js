@@ -64,12 +64,24 @@ function preferences(raw) {
 function displayState(status, cfg) {
     const d = status.display || {};
     const matches = d.config && FIELDS.every(([field]) => d.config[field] === cfg[field]);
-    if (d.phase === 'unsupported') return ['Version not supported', T.amber];
-    if (d.phase === 'error') return ['Check failed. Retrying shortly.', T.amber];
-    if (d.phase === 'retry') return ['Waiting to recheck Cluster Functions.', T.amber];
-    if (!cfg.enabled && (!d.phase || d.phase === 'off')) return ['Off', T.dim];
-    if (cfg.enabled && d.phase === 'ready' && matches) return ['Ready', T.green];
-    return ['Waiting for the next check', T.amber];
+    if (d.phase === 'unsupported') {
+        switch (d.reason) {
+        case 'version': return ['Version not supported', T.amber, 'Check for a Cockpit Tools update in the Store.'];
+        case 'missing': return ['Files missing', T.amber, 'Reinstall Cluster Functions from the Store.'];
+        case 'permissions': return ['File access blocked', T.amber, 'Check the Cluster Functions installation.'];
+        case 'backup': return ['Backup mismatch', T.amber, 'Reinstall the original Cluster Functions build.'];
+        case 'files': return ['Files do not match', T.amber, 'Check for changes to the original app files.'];
+        default: return ['Check required', T.amber, 'Update the Cockpit Tools background check.'];
+        }
+    }
+    if (d.phase === 'error') return ['Check failed', T.amber, 'The background check will try again shortly.'];
+    if (d.phase === 'retry') return ['Checking again', T.amber, 'Waiting for Cluster Functions to finish updating.'];
+    if (status.phase === 'not_installed') return ['Not installed', T.amber, 'Install Cluster Functions from the Store.'];
+    if (!cfg.enabled && (!d.phase || d.phase === 'off'))
+        return ['Off', T.dim, 'Turn on to apply your display settings.'];
+    if (cfg.enabled && d.phase === 'ready' && matches)
+        return ['Ready', T.green, 'Restart Cluster Functions to load changes.'];
+    return ['Waiting for the next check', T.amber, 'The check can take up to 40 seconds.'];
 }
 
 function statusPage(cv, s, level, setLevel, test, testing, message) {
@@ -122,7 +134,7 @@ function statusPage(cv, s, level, setLevel, test, testing, message) {
 }
 
 const TIPS = [
-    'Wait for Ready, then restart Cluster Functions. Updates can take 40 seconds.',
+    null, // Cluster display shows the installed version and the next step.
     'Adjust how gradually the map fades into the instrument cluster.',
     'Choose the weight and size of the speed digits on the map.',
     'Move the widget left or right from its usual position.',
@@ -131,7 +143,8 @@ const TIPS = [
     'With the engine running, press BC on the full map for the particulate filter.'
 ];
 
-function settingsPage(cv, cfg, state, cursor, focus, change) {
+function settingsPage(cv, cfg, status, cursor, focus, change) {
+    const [label, colour, hint] = displayState(status, cfg);
     UI.panel(cv,346,0,609,520);
     FIELDS.forEach(([field,title,values,names],i)=>{
         const y=Math.round(i*520/FIELDS.length);
@@ -150,12 +163,15 @@ function settingsPage(cv, cfg, state, cursor, focus, change) {
     const [field,title,values,names]=FIELDS[cursor];
     UI.divider(cv,955,0,520);
     cv.text(title,994,47,37,T.text);
-    UI.lines(cv,TIPS[cursor],995,87,27,575,T.dim);
+    if (field === 'enabled') {
+        UI.fit(cv, 'Cluster Functions ' + version(status.version, ''), 995, 87, 27, 575, T.dim);
+        UI.fit(cv, hint, 995, 120, 27, 575, T.dim);
+    } else UI.lines(cv,TIPS[cursor],995,87,27,575,T.dim);
     UI.cluster(cv,cfg,field);
     UI.segments(cv,988,353,580,80,names,values.indexOf(cfg[field]),
         i=>change(cursor,values[i]), i=>field+':'+values[i]);
     cv.text('Display status',994,490,28,T.dim);
-    UI.fit(cv,state[0],1560,490,28,384,state[1],UI.RIGHT);
+    UI.fit(cv,label,1560,490,28,384,colour,UI.RIGHT);
 }
 
 mgu.run({start(ctx) {
@@ -323,7 +339,7 @@ mgu.run({start(ctx) {
         if (!subpage && !monitor) UI.menu(cv, page, selectPage);
         if (isRear) rear.render(cv);
         else if (page === 'power') power.render(cv);
-        else if (page === 'display') settingsPage(cv, cfg, displayState(status, cfg), cursor, focus, change);
+        else if (page === 'display') settingsPage(cv, cfg, status, cursor, focus, change);
         else statusPage(cv, status, level, setLevel, testGong, testing, message);
         return ui.image('MAIN_GFX', cv);
     });

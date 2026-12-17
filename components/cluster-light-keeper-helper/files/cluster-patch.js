@@ -15,6 +15,10 @@ const releases = {
     '0.9.166': {
         'full_map.js': '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
         'app.js': 'a7f7ba795fff4c024553f9a48e5a15ca941d76172e29cd31c313c038f89319a1'
+    },
+    '0.9.167': {
+        'full_map.js': '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
+        'app.js': 'ad0aec82d63cdf42b17f92080c00a48650bfd8c82c839648e9328da773e6b092'
     }
 };
 function hashesFor(version) {

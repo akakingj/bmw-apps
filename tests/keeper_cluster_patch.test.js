@@ -27,7 +27,7 @@ function put(file, value) {
 function run(release) {
     const pkg = get(path.join(release, 'package.json'));
     assert.strictEqual(pkg.name, 'robertn_waze_cluster');
-    assert(['0.9.162', '0.9.163', '0.9.166'].includes(pkg.version));
+    assert(['0.9.162', '0.9.163', '0.9.166', '0.9.167'].includes(pkg.version));
     const input = (name) => read(path.join(release, 'javascript', name));
     const stock = names.map(input);
     const changed = names.map((name, i) => patch.build(name, stock[i], pkg.version));
@@ -102,11 +102,14 @@ function run(release) {
         expect('off', stock);
         choose(pref);
         put(clusterPkg, Object.assign({}, pkg, { version: '0.9.164' }));
-        expect('unsupported', stock);
+        assert.strictEqual(expect('unsupported', stock).display.reason, 'version');
         // A known version with the wrong source pair must also be rejected.
         put(clusterPkg, Object.assign({}, pkg, { version: pkg.version === '0.9.166' ? '0.9.163' : '0.9.166' }));
-        expect('unsupported', stock);
+        assert.strictEqual(expect('unsupported', stock).display.reason, 'files');
         put(clusterPkg, pkg);
+        fs.unlinkSync(target(names[1]));
+        assert.strictEqual(check().display.reason, 'missing');
+        assert(read(target(names[0])).equals(stock[0]));
         // Even a single altered byte in the second file must block both writes.
         const altered = Buffer.concat([stock[1], Buffer.from('\n')]);
         put(target(names[1]), altered);
@@ -147,13 +150,13 @@ function run(release) {
         choose({ enabled: false });
         const manual = Buffer.concat([changed[0], Buffer.from('// local edit\n')]);
         put(target(names[0]), manual);
-        expect('unsupported', [manual, changed[1]]);
+        assert.strictEqual(expect('unsupported', [manual, changed[1]]).display.reason, 'files');
         install(changed);
         const backup = original(names[1]), saved = read(backup);
         fs.unlinkSync(backup);
         expect('unsupported', changed);
         put(backup, { gzip: zip.gzipSync(altered).toString('base64') });
-        expect('unsupported', changed);
+        assert.strictEqual(expect('unsupported', changed).display.reason, 'backup');
         put(backup, saved);
         const order = [];
         fs.renameSync = (from, to) => {
@@ -192,7 +195,7 @@ function run(release) {
     }
 }
 const explicit = process.argv.slice(2);
-const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166']
+const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166', '167']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v)).filter(fs.existsSync);
-if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162, 0.9.163 or 0.9.166 directories');
+if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162, 0.9.163, 0.9.166 or 0.9.167 directories');
 releases.forEach(run);

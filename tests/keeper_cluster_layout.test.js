@@ -137,8 +137,8 @@ function run(file) {
 }
 
 const explicit = process.argv.slice(2);
-const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166']
+const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166', '167']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v + '/javascript/full_map.js')).filter(fs.existsSync);
 assert.throws(() => transform('unrecognised'));
-if (!files.length) console.log('SKIP rendering: supply unpacked Cluster Functions 0.9.162, 0.9.163 or 0.9.166 full_map.js');
+if (!files.length) console.log('SKIP rendering: supply unpacked Cluster Functions 0.9.162, 0.9.163, 0.9.166 or 0.9.167 full_map.js');
 files.forEach(run);

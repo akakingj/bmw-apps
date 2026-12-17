@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.7** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.8** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.7 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.8 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -89,7 +89,9 @@ After updating the app and helper, restart iDrive and allow about 40 seconds for
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163 or 0.9.166. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166 or 0.9.167. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+
+**On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for a Cockpit Tools update. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
 1. Open **Display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.

@@ -146,7 +146,7 @@ ui.press('enabled:true');
 assert.deepStrictEqual(ui.writes[0], Object.assign({}, defaults, {enabled: true}));
 ui.status.display = {phase: 'ready', config: ui.writes[0]};
 ui.refresh();
-assert(ui.shows('Ready'));
+assert(ui.shows('Ready') && ui.shows('Restart Cluster Functions'));
 ui.preview('keeper-display');
 ui.press('FIELD:feather');
 ui.press('feather:96');
@@ -158,10 +158,18 @@ assert(ui.shows('Waiting'), 'a previous ready status is not acknowledgement of t
     ui.preview('keeper-'+key.split(':')[0]);
 });
 assert.deepStrictEqual(ui.writes[6], {enabled: true, feather: 96, speed: 'bold', x: -24, y: 16, health: false, dpf: false});
-ui.status.display.phase = 'unsupported';
-ui.refresh();
-assert(ui.shows('not supported'));
 ui.press('FIELD:enabled');
+ui.status.display.phase = 'unsupported';
+ui.status.version = '0.9.999';
+for (const [reason, label] of [['version', 'not supported'], ['files', 'Files do not match'],
+    ['missing', 'Files missing'], ['backup', 'Backup mismatch'], ['permissions', 'File access blocked'],
+    [undefined, 'Check required']]) {
+    ui.status.display.reason = reason;
+    ui.refresh();
+    assert(ui.shows(label) && ui.shows('Cluster Functions 0.9.999'));
+    assert(!ui.shows('Ready') && !ui.shows('restart') && !ui.shows('Restart'));
+    if (reason === 'version') ui.preview('keeper-unsupported');
+}
 ui.press('enabled:false');
 assert.strictEqual(ui.writes[7].enabled, false);
 ui.press('STATUS');
@@ -192,6 +200,10 @@ native.press('BTN_NEXT');
 native.press('BTN_CHANGE');
 assert.deepStrictEqual(native.writes[0], Object.assign({}, defaults, {feather: 64}));
 native.press('BTN_PREV');
+native.status.version = '0.9.167';
+native.status.display = {phase:'unsupported', reason:'files'};
+native.refresh();
+assert(native.shows('Cluster Functions 0.9.167') && native.shows('Files do not match'));
 native.ctx.focus = false;
 native.press('BTN_CHANGE');
 assert.strictEqual(native.writes.length, 1, 'ignored a press after losing focus');

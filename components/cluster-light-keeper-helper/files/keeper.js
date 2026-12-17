@@ -298,27 +298,29 @@ function displayCheck(p, t, stable) {
         if (!choice || typeof choice.enabled !== 'boolean') return { phase: 'off' };
         const config = require('./cluster-preferences').config(choice);
         const report = phase => ({ phase, config });
+        const unsupported = reason => ({ phase: 'unsupported', reason, config });
         const patch = require('./cluster-patch');
         const hashes = patch.hashesFor(t.version);
-        if (!hashes) return report('unsupported');
+        if (!hashes) return unsupported('version');
         const zip = require('zlib');
         const plan = [];
         for (const name of Object.keys(hashes)) {
             const file = path.join(path.dirname(t.gongSource), name);
             const read = () => fileSnapshot(file, 160 * 1024, true);
             const current = read();
-            if (!current || (process.platform !== 'win32' &&
-                ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid)))) return report('unsupported');
+            if (!current) return unsupported('missing');
+            if (process.platform !== 'win32' &&
+                ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid))) return unsupported('permissions');
             const stock = patch.hash(current.raw) === hashes[name];
             if (stock && !config.enabled) continue;
             const backup = path.join(p.tool, 'original-' + name + '.json');
             const saved = json(backup, true);
             if (saved && process.platform !== 'win32' && saved.st.uid !== 0) return report('error');
-            if (!stock && !saved) return report('unsupported');
+            if (!stock && !saved) return unsupported('files');
             const original = stock ? current.raw : zip.gunzipSync(Buffer.from(saved.value.gzip, 'base64'));
-            if (patch.hash(original) !== hashes[name]) return report('unsupported');
+            if (patch.hash(original) !== hashes[name]) return unsupported('backup');
             const patched = patch.build(name, original, t.version);
-            if (!stock && !current.raw.equals(patched)) return report('unsupported');
+            if (!stock && !current.raw.equals(patched)) return unsupported('files');
             if (stock === config.enabled) plan.push({file, read, current, backup, original,
                 next: config.enabled ? patched : original});
         }
