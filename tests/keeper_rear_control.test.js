@@ -21,7 +21,7 @@ function fixture() {
         },
         loadConfig: (iface) => ({ fields: { statusACFront: { getter: true } } }),
         read: async (f) => ({ statusSync: 'SYNC_AN' }),
-        onAvailable: async (proxy, fn) => { fn(true); },
+        onAvailable: async (proxy, fn) => { proxy.available = fn; fn(true); },
         set: async (proxy, field, value) => {
             assert(proxy.spec[field].includes('w'), field);
             events.push([field, value]);
@@ -99,6 +99,86 @@ async function targets() {
     assert.deepStrictEqual(events.slice(-2), [
         ['focusIndicatorHMI', 'RSE_SELECTION_RIGHT'], ['sendDirectionKey', { keyValue: 'CENTER' }]
     ]);
+    await rear.setActive(false);
+}
+
+async function roofAndLighting() {
+    const { rear, events, watches, signals } = fixture();
+    await rear.init();
+    rear.wait = async () => rear.check();
+    const shades = watches.find(s => s.handlers.statusSunroof2);
+    const flex = watches.find(s => s.handlers.coneStatusList);
+    const ambient = watches.find(s => s.handlers.ambientLightActive);
+    const {lights} = rear.state;
+    assert.deepStrictEqual(lights, {left:null, right:null, cabin:null, ambient:null});
+    await assert.rejects(rear.roofShade('glass'), /Choose/);
+    await assert.rejects(rear.setLight('left', 'on'), /Choose/);
+    await assert.rejects(rear.setLight('driver', true), /Choose/);
+    assert.deepStrictEqual(events, []);
+    const release = {
+        operationSwitchShadowingFrontSidePanoramicRoof:'KEINE_ANGABE',
+        operationSwitchShadowingRearSidePanoramicRoof:'KEINE_ANGABE'
+    };
+    await rear.roofShade('front');
+    await rear.roofShade('rear');
+    assert.deepStrictEqual(events.splice(0), [
+        ['shadowingRoof', Object.assign({}, release, {operationSwitchShadowingFrontSidePanoramicRoof:'TASTER_BETAETIGT'})],
+        ['shadowingRoof', release],
+        ['shadowingRoof', Object.assign({}, release, {operationSwitchShadowingRearSidePanoramicRoof:'TASTER_BETAETIGT'})],
+        ['shadowingRoof', release]
+    ]);
+    assert.strictEqual(rear.state.shades.frontRoof, null);
+    assert.strictEqual(rear.state.shades.rearRoof, null);
+    const front = (pos, err='KEIN_FEHLER') => shades.handlers.statusSunroof2({
+        statusPositionSOS:pos, statusErrorSOS:err, statusPositionSHD:'SHD_OFFEN'
+    });
+    const back = (pos, err='KEIN_FEHLER') => shades.handlers.statusShadowingRoof({
+        statusShadowingPanoramicRoofRearSide:pos, statusErrorShadowingPanoramicRoofRearSide:err
+    });
+    front('SOS_NICHT_GEOEFFNET');
+    back('ZWISCHENSTELLUNG');
+    assert.strictEqual(rear.state.shades.frontRoof, 'Closed');
+    assert.strictEqual(rear.state.shades.rearRoof, 'Partly open');
+    front('SIGNAL_UNGUELTIG');
+    back('OFFEN');
+    assert.strictEqual(rear.state.shades.frontRoof, null);
+    assert.strictEqual(rear.state.shades.rearRoof, 'Open');
+    front('SOS_OFFEN','TEMPERATURSCHUTZ');
+    back('GESCHLOSSEN','SIGNAL_UNGUELTIG');
+    assert.strictEqual(rear.state.shades.frontRoof, 'Fault');
+    assert.strictEqual(rear.state.shades.rearRoof, null);
+    signals.setter = (field, v) => {
+        if (v.operationSwitchShadowingRearSidePanoramicRoof === 'TASTER_BETAETIGT') throw new Error('Timeout');
+    };
+    await assert.rejects(rear.roofShade('rear'), /Timeout/);
+    assert.deepStrictEqual(events.pop(), ['shadowingRoof',release]);
+    events.length=0;
+    await rear.setLight('left', true);
+    await rear.setLight('right', false);
+    await rear.setLight('cabin', false);
+    await rear.setLight('ambient', true);
+    assert.deepStrictEqual(events.splice(0), [
+        ['setReadingLight',{position:'DRIVER_2ND_TIER',enable:true}],
+        ['setReadingLight',{position:'PASSENGER_2ND_TIER',enable:false}],
+        ['interiorLightActive',false],['ambientLightActive',true]
+    ]);
+    assert.deepStrictEqual(lights, {left:null, right:null, cabin:null, ambient:null});
+    flex.handlers.coneStatusList([
+        {position:'DRIVER',activeFunction:'READING_LIGHT'},
+        {position:'DRIVER_2ND_TIER',activeFunction:'INTERIOR_LIGHT'},
+        {position:'PASSENGER_2ND_TIER',activeFunction:'READING_LIGHT'}
+    ]);
+    flex.handlers.interiorLightActive(true);
+    ambient.handlers.ambientLightActive(false);
+    assert.deepStrictEqual(lights, {left:false, right:true, cabin:true, ambient:false});
+    flex.handlers.coneStatusList([{position:'DRIVER_2ND_TIER',activeFunction:'UNKNOWN'}]);
+    assert.deepStrictEqual(lights, {left:null, right:null, cabin:true, ambient:false});
+    flex.proxy.available(false);
+    flex.handlers.interiorLightActive(true);
+    await assert.rejects(rear.setLight('cabin', true), /not available/);
+    assert.strictEqual(lights.cabin,null);
+    assert.strictEqual(lights.ambient,false);
+    assert.deepStrictEqual(events, []);
     await rear.setActive(false);
 }
 
@@ -317,6 +397,7 @@ async function test() {
     try {
         await lifecycle(timers);
         await targets();
+        await roofAndLighting();
         await lateStart();
         await lounge();
         await passengerReturn();

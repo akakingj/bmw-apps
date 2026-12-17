@@ -28,6 +28,23 @@ const rearTemperature = (value) => {
     const celsius = raw / 2;
     return celsius >= 16 && celsius <= 32 ? celsius : null;
 };
+// A4A uses different position enums for the front SOS blind and the rear fabric.
+// SHD is the glass, so never use its position as shade feedback.
+function roofPosition(front, position, error) {
+    if (['FEHLER', 'ANTRIEB_IST_NICHT_INITIALISIERT', 'TEMPERATURSCHUTZ', 'REVERSIERUNG'].includes(error)) return 'Fault';
+    if (error !== 'KEIN_FEHLER') return null;
+    if (position === 'ZWISCHENSTELLUNG') return 'Partly open';
+    if (position === (front ? 'SOS_OFFEN' : 'OFFEN')) return 'Open';
+    if (position === (front ? 'SOS_NICHT_GEOEFFNET' : 'GESCHLOSSEN')) return 'Closed';
+    return null;
+}
+const readingSeats = { left: 'DRIVER_2ND_TIER', right: 'PASSENGER_2ND_TIER' };
+function readingLight(list, side) {
+    const cone = Array.isArray(list) && list.find((c) => c && c.position === readingSeats[side]);
+    if (!cone) return null;
+    if (cone.activeFunction === 'READING_LIGHT') return true;
+    return ['OFF', 'INTERIOR_LIGHT'].includes(cone.activeFunction) ? false : null;
+}
 
 function initialState(loungeSlot) {
     return {
@@ -38,7 +55,8 @@ function initialState(loungeSlot) {
         seatMotion: { active: false, label: 'Ready', step: '' },
         seatModes: { lounge: null, visibility: null },
         loungeSlot: loungeSlot || null,
-        shades: { left: null, right: null, rear: null },
+        shades: { left: null, right: null, rear: null, frontRoof: null, rearRoof: null },
+        lights: { left: null, right: null, cabin: null, ambient: null },
         screens: { left: null, right: null, focus: 'NO_RSE_SELECTION', display: null,
             brightness: null, ready: null, remote: null },
         available: {}
@@ -82,12 +100,14 @@ class RearControl {
         return this.ready;
     }
 
-    async watch(generation, name, iface, instance, handlers, pollMs) {
+    async watch(generation, name, iface, instance, handlers, pollMs, onDisconnect) {
         const current = () => this.generation === generation && this.active;
         if (!current()) return;
         const guarded = {};
         Object.keys(handlers).forEach((field) => {
-            guarded[field] = (v) => { if (current() && v != null) handlers[field](v); };
+            guarded[field] = (v) => {
+                if (current() && v != null && this.state.available[name] !== false) handlers[field](v);
+            };
         });
         // Kit watch's optional polling interval cannot be cleared with shutdown().
         const sub = await this.signals.watch(iface, instance, guarded, this.log);
@@ -97,6 +117,7 @@ class RearControl {
         await this.signals.onAvailable(sub.proxy, (yes) => {
             if (!current()) return;
             this.state.available[name] = !!yes;
+            if (!yes && onDisconnect) onDisconnect();
             if (!yes && this.state.seatMotion.active && (name === 'seat' || name === 'comfort')) this.cancel();
             this.touch();
         }).catch(() => {});
@@ -163,7 +184,18 @@ class RearControl {
                 this.state.shades.left = v.statusEngineRLHSunBlind;
                 this.state.shades.right = v.statusEngineRRHSunBlind;
                 this.state.shades.rear = v.statusEngineRearSunBlind; this.touch();
+            },
+            statusSunroof2: (v) => {
+                this.state.shades.frontRoof = roofPosition(true, v.statusPositionSOS, v.statusErrorSOS);
+                this.touch();
+            },
+            statusShadowingRoof: (v) => {
+                this.state.shades.rearRoof = roofPosition(false, v.statusShadowingPanoramicRoofRearSide,
+                    v.statusErrorShadowingPanoramicRoofRearSide);
+                this.touch();
             }
+        }, 1500, () => {
+            this.state.shades.frontRoof = this.state.shades.rearRoof = null;
         });
         await this.watch(generation, 'seat', 'com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl', 'Inst1', {});
         await this.watch(generation, 'lifecycle', 'de.bmw.infotainment.lifecycle.lifecycle.Lifecycle', 'Front', {});
@@ -180,6 +212,25 @@ class RearControl {
         await this.watch(generation, 'rseRemote', 'de.bmw.infotainment.rseremoteinput.RSERemoteInput', '3', {
             remoteControlEnabled: (v) => { this.state.screens.remote = !!v; this.touch(); }
         }, 3000);
+        await this.watch(generation, 'flexLight', 'de.bmw.body.interiorillumination.flexlight.FlexLight', '1', {
+            coneStatusList: (v) => {
+                this.state.lights.left = readingLight(v, 'left');
+                this.state.lights.right = readingLight(v, 'right');
+                this.touch();
+            },
+            interiorLightActive: (v) => {
+                this.state.lights.cabin = typeof v === 'boolean' ? v : null;
+                this.touch();
+            }
+        }, 2500, () => {
+            this.state.lights.cabin = this.state.lights.left = this.state.lights.right = null;
+        });
+        await this.watch(generation, 'ambientLight', 'de.bmw.body.interiorillumination.AmbientLight', '1', {
+            ambientLightActive: (v) => {
+                this.state.lights.ambient = typeof v === 'boolean' ? v : null;
+                this.touch();
+            }
+        }, 2500, () => { this.state.lights.ambient = null; });
         if (this.generation === generation) this.touch();
     }
 
@@ -518,6 +569,31 @@ class RearControl {
             this.state.memory = { side, status, requestor: 'HMI' };
             this.touch();
         });
+    }
+    async roofShade(which) {
+        if (which !== 'front' && which !== 'rear') throw new Error('Choose a roof shade');
+        const release = {
+            operationSwitchShadowingFrontSidePanoramicRoof: 'KEINE_ANGABE',
+            operationSwitchShadowingRearSidePanoramicRoof: 'KEINE_ANGABE'
+        };
+        const press = Object.assign({}, release);
+        const side = which === 'front' ? 'Front' : 'Rear';
+        press['operationSwitchShadowing' + side + 'SidePanoramicRoof'] = 'TASTER_BETAETIGT';
+        await this.operation('Roof shade', () => this.pulse('shades', 'shadowingRoof', press, release, 170));
+        return side + ' roof shade toggle requested';
+    }
+    async setLight(which, enable) {
+        if (!['left', 'right', 'cabin', 'ambient'].includes(which) || typeof enable !== 'boolean') {
+            throw new Error('Choose a light and on or off');
+        }
+        await this.operation('Lighting', () => {
+            if (which === 'ambient') return this.signals.set(this.require('ambientLight'), 'ambientLightActive', enable);
+            const proxy = this.require('flexLight');
+            if (which === 'cabin') return this.signals.set(proxy, 'interiorLightActive', enable);
+            // Fire-and-forget: only coneStatusList can confirm a reading lamp changed.
+            return this.signals.call(proxy, 'setReadingLight', { position: readingSeats[which], enable });
+        });
+        return 'Light ' + (enable ? 'on' : 'off') + ' requested';
     }
     async shade(which, direction) {
         const release = { operationSwitchRLHSunBlind: 'KEINE_ANGABE', operationSwitchRearWindowBlindSunBlind: 'KEINE_ANGABE',

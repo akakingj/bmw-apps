@@ -128,8 +128,8 @@ function statusPage(cv, s, level, setLevel, test, testing, message) {
     }
     UI.rule(cv,984,402,585);
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
-    const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic POC unavailable. Test in Park.' :
-        level === 'bmw' ? 'BMW controls the volume. Test in Park.' : 'Recorded POC. CarPlay uses the BMW gong during playback.';
+    const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic POC unavailable. You can still test the gong.' :
+        level === 'bmw' ? 'BMW controls the volume. Press Test gong to listen.' : 'Recorded POC. A test may briefly lower music volume.';
     UI.lines(cv, message || hint,996,448,27,565,message ? T.text : s.gong==='ready'? T.text : gong[1]);
 }
 
@@ -194,7 +194,7 @@ mgu.run({start(ctx) {
         if (page !== 'status' || testing || !visible()) return;
         testing = true;
         dirty = true;
-        message = 'Checking Park and speed...';
+        message = 'Requesting gong...';
         const ticket = ++generation;
         const cancelled = () => generation !== ticket || page !== 'status' || !visible();
         try {

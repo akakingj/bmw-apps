@@ -15,19 +15,13 @@ async function exercise(opts) {
     const available = {availability:'A_AVAILABLE'};
     const warning = {sinkID:22,sourceID:14,mainConnectionID:10,connectionState:'CS_CONNECTED'};
     let rows = opts.busy ? [music,overlay] : opts.priority ? [music,warning] : [music];
-    let gear, events, discoveryTicks = 0, cancelled = false, now = 10000;
+    let events, discoveryTicks = 0, cancelled = false, now = 10000;
     const sig = {
         async watch(i, one, cb) {
             watches.push(i);
             if (cb.statusCarSpeed2 && !opts.noSpeed)
                 cb.statusCarSpeed2({speedVehicleCentreOfGravity:opts.speed === undefined ? 0 : opts.speed});
             if (opts.staleSpeed && cb.statusCarSpeed2) now += 3000;
-            if (cb.DataPowerTrain2 && !opts.noGear) {
-                gear = cb.DataPowerTrain2;
-                gear({statusGearSelectionDrive:opts.park === false ? 'D' : 'P'});
-            }
-            if (cb.statusGearboxDrive && opts.stage !== undefined)
-                cb.statusGearboxDrive({statusActualStageDrive:opts.stage});
             if (i === GONG) {
                 events = cb;
                 if (opts.cancelAtGong) cancelled = true;
@@ -69,8 +63,8 @@ async function exercise(opts) {
                 return Object.assign(ok,{mainConnectionID:9});
             case 'playFile':
                 assert.strictEqual(p.instance,'OapGenericOverlay');
-                assert.deepStrictEqual(args,{path:opts.level === 4 && !opts.automatic ? LEVEL4 : POC,languageCode:0});
-                if (opts.selectDrive) gear({statusGearSelectionDrive:'D'});
+                assert.deepStrictEqual(args,{path:Number.isInteger(opts.level) && !opts.automatic ? POC.replace('.wav', '-'+opts.level+'.wav') : POC,languageCode:0});
+                if (opts.leavePage) cancelled = true;
                 return {EntError:opts.refuse ? 'NOT_AVAILABLE' : 'OK'};
             case 'sendButtonEvent':
                 assert.strictEqual(p.instance,'OapGenericOverlay');
@@ -108,11 +102,12 @@ async function exercise(opts) {
     assert.match(good.result,/POC requested/);
     assert.deepStrictEqual(good.mutations.map(([name])=>name),
         ['connect','playFile','sendButtonEvent','sendButtonEvent','disconnect']);
-    for (const opts of [{park:false},{speed:20},{file:false},{busy:true}])
+    assert.deepStrictEqual(good.watches, [], 'manual recordings do not request speed or gear');
+    for (const opts of [{priority:true},{file:false},{busy:true}])
         assert.deepStrictEqual((await exercise(opts)).mutations,[]);
     assert.deepStrictEqual((await exercise({unknown:true})).mutations.map(([name])=>name),['connect']);
     assert.match((await exercise({refuse:true})).result,/declined the file/);
-    const moved = await exercise({selectDrive:true});
+    const moved = await exercise({leavePage:true});
     assert.match(moved.result,/Playback stopped/);
     assert.strictEqual(moved.mutations[moved.mutations.length-1][0],'disconnect');
     const automatic = await exercise({automatic:true,speed:640});
@@ -120,7 +115,7 @@ async function exercise(opts) {
     assert.deepStrictEqual(automatic.playback,['submit','accepted']);
     assert.deepStrictEqual(automatic.mutations.map(([name])=>name),
         ['connect','playFile','sendButtonEvent','sendButtonEvent','disconnect']);
-    for (const opts of [{speed:641},{speed:-1},{speed:NaN},{noSpeed:true}]) {
+    for (const opts of [{speed:641},{speed:-1},{speed:NaN},{noSpeed:true},{staleSpeed:true}]) {
         const denied = await exercise({...opts,automatic:true});
         assert.match(denied.result,/Fresh low-speed reading required/);
         assert.deepStrictEqual(denied.mutations,[]);
@@ -150,14 +145,12 @@ async function exercise(opts) {
         duration:'SINGLE',type:'POC',distance:0,angle:0});
     assert.match(bmw.result, /reported POC playback/);
     assert(bmw.calls.some(([name,iface])=>name === 'shutdown' && iface === GONG));
-    for (const opts of [{noSpeed:true}, {staleSpeed:true}, {speed:1}, {noGear:true}, {park:false},
-        {stage:'D'}, {stage:'P',park:false}, {cancelAtGong:true}, {gongUnavailable:true}]) {
+    assert.deepStrictEqual(bmw.watches, [GONG], 'direct manual cue only requires the gong service');
+    for (const opts of [{cancelAtGong:true}, {gongUnavailable:true}]) {
         const blocked = await exercise({...opts,level:'bmw'});
         assert.deepStrictEqual(blocked.mutations, [],JSON.stringify(opts));
         assert.deepStrictEqual(blocked.playback, []);
     }
-    const stageOnly = await exercise({level:'bmw',noGear:true,stage:1});
-    assert.match(stageOnly.result,/reported POC playback/);
     const unconfirmed = await exercise({level:'bmw',otherGong:true});
     assert.match(unconfirmed.result,/not confirmed/);
     const declined = await exercise({level:'bmw',gongDeclined:true});
@@ -172,9 +165,16 @@ async function exercise(opts) {
     assert.deepStrictEqual(clip.mutations[1].slice(0,2), ['playFile',{path:LEVEL4,languageCode:0}]);
     assert.deepStrictEqual((await exercise({level:4})).mutations,[]);
     assert.deepStrictEqual((await exercise({...level4,level:99})).mutations,[]);
-    const manualCarPlay = await exercise({...level4,carPlay:true});
-    assert.match(manualCarPlay.result,/CarPlay/);
-    assert.deepStrictEqual(manualCarPlay.mutations,[]);
+    for (const level of [0,2,4,5,6]) {
+        const test = await exercise({level,assetSha:'fixture-hash-'+level,carPlay:true,noSpeed:true});
+        assert.deepStrictEqual(test.watches, []);
+        assert.deepStrictEqual(test.playback, ['submit','accepted']);
+        assert.strictEqual(test.mutations[1][1].path, POC.replace('.wav','-'+level+'.wav'));
+    }
+    assert.deepStrictEqual((await exercise({...level4,carPlay:true,priority:true})).mutations,[]);
+    const autoNative = await exercise({level:'bmw',automatic:true,noSpeed:true});
+    assert.deepStrictEqual(autoNative.mutations, []);
+    assert.match(autoNative.result, /Fresh low-speed reading required/);
     const autoCarPlay = await exercise({...level4,automatic:true,carPlay:true});
     assert.deepStrictEqual(autoCarPlay.mutations.map(([name])=>name), ['requestGong']);
     assert.strictEqual(autoCarPlay.mutations[0][1].type,'POC');
@@ -188,5 +188,5 @@ async function exercise(opts) {
         const invalid = await mini.preview({get signals() { throw new Error('Invalid asset reached audio setup'); }},()=>false);
         assert.match(invalid,/Verified BMW POC audio is unavailable/);
     } finally { fs.statSync = realStat; fs.readFileSync = realRead; }
-    console.log('POC preview: native and recorded cues, parked checks, route protection and CarPlay passed.');
+    console.log('POC preview: manual cues without gear or speed, automatic speed checks, route protection and CarPlay passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

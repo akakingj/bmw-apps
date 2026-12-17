@@ -136,7 +136,7 @@ pending.preview('keeper-waiting');
 const ui = screen(true);
 assert(ui.shows('Profile protected') && ui.shows('BMW controls') && ui.shows('Green 2, red 0'));
 ui.preview('keeper-status');
-assert(ui.shows('Test gong'));
+assert(ui.shows('Test gong') && !ui.shows('Park'));
 for (const n of [0,2,4,5,6,'bmw']) ui.press('GONG:' + n);
 assert.deepStrictEqual(ui.levels, [0,2,4,5,6,'bmw']);
 ui.press('DISPLAY');

@@ -43,10 +43,12 @@ async function simulate(own) {
             this.state = {
                 climate:{left:21.5,right:23,blower:4,on:true,auto:false,sync:true},
                 left:{program:2,massage:1,heat:2,vent:0},right:{program:3,massage:2,heat:0,vent:1},
+                shades:{frontRoof:'Partly open',rearRoof:'Closed'},
+                lights:{left:false,right:true,cabin:null,ambient:true},
                 seatMotion:{active:false}, loungeSlot:null, screens:{right:'FULL_ON',focus:'RSE_SELECTION_RIGHT'}
             };
             for(const cmd of ['moveSeat','stopSeatMovement','setBlower','setClimateTemperature',
-                'remote','setMassage','shade','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
+                'remote','setMassage','shade','roofShade','setLight','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
                 this[cmd]=async (...args) => {assert(live);calls.push([cmd,...args]);};
             }
         }
@@ -130,6 +132,14 @@ async function simulate(own) {
         assert.deepStrictEqual(loungeCalls(),[]);
         await click('CABIN');
         assert(!shown.BTN_STOP);
+        // The last two targets after Lighting are the direct seat shortcuts.
+        for (let i=0;i<3;i++) await click('PREV');
+        await click('CHANGE');
+        assert(labels.includes('Left reading light'));
+        await click('NEXT');
+        await click('CHANGE');
+        assert.deepStrictEqual(calls.pop(), ['setLight','left',true]);
+        await click('CABIN');
         await click('REAR');
         assert(!live);
         return;
@@ -275,6 +285,20 @@ async function simulate(own) {
     await item('page5','shades');
     await item('rear');
     assert.deepStrictEqual(calls.pop(),['shade','rear','toggle']);
+    assert(labels.includes('Partly open') && labels.includes('Closed'));
+    for (const end of ['front','rear']) {
+        await item(end+'Roof');
+        assert.deepStrictEqual(calls.pop(),['roofShade',end]);
+    }
+    await item('all0');
+    assert.deepStrictEqual(calls.pop(),['shade','all','open']);
+    await item('page7','lighting');
+    for (const which of ['left','right','cabin','ambient']) {
+        await item(which+'On');
+        assert.deepStrictEqual(calls.pop(),['setLight',which,true]);
+        await item(which+'Off');
+        assert.deepStrictEqual(calls.pop(),['setLight',which,false]);
+    }
     await item('page6','screens');
     await item('left');
     await item('remoteUp');
@@ -285,5 +309,5 @@ async function simulate(own) {
     assert(!touch(1,x,y));
 }
 Promise.all([simulate(true),simulate(false)]).then(()=>{
-    console.log('Cockpit Tools: six rear sections, hit areas, seat markers, Lounge confirmation, hold, resume and native bar passed.');
+    console.log('Cockpit Tools: seven rear sections, hit areas, seat markers, Lounge confirmation, hold, resume and native bar passed.');
 }).catch(e=>{console.error(e);process.exitCode=1;});

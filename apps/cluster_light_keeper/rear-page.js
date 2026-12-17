@@ -7,9 +7,9 @@ const UI = require('./interface');
 const {T, MID, RIGHT} = UI;
 const {Canvas} = require('./kit/canvas');
 const DOUBLE_TAP_MS = 500;
-const pages = ['Rear control', 'Climate', 'Seats', 'Massage', 'Seat climate', 'Shades', 'Screens'];
+const pages = ['Rear control', 'Climate', 'Seats', 'Massage', 'Seat climate', 'Shades', 'Screens', 'Lighting'];
 const programmes = ['Whole body','Back','Shoulders','Lumbar'];
-const names = [null,'tc-seat-right','tc-seat-left','tc-massage','tc-rse','tc-shades','tc-climate-left','tc-climate-right'];
+const names = [null,'tc-seat-right','tc-seat-left','tc-massage','tc-rse','rear-cabin','tc-climate-left','tc-climate-right'];
 const PARTS = [
     ['seat', 'Fore / aft', 'Forward', 'Backward', 'SEAT_ADJUSTMENT_HORIZONTAL_FRONT', 'SEAT_ADJUSTMENT_HORIZONTAL_BACK'],
     ['height', 'Height', 'Raise', 'Lower', 'SEAT_ADJUSTMENT_VERTICAL_UP', 'SEAT_ADJUSTMENT_VERTICAL_DOWN'],
@@ -24,10 +24,10 @@ const PARTS = [
 ];
 let pack;
 
-// The tablet artwork has transparent margins of different sizes. These are
-// the centres and full heights of the subjects, including their reflections.
+// Centre and full height for each illustration, including reflections.
+// The rear cabin is a full-frame render; the seat assets have transparent margins.
 const framing = [null,[183,274,383],[246,274,383],[225,93,136],[129,128,203],
-    [300,186,401],[68,101,211],[103,101,211]];
+    [388,221,442],[68,101,211],[103,101,211]];
 const stages = {};
 function studioArt(cv, index, x, y, w, h) {
     const [cx,cy,height] = framing[index];
@@ -190,12 +190,12 @@ function createRearPage(ctx, visible, redraw) {
     }
     function overview(cv) {
         UI.panel(cv,346,0,609,520);
-        const row=520/6;
+        const row=520/(pages.length-1);
         for(let i=1;i<pages.length;i++) {
             const y=Math.round((i-1)*row);
             if(i>1) UI.rule(cv,358,y,582);
-            cv.text(i===6?'Rear screens':pages[i],386,y+56,36,T.text);
-            UI.arrow(cv,905,y+43,'right',T.dim,11);
+            cv.text(i===6?'Rear screens':pages[i],386,y+49,34,T.text);
+            UI.arrow(cv,905,y+37,'right',T.dim,11);
             target(cv,'page'+i,348,y,604,Math.round(i*row)-y,()=>navigate(i));
         }
         cv.text('Rear seat adjustment',993,63,38,T.text);
@@ -282,25 +282,53 @@ function createRearPage(ctx, visible, redraw) {
         studioArt(cv,side==='left'?2:1,934,77,666,442);
     }
 
-    function shades(cv) {
+    function cabin(cv) {
         split(cv,820);
-        cv.text('Individual shades',32,143,34,T.text);
+        studioArt(cv,5,824,77,776,442);
+    }
+
+    function shades(cv,s) {
+        cabin(cv);
+        cv.text('Window shades',32,124,34,T.text);
+        UI.rule(cv,32,140,756);
         ['Left door','Rear blind','Right door'].forEach((name,i) => {
             const which = ['left','rear','right'][i];
             const x=32+i*252, cx=x+126;
-            UI.rule(cv,x,169,252);
-            if(i) cv.fillRect(x,182,1,86,'#8e949c8a');
+            if(i) cv.fillRect(x,151,1,77,'#8e949c8a');
             const left=i===0?10:0, right=i===2?10:0;
-            cv.polyline([[cx-24,220],[cx-24+left,190],[cx+24-right,190],[cx+24,220],[cx-24,220]],2.5,T.text);
-            for (let j=0;j<3;j++) cv.line(cx-11,198+j*7,cx+11,198+j*7,2,T.orange);
-            cv.text(name,cx,261,31,T.text,MID);
-            target(cv,which,x,169,252,116,()=>run(name,()=>rear.shade(which,'toggle')));
+            cv.polyline([[cx-24,186],[cx-24+left,156],[cx+24-right,156],[cx+24,186],[cx-24,186]],2.5,T.text);
+            for (let j=0;j<3;j++) cv.line(cx-11,164+j*7,cx+11,164+j*7,2,T.orange);
+            cv.text(name,cx,224,31,T.text,MID);
+            target(cv,which,x,141,252,99,()=>run(name,()=>rear.shade(which,'toggle')));
         });
-        UI.rule(cv,32,285,756);
-        cv.text('All shades',32,346,34,T.text);
-        ['Open all','Close all'].forEach((name,i)=>key(cv,'all'+i,32+i*379,369,377,86,name,
+        ['Open all','Close all'].forEach((name,i)=>key(cv,'all'+i,32+i*380,242,376,70,name,
             ()=>run(name,()=>rear.shade('all',i?'close':'open'))));
-        studioArt(cv,5,824,77,776,442);
+        cv.text('Panoramic roof shades',32,362,34,T.text);
+        ['front','rear'].forEach((which,i)=>{
+            const x=32+i*380, label=i?'Rear shade':'Front shade';
+            const position=s.shades[which+'Roof'];
+            UI.keyFace(cv,x,379,376,76,false);
+            cv.text(label,x+20,428,31,T.text);
+            UI.fit(cv,position || '–',x+356,427,27,163,position==='Fault'?T.amber:T.dim,RIGHT);
+            target(cv,which+'Roof',x,379,376,76,()=>run(label,()=>rear.roofShade(which),true));
+        });
+        hint='Tap a roof shade to operate it. A dash means the position is unknown.';
+    }
+
+    function lighting(cv,s) {
+        cabin(cv);
+        const lights = [['left','Left reading light'],['right','Right reading light'],
+            ['cabin','Interior lights'],['ambient','Ambient lighting']];
+        lights.forEach(([which,label],i)=>{
+            const y=87+i*95;
+            const on=s.lights[which];
+            cv.text(label,32,y+51,34,T.text);
+            if (on == null) cv.text('–',398,y+51,30,T.dim,RIGHT);
+            [false,true].forEach((value,k)=>key(cv,which+(value?'On':'Off'),428+k*182,y,178,78,
+                value?'On':'Off',()=>run(label+(value?' on':' off'),()=>rear.setLight(which,value)),on===value));
+            if(i===1) UI.rule(cv,25,y+86,770);
+        });
+        hint='Reading lights are in the rear. Interior and ambient lighting apply to the whole cabin.';
     }
 
     function screens(cv,s) {
@@ -509,7 +537,7 @@ function createRearPage(ctx, visible, redraw) {
         cv.gradientRect(0,0,1600,75,[[0,'#1b1e22'],[0.66,'#101114'],[1,'#0b0c0f']]);
         UI.rule(cv,0,74,1600);
         pages.forEach((name,i) => {
-            const x = i===0 ? 0 : 280+(i-1)*220, width = i===0 ? 280 : 220;
+            const x = i===0 ? 0 : 270+(i-1)*190, width = i===0 ? 270 : 190;
             if (page===i) {
                 cv.gradientRect(x,0,width,74,[[0,'#35171400'],[0.7,'#76261f7a'],[1,'#ba2519c8']]);
                 cv.rampRect(x,70,width,5,0,['#ce2616','#ff7043','#fd341f','#c72218']);
@@ -519,7 +547,7 @@ function createRearPage(ctx, visible, redraw) {
             cv.text(name,x+width/2+(i?0:12),48,i?31:34,i?T.text:T.orange,MID);
             if (cv.own) target(cv,'page'+i,x,0,width,74,()=>navigate(i));
         });
-        [overview,climate,seats,massage,seatClimate,shades,screens][page](cv,rear.state);
+        [overview,climate,seats,massage,seatClimate,shades,screens,lighting][page](cv,rear.state);
         let text = (page===2 && rear.state.seatMotion.active) ? hint : message || hint;
         if (text) {
             cv.gradientRect(0,470,1600,50,[[0,'#101114'],[1,T.bg]]);

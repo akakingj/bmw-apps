@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "G12 rear climate, seats, massage, shades and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
-  "version": "0.6.8",
+  "description": "G12 rear climate, seats, massage, shades, lights and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
+  "version": "0.6.9",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.8"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.9"},
   "signals": {
     "de.bmw.infotainment.climate.Climate": {
       "_instances": "1",
@@ -61,7 +61,22 @@
       "_instances": "1",
       "sunblind": "w",
       "statusSunblind": "rs",
-      "_optional": "Rear control: A4A"
+      "shadowingRoof": "w",
+      "statusShadowingRoof": "rs",
+      "statusSunroof2": "rs",
+      "_optional": "Rear control: window and panoramic roof shades"
+    },
+    "de.bmw.body.interiorillumination.flexlight.FlexLight": {
+      "_instances": "1",
+      "_methods": ["setReadingLight"],
+      "interiorLightActive": "rws",
+      "coneStatusList": "rs",
+      "_optional": "Rear control: cabin and reading lights"
+    },
+    "de.bmw.body.interiorillumination.AmbientLight": {
+      "_instances": "1",
+      "ambientLightActive": "rws",
+      "_optional": "Rear control: ambient light"
     },
     "com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl": {
       "_instances": "Inst1",
@@ -109,11 +124,6 @@
       "remoteControlEnabled": "rs",
       "_optional": "Rear control: RSERemoteInput"
     },
-    "de.bmw.infrastructure.VehicleInformation": {
-      "_optional": "Confirm Park before testing the gong",
-      "DataPowerTrain2": "s",
-      "statusGearboxDrive": "s"
-    },
     "de.bmw.infotainment.gp.gongplayer.IGPCommand": {
       "_optional": "Use the BMW POC gong without opening a media overlay",
       "_methods": ["requestGong"],
@@ -121,7 +131,7 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_instances": "1",
-      "_optional": "Confirm zero speed for Lounge memory, gong tests and parked shutdown",
+      "_optional": "Speed for Lounge memory, automatic green-light cues and parked shutdown",
       "statusControlParkConsumer": "r",
       "statusCarSpeed2": "rs"
     },
