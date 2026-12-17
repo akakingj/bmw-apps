@@ -49,7 +49,7 @@ async function simulate(own) {
                 seatMotion:{active:false}, loungeSlot:null, screens:{right:'FULL_ON',focus:'RSE_SELECTION_RIGHT'}
             };
             for(const cmd of ['moveSeat','stopSeatMovement','setBlower','setClimateTemperature',
-                'remote','setMassage','shade','roofShade','setLight','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
+                'remote','setMassage','shade','roofShade','changeAmbient','setLight','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
                 this[cmd]=async (...args) => {assert(live);calls.push([cmd,...args]);};
             }
         }
@@ -296,16 +296,39 @@ async function simulate(own) {
     assert.deepStrictEqual(calls.pop(),['shade','all','open']);
     await item('page7','lighting');
     assert(labels.includes('No data'));
-    client.state.lights = {left:null, right:null, cabin:null, ambient:true};
-    client.state.lighting.flexLight = 'No service';
-    await item('page7','lighting-unavailable');
-    assert.strictEqual(labels.filter(label=>label==='No service').length,3);
-    for (const which of ['left','right','cabin','ambient']) {
+    for (const which of ['left','right','cabin']) {
         await item(which+'On');
         assert.deepStrictEqual(calls.pop(),['setLight',which,true]);
         await item(which+'Off');
         assert.deepStrictEqual(calls.pop(),['setLight',which,false]);
     }
+    client.state.lights = {left:null, right:null, cabin:null, ambient:true};
+    Object.assign(client.state.lighting,{interior:true,brightness:127,colour:6});
+    client.state.lighting.flexLight = 'No service';
+    await item('page7','lighting-unavailable');
+    assert(labels.includes('Roof switches') && labels.includes('50%'));
+    assert(!frame.targets.some(t=>/^REAR:(left|right|cabin)(On|Off)$/.test(t.key)));
+    await item('brightness1');
+    assert.deepStrictEqual(calls.pop(), ['changeAmbient','brightness',1]);
+    await item('colour0');
+    assert.deepStrictEqual(calls.pop(), ['changeAmbient','colour',-1]);
+    await item('ambientOff');
+    assert.deepStrictEqual(calls.pop(),['setLight','ambient',false]);
+    client.state.lights.ambient=false;
+    await item('page7');
+    assert(!frame.targets.some(t=>/^REAR:(brightness|colour)/.test(t.key)));
+    await item('ambientOn');
+    assert.deepStrictEqual(calls.pop(),['setLight','ambient',true]);
+    client.state.lights.ambient=true;
+    await item('page7');
+    const oldAction=find('REAR:colour1').run;
+    client.state.lighting.flexLight='Online';
+    await item('page7');
+    assert(labels.includes('Left reading light'));
+    assert(!frame.targets.some(t=>t.key==='REAR:colour1'));
+    const count=calls.length;
+    await oldAction();
+    assert.strictEqual(calls.length,count);
     await item('page6','screens');
     await item('left');
     await item('remoteUp');

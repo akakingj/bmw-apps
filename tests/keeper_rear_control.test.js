@@ -235,6 +235,24 @@ async function lightingDiscovery() {
         controlModeAmbientePanoramicRoofInteriorLighting:'AUS'
     }]);
     assert.strictEqual(lights.ambient,true,'request is not a confirmation');
+    assert.strictEqual(lighting.brightness,97);
+    assert.strictEqual(lighting.colour,6);
+    await rear.changeAmbient('brightness',1);
+    const [field, brighter]=events.pop();
+    assert.strictEqual(field,'ambientLightInteriorColour');
+    assert.strictEqual(brighter.controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting,122);
+    assert.strictEqual(brighter.controlMenuAmbientePanoramicRoofInteriorLighting,'FARBAUSWAHL_6');
+    assert.strictEqual(brighter.controlHueInteriorLighting,831);
+    assert.strictEqual(lighting.brightness,97,'wait for a BMW report');
+    signals.read = async () => ({...current,statusMenuAmbientePanoramicRoofInteriorLighting:1});
+    await rear.changeAmbient('colour',-1);
+    assert.strictEqual(events.pop()[1].controlMenuAmbientePanoramicRoofInteriorLighting,'FARBAUSWAHL_12');
+    signals.read = async () => ({...current,statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:255});
+    await assert.rejects(rear.changeAmbient('brightness',-1),/unavailable/);
+    signals.read = async () => ({...current,statusMenuAmbientePanoramicRoofInteriorLighting:'INDIVIDUALMODUS'});
+    await assert.rejects(rear.changeAmbient('colour',1),/unavailable/);
+    signals.read = async () => ({...current,statusModeAmbientePanoramicRoofInteriorLighting:'AUS'});
+    await assert.rejects(rear.changeAmbient('colour',1),/Turn on/);
     signals.read = async () => ({statusModeAmbientePanoramicRoofInteriorLighting:'EIN'});
     await assert.rejects(rear.setLight('ambient',false), /No changes made/);
     let resolve;

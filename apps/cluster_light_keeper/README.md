@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.10** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.11** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.10 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.11 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -12,9 +12,9 @@ Tap a seat on the overview to open its controls. Tap an orange marker or choose 
 
 On **Shades**, use the door and rear window controls or the two separate **Panoramic roof shades** buttons. Each roof button sends one press and release for the selected fabric shade, with no command to the glass. The position comes from the car. A dash means it is unknown.
 
-On **Lighting**, switch the left and right rear reading lights independently, or change interior lights and ambient lighting for the cabin. Only a reported state highlights **On** or **Off**. A request alone does not confirm the change. The rear cabin illustration is generated artwork, not a live view.
+On **Lighting**, the left and right reading lights and interior light switches appear when BMW FlexLight is online. If it is unavailable, use the physical roof switches. The app checks for the service while open. The rear cabin illustration is generated artwork.
 
-**No service** means iDrive has the interface but its provider has not responded. The app rechecks while the page is open. **No data** means the service is available but the light state is unknown. **Not installed** means the installed app lacks that interface configuration. **Setup failed** means the app could not start the connection. The reading lamps and interior lights use BMW FlexLight. Ambient lighting can also use BMW Smart Interior's comfort service, preserving the other settings from a fresh read.
+Ambient lighting can also use BMW Smart Interior. With FlexLight offline and ambient lighting on, **Dimmer / Brighter** and **Previous / Next** adjust brightness and numbered BMW colour presets when the car reports those settings. Individual and drive-mode colours are left alone. Each adjustment reads the latest settings first. Only reported values are displayed; a request alone does not confirm the change.
 
 On **Climate**, the large numbers show the rear settings. **Set 22°C** is a shortcut for that side. **Sync** asks BMW to mirror the front climate settings at the rear.
 
