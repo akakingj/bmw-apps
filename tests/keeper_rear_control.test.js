@@ -182,6 +182,72 @@ async function roofAndLighting() {
     await rear.setActive(false);
 }
 
+async function lightingDiscovery() {
+    const {rear,signals,events,watches} = fixture();
+    const watch = signals.watch;
+    let online = false;
+    signals.watch = async (...args) => {
+        const sub = await watch(...args);
+        if (sub.handlers.coneStatusList) {
+            sub.available = false;
+            sub.proxy.isAvailable = () => online;
+        }
+        if (sub.handlers.ambientLightActive)
+            return {proxy:null,error:'no SOME/IP config for AmbientLight'};
+        return sub;
+    };
+    signals.onAvailable = async () => { throw Error('second listener rejected'); };
+    await rear.init();
+    const {lighting,lights} = rear.state;
+    assert.strictEqual(lighting.flexLight, 'No service');
+    assert.strictEqual(lighting.ambientLight, 'Not installed');
+    rear.wait = async () => { online=true; };
+    await rear.setLight('right', true);
+    assert.deepStrictEqual(events.pop(), ['setReadingLight',{position:'PASSENGER_2ND_TIER',enable:true}]);
+    assert.strictEqual(lighting.flexLight,'Online');
+    assert.strictEqual(lights.right,null);
+    const flex = watches.find(s=>s.handlers.coneStatusList);
+    flex.handlers.coneStatusList([{position:3,activeFunction:0},{position:4,activeFunction:1}]);
+    assert.strictEqual(lights.left,false);
+    assert.strictEqual(lights.right,true);
+    const comfort = watches.find(s=>s.handlers.statusAmbientLightInteriorColour);
+    const current = {
+        statusDynamicInteriorLighting:'AUS', statusDynamicAmbienteIinteriorLighting:'EIN',
+        statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:97,
+        statusHueInteriorLighting:821, statusHueValueLayer1IndividualGroup:10,
+        statusHueValueLayer2IndividualGroup:21, statusHueValueLayer3IndividualGroup:5,
+        statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_6',
+        statusModeAmbientePanoramicRoofInteriorLighting:'EIN'
+    };
+    comfort.handlers.statusAmbientLightInteriorColour(current);
+    assert.strictEqual(lights.ambient,true);
+    signals.read = async field => {
+        assert.strictEqual(field,'statusAmbientLightInteriorColour');
+        return {...current, statusHueInteriorLighting:831};
+    };
+    await rear.setLight('ambient',false);
+    assert.deepStrictEqual(events.pop(), ['ambientLightInteriorColour', {
+        controlDynamicInteriorLighting:'AUS', controlDynamicAmbienteInteriorLighting:'EIN',
+        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:97,
+        controlHueInteriorLighting:831, controlHueValueLayer1IndividualGroup:10,
+        controlHueValueLayer2IndividualGroup:21, controlHueValueLayer3IndividualGroup:5,
+        controlMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_6',
+        controlModeAmbientePanoramicRoofInteriorLighting:'AUS'
+    }]);
+    assert.strictEqual(lights.ambient,true,'request is not a confirmation');
+    signals.read = async () => ({statusModeAmbientePanoramicRoofInteriorLighting:'EIN'});
+    await assert.rejects(rear.setLight('ambient',false), /No changes made/);
+    let resolve;
+    signals.read = () => new Promise(done => {resolve=done;});
+    const pending = assert.rejects(rear.setLight('ambient',false),/cancelled/);
+    await tick();
+    rear.cancelLighting();
+    resolve(current);
+    await pending;
+    assert.deepStrictEqual(events,[]);
+    await rear.setActive(false);
+}
+
 async function lateStart() {
     const { rear, events, signals } = fixture();
     await rear.init();
@@ -398,6 +464,7 @@ async function test() {
         await lifecycle(timers);
         await targets();
         await roofAndLighting();
+        await lightingDiscovery();
         await lateStart();
         await lounge();
         await passengerReturn();

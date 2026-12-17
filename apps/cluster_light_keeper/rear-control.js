@@ -38,12 +38,36 @@ function roofPosition(front, position, error) {
     if (position === (front ? 'SOS_NICHT_GEOEFFNET' : 'GESCHLOSSEN')) return 'Closed';
     return null;
 }
+// G12 Smart Interior changes only the mode in a freshly read colour record.
+// The double i in the dynamic status field is part of the BMW schema.
+const AMBIENT_STATUS = 'statusAmbientLightInteriorColour';
+function ambientMode(v) {
+    const m = v && v.statusModeAmbientePanoramicRoofInteriorLighting;
+    if (m === 'EIN' || m === 1) return true;
+    if (m === 'AUS' || m === 0) return false;
+    return null;
+}
+function ambientRequest(v, enable) {
+    const data = {
+        controlDynamicInteriorLighting: v.statusDynamicInteriorLighting,
+        controlDynamicAmbienteInteriorLighting: v.statusDynamicAmbienteIinteriorLighting,
+        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:
+            v.statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting,
+        controlHueInteriorLighting: v.statusHueInteriorLighting,
+        controlHueValueLayer1IndividualGroup: v.statusHueValueLayer1IndividualGroup,
+        controlHueValueLayer2IndividualGroup: v.statusHueValueLayer2IndividualGroup,
+        controlHueValueLayer3IndividualGroup: v.statusHueValueLayer3IndividualGroup,
+        controlMenuAmbientePanoramicRoofInteriorLighting: v.statusMenuAmbientePanoramicRoofInteriorLighting,
+        controlModeAmbientePanoramicRoofInteriorLighting: enable ? 'EIN' : 'AUS'
+    };
+    return Object.keys(data).every(k => data[k] != null) ? data : null;
+}
 const readingSeats = { left: 'DRIVER_2ND_TIER', right: 'PASSENGER_2ND_TIER' };
 function readingLight(list, side) {
-    const cone = Array.isArray(list) && list.find((c) => c && c.position === readingSeats[side]);
+    const cone = Array.isArray(list) && list.find((c) => c && (c.position === readingSeats[side] || c.position === (side === 'left' ? 3 : 4)));
     if (!cone) return null;
-    if (cone.activeFunction === 'READING_LIGHT') return true;
-    return ['OFF', 'INTERIOR_LIGHT'].includes(cone.activeFunction) ? false : null;
+    if (cone.activeFunction === 'READING_LIGHT' || cone.activeFunction === 1) return true;
+    return ['OFF', 'INTERIOR_LIGHT', 0, 2].includes(cone.activeFunction) ? false : null;
 }
 
 function initialState(loungeSlot) {
@@ -56,6 +80,8 @@ function initialState(loungeSlot) {
         seatModes: { lounge: null, visibility: null },
         loungeSlot: loungeSlot || null,
         shades: { left: null, right: null, rear: null, frontRoof: null, rearRoof: null },
+        lighting: { flexLight: 'Checking', ambientLight: 'Checking', comfort: 'Checking',
+            direct: null, interior: null },
         lights: { left: null, right: null, cabin: null, ambient: null },
         screens: { left: null, right: null, focus: 'NO_RSE_SELECTION', display: null,
             brightness: null, ready: null, remote: null },
@@ -66,7 +92,7 @@ function initialState(loungeSlot) {
 class RearControl {
     constructor(signals, log, changed) {
         this.signals = signals; this.log = log; this.changed = changed || (() => {});
-        this.p = {}; this.subs = []; this.busy = false; this.request = null;
+        this.lightChecks = {}; this.p = {}; this.subs = []; this.busy = false; this.request = null;
         this.active = false; this.generation = 0; this.ready = Promise.resolve();
         this.haveACFond2 = false;
         this.state = initialState();
@@ -91,7 +117,7 @@ class RearControl {
                 for (const sub of this.subs) {
                     if (sub.shutdown) await sub.shutdown();
                 }
-                this.subs = []; this.p = {}; this.haveACFond2 = false;
+                this.lightChecks = {}; this.subs = []; this.p = {}; this.haveACFond2 = false;
                 this.state = initialState(this.state.loungeSlot);
             } else if (this.generation === generation) await this.open(generation);
             return this;
@@ -103,23 +129,50 @@ class RearControl {
     async watch(generation, name, iface, instance, handlers, pollMs, onDisconnect) {
         const current = () => this.generation === generation && this.active;
         if (!current()) return;
+        const lighting = ['flexLight', 'ambientLight', 'comfort'].includes(name);
         const guarded = {};
         Object.keys(handlers).forEach((field) => {
             guarded[field] = (v) => {
-                if (current() && v != null && this.state.available[name] !== false) handlers[field](v);
+                if (!current() || v == null) return;
+                if (lighting && this.lightChecks[name]) this.lightChecks[name]();
+                if (this.state.available[name] !== false) handlers[field](v);
             };
         });
         // Kit watch's optional polling interval cannot be cleared with shutdown().
         const sub = await this.signals.watch(iface, instance, guarded, this.log);
         this.subs.push(sub);
-        if (!current() || !sub.proxy) return;
-        this.p[name] = sub.proxy; this.state.available[name] = !!sub.available;
-        await this.signals.onAvailable(sub.proxy, (yes) => {
-            if (!current()) return;
+        if (!current()) return;
+        const report = (label) => {
+            if (!lighting || this.state.lighting[name] === label) return;
+            this.state.lighting[name] = label;
+            if (this.log && this.log.info) this.log.info('Lighting ' + name + ': ' + label);
+            this.touch();
+        };
+        if (!sub.proxy) {
+            report(/no SOME\/IP config/i.test(sub.error || '') ? 'Not installed' : 'Setup failed');
+            return;
+        }
+        this.p[name] = sub.proxy;
+        const update = (yes) => {
+            if (!current() || this.state.available[name] === !!yes) return;
             this.state.available[name] = !!yes;
             if (!yes && onDisconnect) onDisconnect();
             if (!yes && this.state.seatMotion.active && (name === 'seat' || name === 'comfort')) this.cancel();
+            report(yes ? 'Online' : 'No service');
             this.touch();
+        };
+        update(sub.available);
+        // watch() tracks discovery on the subscription. Some MGU bindings
+        // reject a second availability listener, so check the live proxy too.
+        if (lighting) this.lightChecks[name] = () => {
+            if (!current()) return false;
+            try { update(sub.proxy.isAvailable ? sub.proxy.isAvailable() : sub.available); }
+            catch (_) { update(false); }
+            return this.state.available[name];
+        };
+        await this.signals.onAvailable(sub.proxy, yes => {
+            sub.available = !!yes;
+            update(yes);
         }).catch(() => {});
         if (!current() || !Object.keys(guarded).length || !sub.proxy.getValue) return;
         const fields = this.signals.loadConfig(iface).fields || {};
@@ -127,7 +180,9 @@ class RearControl {
         if (!getters.length) return;
         let reading = false;
         sub.timer = setInterval(async () => {
-            if (!current() || !this.state.available[name] || reading) return;
+            if (!current() || reading) return;
+            if (lighting) this.lightChecks[name]();
+            if (!this.state.available[name]) return;
             reading = true;
             await Promise.all(getters.map(async (f) => {
                 try { guarded[f](await sub.proxy.getValue(f, 3000)); } catch (_) { /* Retry next tick. */ }
@@ -168,6 +223,7 @@ class RearControl {
             statusSeatClimatePSR: (v) => { this.state.right.vent = stage(v.statusSeatClimatePSR); this.touch(); }
         });
         await this.watch(generation, 'comfort', 'de.bmw.infotainment.misc.ComfortFunctionIuK', '1', {
+            [AMBIENT_STATUS]: v => this.updateAmbient('interior', ambientMode(v)),
             statusSeatMassageRL: (v) => {
                 this.state.left.massage = stage(v.statusIntensityPneumaticSeatRLH);
                 const p = Number(String(v.statusProgramPneumaticSeatRLH || '').replace('PROGRAMM_', ''));
@@ -178,7 +234,7 @@ class RearControl {
                 const p = Number(String(v.statusProgramPneumaticSeatRRH || '').replace('PROGRAMM_', ''));
                 this.state.right.program = p >= 1 && p <= 4 ? p : 1; this.touch();
             }
-        });
+        }, 1500, () => this.updateAmbient('interior', null));
         await this.watch(generation, 'shades', 'de.bmw.infotainment.vehicle.A4A', '1', {
             statusSunblind: (v) => {
                 this.state.shades.left = v.statusEngineRLHSunBlind;
@@ -226,11 +282,8 @@ class RearControl {
             this.state.lights.cabin = this.state.lights.left = this.state.lights.right = null;
         });
         await this.watch(generation, 'ambientLight', 'de.bmw.body.interiorillumination.AmbientLight', '1', {
-            ambientLightActive: (v) => {
-                this.state.lights.ambient = typeof v === 'boolean' ? v : null;
-                this.touch();
-            }
-        }, 2500, () => { this.state.lights.ambient = null; });
+            ambientLightActive: v => this.updateAmbient('direct', typeof v === 'boolean' ? v : null)
+        }, 2500, () => this.updateAmbient('direct', null));
         if (this.generation === generation) this.touch();
     }
 
@@ -247,7 +300,7 @@ class RearControl {
     async operation(label, fn) {
         if (!this.active) throw new Error('Rear controls are inactive');
         if (this.busy) throw new Error('Another rear control is in progress');
-        const request = { waiters: new Set(), cancelled: null, error: null };
+        const request = { label, waiters: new Set(), cancelled: null, error: null };
         let finish;
         request.done = new Promise((resolve) => { finish = resolve; });
         this.request = request; this.busy = true;
@@ -582,13 +635,46 @@ class RearControl {
         await this.operation('Roof shade', () => this.pulse('shades', 'shadowingRoof', press, release, 170));
         return side + ' roof shade toggle requested';
     }
+    updateAmbient(source, value) {
+        const { lights, lighting } = this.state;
+        lighting[source] = value;
+        lights.ambient = lighting.direct == null ? lighting.interior : lighting.direct;
+        this.touch();
+    }
+    cancelLighting() {
+        if (this.request && this.request.label === 'Lighting') this.cancel('Lighting request cancelled.');
+    }
+    async lightingProxy(names) {
+        // Wait only for this tap, never queue a command across page changes.
+        for (let n = 0; n <= 10; n++) {
+            this.check();
+            for (const name of names) {
+                if (this.lightChecks[name] && this.lightChecks[name]()) return name;
+            }
+            if (n === 10 || names.every(k => !this.lightChecks[k] && this.state.lighting[k] !== 'Checking')) break;
+            await this.wait(100);
+        }
+        throw new Error(names.includes('comfort') ? 'Ambient lighting is not available.' :
+            'Reading and interior lights are not available. No request sent.');
+    }
     async setLight(which, enable) {
         if (!['left', 'right', 'cabin', 'ambient'].includes(which) || typeof enable !== 'boolean') {
             throw new Error('Choose a light and on or off');
         }
-        await this.operation('Lighting', () => {
-            if (which === 'ambient') return this.signals.set(this.require('ambientLight'), 'ambientLightActive', enable);
-            const proxy = this.require('flexLight');
+        await this.operation('Lighting', async () => {
+            const { direct, interior } = this.state.lighting;
+            const routes = direct == null && interior != null ? ['comfort', 'ambientLight'] : ['ambientLight', 'comfort'];
+            const route = await this.lightingProxy(which === 'ambient' ? routes : ['flexLight']);
+            const proxy = this.require(route);
+            if (route === 'comfort') {
+                const current = await proxy.getValue(AMBIENT_STATUS, 1200).catch(() => null);
+                this.check();
+                const data = current && ambientRequest(current, enable);
+                if (!data || ambientMode(current) == null)
+                    throw new Error('Ambient settings unavailable. No changes made.');
+                return this.signals.set(this.require(route), 'ambientLightInteriorColour', data);
+            }
+            if (route === 'ambientLight') return this.signals.set(proxy, 'ambientLightActive', enable);
             if (which === 'cabin') return this.signals.set(proxy, 'interiorLightActive', enable);
             // Fire-and-forget: only coneStatusList can confirm a reading lamp changed.
             return this.signals.call(proxy, 'setReadingLight', { position: readingSeats[which], enable });

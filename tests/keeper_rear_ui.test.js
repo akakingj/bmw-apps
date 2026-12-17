@@ -45,6 +45,7 @@ async function simulate(own) {
                 left:{program:2,massage:1,heat:2,vent:0},right:{program:3,massage:2,heat:0,vent:1},
                 shades:{frontRoof:'Partly open',rearRoof:'Closed'},
                 lights:{left:false,right:true,cabin:null,ambient:true},
+                lighting:{flexLight:'Online',ambientLight:'No service',comfort:'Online'},
                 seatMotion:{active:false}, loungeSlot:null, screens:{right:'FULL_ON',focus:'RSE_SELECTION_RIGHT'}
             };
             for(const cmd of ['moveSeat','stopSeatMovement','setBlower','setClimateTemperature',
@@ -66,6 +67,7 @@ async function simulate(own) {
             if (this.refuseForget) throw Error('Cannot forget while moving');
             this.state.loungeSlot=null;
         }
+        cancelLighting() {}
         async setActive(on) {live=on;}
     }
     const imports = {
@@ -293,6 +295,11 @@ async function simulate(own) {
     await item('all0');
     assert.deepStrictEqual(calls.pop(),['shade','all','open']);
     await item('page7','lighting');
+    assert(labels.includes('No data'));
+    client.state.lights = {left:null, right:null, cabin:null, ambient:true};
+    client.state.lighting.flexLight = 'No service';
+    await item('page7','lighting-unavailable');
+    assert.strictEqual(labels.filter(label=>label==='No service').length,3);
     for (const which of ['left','right','cabin','ambient']) {
         await item(which+'On');
         assert.deepStrictEqual(calls.pop(),['setLight',which,true]);

@@ -136,6 +136,7 @@ function createRearPage(ctx, visible, redraw) {
     function navigate(index) {
         if (!usable() || index < 0 || index >= pages.length) return;
         if (page === 2) rear.stopSeatMovement().catch(report);
+        if (page === 7) rear.cancelLighting();
         clear();
         page = index;
         part = 0;
@@ -323,7 +324,16 @@ function createRearPage(ctx, visible, redraw) {
             const y=87+i*95;
             const on=s.lights[which];
             cv.text(label,32,y+51,34,T.text);
-            if (on == null) cv.text('–',398,y+51,30,T.dim,RIGHT);
+            if (on == null) {
+                const services = s.lighting;
+                let status = services.flexLight;
+                if (which === 'ambient') {
+                    status = services.ambientLight;
+                    if (services.comfort === 'Online') status = 'Online';
+                }
+                const waiting = status === 'Online' || status === 'Checking';
+                UI.fit(cv, status === 'Online' ? 'No data' : status, 408, y+49, 25, 137, waiting ? T.dim : T.amber, RIGHT);
+            }
             [false,true].forEach((value,k)=>key(cv,which+(value?'On':'Off'),428+k*182,y,178,78,
                 value?'On':'Off',()=>run(label+(value?' on':' off'),()=>rear.setLight(which,value)),on===value));
             if(i===1) UI.rule(cv,25,y+86,770);
