@@ -167,9 +167,12 @@ async function exercise(opts) {
     assert.deepStrictEqual((await exercise({...level4,level:99})).mutations,[]);
     for (const level of [0,2,4,5,6]) {
         const test = await exercise({level,assetSha:'fixture-hash-'+level,carPlay:true,noSpeed:true});
-        assert.deepStrictEqual(test.watches, []);
+        assert.deepStrictEqual(test.watches, [GONG]);
         assert.deepStrictEqual(test.playback, ['submit','accepted']);
-        assert.strictEqual(test.mutations[1][1].path, POC.replace('.wav','-'+level+'.wav'));
+        assert.deepStrictEqual(test.mutations.map(([name])=>name), ['requestGong']);
+        assert.match(test.result,/CarPlay: BMW volume/);
+        const recorded = await exercise({level,assetSha:'fixture-hash-'+level,noSpeed:true});
+        assert.strictEqual(recorded.mutations[1][1].path, POC.replace('.wav','-'+level+'.wav'));
     }
     assert.deepStrictEqual((await exercise({...level4,carPlay:true,priority:true})).mutations,[]);
     const autoNative = await exercise({level:'bmw',automatic:true,noSpeed:true});

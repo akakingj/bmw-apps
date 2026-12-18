@@ -334,7 +334,7 @@ function createRearPage(ctx, visible, redraw) {
             cv.text(label,32,y+51,34,T.text);
             if (on==null) cv.text('No data',407,y+49,25,T.dim,RIGHT);
             [false,true].forEach((value,k)=>key(cv,which+(value?'On':'Off'),428+k*182,y,178,78,
-                value?'On':'Off',()=>run(label+(value?' on':' off'),()=>rear.setLight(which,value)),on===value));
+                value?'On':'Off',()=>run(label+(value?' on':' off'),()=>rear.setLight(which,value),true),on===value));
         }
         function adjustment(name,label,y,format) {
             const n=info[name];
@@ -347,7 +347,7 @@ function createRearPage(ctx, visible, redraw) {
             cv.text(format(n),400,y+51,32,T.text,RIGHT);
             const captions=name==='colour'?['Previous','Next']:['Dimmer','Brighter'];
             captions.forEach((text,k)=>key(cv,name+k,428+k*182,y,178,78,text,
-                ()=>run(label,()=>rear.changeAmbient(name,k?1:-1)),false));
+                ()=>run(label,()=>rear.changeAmbient(name,k?1:-1),true),false));
         }
         if (roof) {
             toggle('left','Left reading light',87);

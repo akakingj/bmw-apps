@@ -153,10 +153,8 @@ async function roofAndLighting() {
     await assert.rejects(rear.roofShade('rear'), /Timeout/);
     assert.deepStrictEqual(events.pop(), ['shadowingRoof',release]);
     events.length=0;
-    await rear.setLight('left', true);
-    await rear.setLight('right', false);
-    await rear.setLight('cabin', false);
-    await rear.setLight('ambient', true);
+    for (const [which,on] of [['left',true],['right',false],['cabin',false],['ambient',true]])
+        await assert.rejects(rear.setLight(which,on),/No lighting feedback/);
     assert.deepStrictEqual(events.splice(0), [
         ['setReadingLight',{position:'DRIVER_2ND_TIER',enable:true}],
         ['setReadingLight',{position:'PASSENGER_2ND_TIER',enable:false}],
@@ -202,10 +200,11 @@ async function lightingDiscovery() {
     assert.strictEqual(lighting.flexLight, 'No service');
     assert.strictEqual(lighting.ambientLight, 'Not installed');
     rear.wait = async () => { online=true; };
-    await rear.setLight('right', true);
+    signals.read=async f=>f==='coneStatusList'?[{position:4,activeFunction:1}]:null;
+    assert.strictEqual(await rear.setLight('right', true),'BMW reports On.');
     assert.deepStrictEqual(events.pop(), ['setReadingLight',{position:'PASSENGER_2ND_TIER',enable:true}]);
     assert.strictEqual(lighting.flexLight,'Online');
-    assert.strictEqual(lights.right,null);
+    assert.strictEqual(lights.right,true);
     const flex = watches.find(s=>s.handlers.coneStatusList);
     flex.handlers.coneStatusList([{position:3,activeFunction:0},{position:4,activeFunction:1}]);
     assert.strictEqual(lights.left,false);
@@ -225,35 +224,41 @@ async function lightingDiscovery() {
         assert.strictEqual(field,'statusAmbientLightInteriorColour');
         return {...current, statusHueInteriorLighting:831};
     };
-    await rear.setLight('ambient',false);
+    await assert.rejects(rear.setLight('ambient',false), /still reports On/);
+    const unchanged = {
+        controlDynamicInteriorLighting:'SIGNAL_UNBEFUELLT', controlDynamicAmbienteInteriorLighting:'SIGNAL_UNBEFUELLT',
+        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:255,
+        controlHueInteriorLighting:4095, controlHueValueLayer1IndividualGroup:255,
+        controlHueValueLayer2IndividualGroup:255, controlHueValueLayer3IndividualGroup:255,
+        controlMenuAmbientePanoramicRoofInteriorLighting:'SIGNAL_UNBEFUELLT',
+        controlModeAmbientePanoramicRoofInteriorLighting:'SIGNAL_UNBEFUELLT'
+    };
     assert.deepStrictEqual(events.pop(), ['ambientLightInteriorColour', {
-        controlDynamicInteriorLighting:'AUS', controlDynamicAmbienteInteriorLighting:'EIN',
-        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:97,
-        controlHueInteriorLighting:831, controlHueValueLayer1IndividualGroup:10,
-        controlHueValueLayer2IndividualGroup:21, controlHueValueLayer3IndividualGroup:5,
-        controlMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_6',
-        controlModeAmbientePanoramicRoofInteriorLighting:'AUS'
+        ...unchanged,controlModeAmbientePanoramicRoofInteriorLighting:'AUS'
     }]);
     assert.strictEqual(lights.ambient,true,'request is not a confirmation');
     assert.strictEqual(lighting.brightness,97);
     assert.strictEqual(lighting.colour,6);
-    await rear.changeAmbient('brightness',1);
-    const [field, brighter]=events.pop();
-    assert.strictEqual(field,'ambientLightInteriorColour');
-    assert.strictEqual(brighter.controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting,122);
-    assert.strictEqual(brighter.controlMenuAmbientePanoramicRoofInteriorLighting,'FARBAUSWAHL_6');
-    assert.strictEqual(brighter.controlHueInteriorLighting,831);
-    assert.strictEqual(lighting.brightness,97,'wait for a BMW report');
-    signals.read = async () => ({...current,statusMenuAmbientePanoramicRoofInteriorLighting:1});
+    let reads=0;
+    signals.read = async () => ++reads<3 ? current :
+        {...current,statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:122};
+    assert.strictEqual(await rear.changeAmbient('brightness',1),'BMW reports 48%.');
+    assert.deepStrictEqual(events.pop(),['ambientLightInteriorColour',{
+        ...unchanged,controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:122
+    }]);
+    assert.strictEqual(lighting.brightness,122);
+    signals.read = async () => ({...current,statusMenuAmbientePanoramicRoofInteriorLighting:events.length?12:1});
     await rear.changeAmbient('colour',-1);
-    assert.strictEqual(events.pop()[1].controlMenuAmbientePanoramicRoofInteriorLighting,'FARBAUSWAHL_12');
+    assert.deepStrictEqual(events.pop(),['ambientLightInteriorColour',{
+        ...unchanged,controlMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_12'
+    }]);
     signals.read = async () => ({...current,statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:255});
     await assert.rejects(rear.changeAmbient('brightness',-1),/unavailable/);
     signals.read = async () => ({...current,statusMenuAmbientePanoramicRoofInteriorLighting:'INDIVIDUALMODUS'});
     await assert.rejects(rear.changeAmbient('colour',1),/unavailable/);
     signals.read = async () => ({...current,statusModeAmbientePanoramicRoofInteriorLighting:'AUS'});
     await assert.rejects(rear.changeAmbient('colour',1),/Turn on/);
-    signals.read = async () => ({statusModeAmbientePanoramicRoofInteriorLighting:'EIN'});
+    signals.read = async () => ({statusModeAmbientePanoramicRoofInteriorLighting:'SIGNAL_UNBEFUELLT'});
     await assert.rejects(rear.setLight('ambient',false), /No changes made/);
     let resolve;
     signals.read = () => new Promise(done => {resolve=done;});

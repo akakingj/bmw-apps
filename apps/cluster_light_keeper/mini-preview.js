@@ -132,16 +132,19 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             !id(src[0].sourceID) || !id(sink[0].sinkID)) throw new Error('BMW overlay audio is unavailable');
         const source = src[0].sourceID, front = sink[0].sinkID;
         const names = new Map(sources.map(x => [x.sourceID,x.name]));
-        // A manual test should play the chosen recording over CarPlay music.
-        // Automatic cues still use BMW's own mix, and calls/alerts take priority.
-        const preferBmw = rows => automatic && rows.some(row => active(row) && row.sinkID === front &&
+        // Preview the same route as an automatic cue. Opening the recording
+        // overlay over CarPlay can lower the music, even for one short test.
+        const preferBmw = rows => rows.some(row => active(row) && row.sinkID === front &&
             /^carplay/i.test(names.get(row.sourceID) || ''));
         const competing = rows => rows.some(row => active(row) && !ours(row) &&
             (row.sourceID === source || (row.sinkID === front && PRIORITY.test(names.get(row.sourceID) || ''))));
         const before = await links();
         if (!safe()) return 'Playback cancelled.';
         if (competing(before)) return 'Audio is busy. Try again shortly.';
-        if (preferBmw(before)) return await bmwPoc(ctx, safe, sleep, options);
+        if (preferBmw(before)) {
+            const reply = await bmwPoc(ctx, safe, sleep, options);
+            return 'CarPlay: BMW volume. ' + reply;
+        }
         const grant = await sig.call(am,'connect',{sourceID:source,sinkID:front},T);
         if (!amOK(grant) || !id(connID(grant)) || before.some(c => active(c) && connID(c) === connID(grant)))
             throw new Error('BMW did not grant a new overlay connection');

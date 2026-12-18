@@ -129,7 +129,7 @@ function statusPage(cv, s, level, setLevel, test, testing, message) {
     UI.rule(cv,984,402,585);
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
     const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic POC unavailable. You can still test the gong.' :
-        level === 'bmw' ? 'BMW controls the volume. Press Test gong to listen.' : 'Recorded POC. A test may briefly lower music volume.';
+        level === 'bmw' ? 'BMW controls volume. Sound settings > Volume settings > Gong' : 'Recorded POC. CarPlay uses BMW volume for tests and green lights.';
     UI.lines(cv, message || hint,996,448,27,565,message ? T.text : s.gong==='ready'? T.text : gong[1]);
 }
 

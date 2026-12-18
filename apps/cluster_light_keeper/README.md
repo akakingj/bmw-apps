@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.11** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.12** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.11 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.12 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -14,7 +14,7 @@ On **Shades**, use the door and rear window controls or the two separate **Panor
 
 On **Lighting**, the left and right reading lights and interior light switches appear when BMW FlexLight is online. If it is unavailable, use the physical roof switches. The app checks for the service while open. The rear cabin illustration is generated artwork.
 
-Ambient lighting can also use BMW Smart Interior. With FlexLight offline and ambient lighting on, **Dimmer / Brighter** and **Previous / Next** adjust brightness and numbered BMW colour presets when the car reports those settings. Individual and drive-mode colours are left alone. Each adjustment reads the latest settings first. Only reported values are displayed; a request alone does not confirm the change.
+Ambient lighting can also use BMW Smart Interior. With FlexLight offline and ambient lighting on, **Dimmer / Brighter** and **Previous / Next** adjust brightness and numbered BMW colour presets when the car reports those settings. Individual and drive-mode colours are left alone. Each adjustment reads the latest settings first. The app reads the requested setting back and reports a mismatch or missing feedback. BMW reports configuration, not measured light output. The comfort request leaves unrelated fields at their no-change defaults.
 
 On **Climate**, the large numbers show the rear settings. **Set 22°C** is a shortcut for that side. **Sync** asks BMW to mirror the front climate settings at the rear.
 
@@ -88,7 +88,7 @@ The default **BMW** mode requests a single POC from the BMW gong player instead 
 
 Open **Green light**. Select **BMW**, **Original**, **+2**, **+4**, **+5** or **+6 dB**, then press **Test gong**. Each selection is saved for the next green light. The iDrive bar can also cycle through the choices and run the test. A request without a playback confirmation does not prove that the gong sounded.
 
-Manual previews need no gear or speed reading. You can test recorded levels while CarPlay music is playing; BMW may briefly lower the music during the preview. Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues still require a fresh low-speed reading and use the native BMW gong during CarPlay playback. If Cockpit Tools cannot submit a cue, Cluster Functions can still use its existing gong.
+Manual previews need no gear or speed reading. With a CarPlay audio connection, Test gong follows the automatic cue and uses native BMW volume instead of opening an overlay. Switch away from CarPlay to compare the recorded levels. The native gong request has no per-cue gain parameter. Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues still require a fresh low-speed reading and use the native BMW gong during CarPlay playback. If Cockpit Tools cannot submit a cue, Cluster Functions can still use its existing gong.
 
 Original uses the verified POC recording from the head unit. Boosts describe the change in recording RMS level, not measured cabin loudness. They preserve the attack, peak and duration. Cockpit Tools does not edit BMW's sound bank or the car's volume settings.
 

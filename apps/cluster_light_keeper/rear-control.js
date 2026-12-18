@@ -38,8 +38,7 @@ function roofPosition(front, position, error) {
     if (position === (front ? 'SOS_NICHT_GEOEFFNET' : 'GESCHLOSSEN')) return 'Closed';
     return null;
 }
-// G12 Smart Interior changes one setting at a time in a freshly read colour record.
-// The double i in the dynamic status field is part of the BMW schema.
+// Smart Interior supplies settings, not measured illumination.
 const AMBIENT_STATUS = 'statusAmbientLightInteriorColour';
 function ambientMode(v) {
     const m = v && v.statusModeAmbientePanoramicRoofInteriorLighting;
@@ -59,20 +58,20 @@ function ambientSettings(v) {
         colour: Number.isInteger(colour) && colour >= 1 && colour <= 12 ? colour : null
     };
 }
-function ambientRequest(v, enable) {
-    const data = {
-        controlDynamicInteriorLighting: v.statusDynamicInteriorLighting,
-        controlDynamicAmbienteInteriorLighting: v.statusDynamicAmbienteIinteriorLighting,
-        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:
-            v.statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting,
-        controlHueInteriorLighting: v.statusHueInteriorLighting,
-        controlHueValueLayer1IndividualGroup: v.statusHueValueLayer1IndividualGroup,
-        controlHueValueLayer2IndividualGroup: v.statusHueValueLayer2IndividualGroup,
-        controlHueValueLayer3IndividualGroup: v.statusHueValueLayer3IndividualGroup,
-        controlMenuAmbientePanoramicRoofInteriorLighting: v.statusMenuAmbientePanoramicRoofInteriorLighting,
-        controlModeAmbientePanoramicRoofInteriorLighting: enable ? 'EIN' : 'AUS'
+// ComfortFunctionIuK defaults mean no change. Do not copy the other
+// eight reported attributes back into a single-setting request.
+function ambientRequest() {
+    return {
+        controlDynamicInteriorLighting: 'SIGNAL_UNBEFUELLT',
+        controlDynamicAmbienteInteriorLighting: 'SIGNAL_UNBEFUELLT',
+        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting: 255,
+        controlHueInteriorLighting: 4095,
+        controlHueValueLayer1IndividualGroup: 255,
+        controlHueValueLayer2IndividualGroup: 255,
+        controlHueValueLayer3IndividualGroup: 255,
+        controlMenuAmbientePanoramicRoofInteriorLighting: 'SIGNAL_UNBEFUELLT',
+        controlModeAmbientePanoramicRoofInteriorLighting: 'SIGNAL_UNBEFUELLT'
     };
-    return Object.keys(data).every(k => data[k] != null) ? data : null;
 }
 const readingSeats = { left: 'DRIVER_2ND_TIER', right: 'PASSENGER_2ND_TIER' };
 function readingLight(list, side) {
@@ -676,48 +675,94 @@ class RearControl {
     async changeAmbient(setting, step) {
         if (!['brightness','colour'].includes(setting) || (step !== -1 && step !== 1))
             throw new Error('Choose a lighting adjustment.');
-        return this.operation('Lighting', async () => {
+        let result;
+        await this.operation('Lighting', async () => {
             const route = await this.lightingProxy(['comfort']);
-            return this.writeAmbient(route, setting, step);
+            result = await this.writeAmbient(route, setting, step);
         });
+        return result;
+    }
+    async readLight(route, which) {
+        const proxy=this.require(route);
+        const field=route==='comfort' ? AMBIENT_STATUS : which==='ambient' ? 'ambientLightActive' :
+            which==='cabin' ? 'interiorLightActive' : 'coneStatusList';
+        const raw=await proxy.getValue(field,700).catch(()=>null);
+        this.check();
+        if (!this.lightChecks[route]()) throw new Error('Lighting disconnected. Setting not confirmed.');
+        if (route==='comfort') {
+            if (ambientMode(raw)==null) return null;
+            this.updateAmbient('interior',raw);
+            return which==='ambient' ? ambientMode(raw) : ambientSettings(raw)[which];
+        }
+        const value=which==='left' || which==='right' ? readingLight(raw,which) :
+            typeof raw==='boolean' ? raw : null;
+        if (value!=null) {
+            if (which==='ambient') this.updateAmbient('direct',value);
+            else { this.state.lights[which]=value; this.touch(); }
+        }
+        return value;
+    }
+    async confirmLight(route, which, target) {
+        const display=n=>typeof n==='boolean' ? (n?'On':'Off') :
+            which==='brightness' ? Math.round(n*100/254)+'%' : 'preset '+n;
+        let actual=null;
+        for (const delay of [120,350]) {
+            await this.wait(delay);
+            actual=await this.readLight(route,which);
+            if (actual===target) break;
+        }
+        const detail=route+' '+which+' requested '+display(target)+'; read '+(actual==null?'unknown':display(actual));
+        if (this.log && this.log.info) this.log.info('Lighting: '+detail);
+        if (actual==null) throw new Error('No lighting feedback from BMW. Change not confirmed.');
+        if (actual!==target) throw new Error('BMW still reports '+display(actual)+' after requesting '+display(target)+'.');
+        return 'BMW reports '+display(actual)+'.';
     }
     async writeAmbient(route, setting, value) {
         const current = await this.require(route).getValue(AMBIENT_STATUS, 1200).catch(() => null);
         this.check();
         const on = ambientMode(current);
-        const data = current && ambientRequest(current, setting === 'mode' ? value : on);
-        if (!data || on == null) throw new Error('Ambient settings unavailable. No changes made.');
-        if (setting !== 'mode') {
+        if (on == null) throw new Error('Ambient settings unavailable. No changes made.');
+        const data = ambientRequest();
+        let target=value;
+        if (setting==='mode') {
+            data.controlModeAmbientePanoramicRoofInteriorLighting=value?'EIN':'AUS';
+        } else {
             if (!on) throw new Error('Turn on ambient lighting first.');
             const n = ambientSettings(current)[setting];
             if (n == null) throw new Error('Setting unavailable. No changes made.');
             if (setting === 'brightness') {
-                const next = Math.max(0, Math.min(254, n + value * 25));
-                if (next === n) throw new Error(value > 0 ? 'Maximum brightness' : 'Minimum brightness');
-                data.controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting = next;
+                target = Math.max(0, Math.min(254, n + value * 25));
+                if (target === n) throw new Error(value > 0 ? 'Maximum brightness' : 'Minimum brightness');
+                data.controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting = target;
             } else {
-                data.controlMenuAmbientePanoramicRoofInteriorLighting = 'FARBAUSWAHL_' + (1 + (n - 1 + value + 12) % 12);
+                target=1+(n-1+value+12)%12;
+                data.controlMenuAmbientePanoramicRoofInteriorLighting = 'FARBAUSWAHL_' + target;
             }
         }
         if (!this.lightChecks[route]()) throw new Error('Lighting disconnected. No changes made.');
-        return this.signals.set(this.require(route), 'ambientLightInteriorColour', data);
+        await this.signals.set(this.require(route), 'ambientLightInteriorColour', data, 1500);
+        return this.confirmLight(route, setting==='mode'?'ambient':setting, target);
     }
     async setLight(which, enable) {
         if (!['left', 'right', 'cabin', 'ambient'].includes(which) || typeof enable !== 'boolean') {
             throw new Error('Choose a light and on or off');
         }
+        let result;
         await this.operation('Lighting', async () => {
             const { direct, interior } = this.state.lighting;
             const routes = direct == null && interior != null ? ['comfort', 'ambientLight'] : ['ambientLight', 'comfort'];
             const route = await this.lightingProxy(which === 'ambient' ? routes : ['flexLight']);
-            if (route === 'comfort') return this.writeAmbient(route, 'mode', enable);
+            if (route === 'comfort') {
+                result=await this.writeAmbient(route,'mode',enable);
+                return;
+            }
             const proxy = this.require(route);
-            if (route === 'ambientLight') return this.signals.set(proxy, 'ambientLightActive', enable);
-            if (which === 'cabin') return this.signals.set(proxy, 'interiorLightActive', enable);
-            // Fire-and-forget: only coneStatusList can confirm a reading lamp changed.
-            return this.signals.call(proxy, 'setReadingLight', { position: readingSeats[which], enable });
+            if (route === 'ambientLight') await this.signals.set(proxy, 'ambientLightActive', enable);
+            else if (which === 'cabin') await this.signals.set(proxy, 'interiorLightActive', enable);
+            else await this.signals.call(proxy, 'setReadingLight', { position: readingSeats[which], enable });
+            result=await this.confirmLight(route,which,enable);
         });
-        return 'Light ' + (enable ? 'on' : 'off') + ' requested';
+        return result;
     }
     async shade(which, direction) {
         const release = { operationSwitchRLHSunBlind: 'KEINE_ANGABE', operationSwitchRearWindowBlindSunBlind: 'KEINE_ANGABE',
