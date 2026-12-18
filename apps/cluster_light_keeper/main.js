@@ -41,8 +41,6 @@ const UI = require('./interface');
 const { T } = UI;
 const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true };
 const SWITCH = [false, true];
-const GONG_LEVELS = ['bmw', 0, 2, 4, 5, 6];
-function levelName(n) { return n === 'bmw' ? 'BMW' : n === 0 ? 'Original' : '+' + n + ' dB'; }
 const FIELDS = [
     ['enabled', 'Cluster display', SWITCH, ['Off', 'On']],
     ['feather', 'Map edge blend', [40, 64, 96, 128], ['40 px', '64 px', '96 px', '128 px']],
@@ -84,33 +82,19 @@ function displayState(status, cfg) {
     return ['Waiting for the next check', T.amber, 'The check can take up to 40 seconds.'];
 }
 
-function statusPage(cv, s, level, setLevel, test, testing, message) {
+function statusPage(cv, s, test, testing, message) {
     const view = Object.prototype.hasOwnProperty.call(PHASES, s.phase) ? PHASES[s.phase] : WAITING;
     const saved = s.phase === 'watching' && s.pinned;
     UI.panel(cv,346,0,609,520);
-    cv.text('Gong volume',381,48,36,T.text);
-    UI.speaker(cv,894,36,testing ? T.orange : T.dim);
-    const selected = GONG_LEVELS.indexOf(level);
-    GONG_LEVELS.forEach((value,i) => {
-        const y=70+i*61, on=i===selected;
-        if(on) UI.highlight(cv,346,y,608,61);
-        else if(i!==selected+1) UI.rule(cv,358,y,582);
-        cv.arc(399,y+31,11,13.4,0,360,on ? T.text : '#c1c4c6');
-        if(on) cv.circle(399,y+31,7,T.orange);
-        cv.text(levelName(value),436,y+42,33,T.text);
-        if (i===0) cv.text('Vehicle setting',910,y+40,26,on ? T.text : T.dim,UI.RIGHT);
-        else {
-            for(let k=0;k<5;k++) {
-                const h=7+k*5;
-                cv.fillRect(786+26*k,y+44-h,21,h,k<i ? (on?T.orange:'#b3bac1') : '#141719');
-            }
-        }
-        if(cv.own && !testing) cv.target(347,y,606,61,()=>setLevel(value),'GONG:'+value,1);
-    });
-    if (selected !== 5) UI.rule(cv,358,436,582);
-    cv.quad([[390,463],[413,478],[390,493],[390,478]],testing ? T.dim : T.orange);
-    cv.text(testing ? 'Playing test...' : 'Test gong',436,490,34,testing ? T.dim : T.text);
-    if(cv.own && !testing) cv.target(347,437,606,82,test,'TEST',1);
+    cv.text('Green light alert',381,59,39,T.text);
+    UI.speaker(cv,894,45,testing ? T.orange : T.dim);
+    UI.rule(cv,362,87,575);
+    cv.text('BMW gong',381,152,36,T.text);
+    UI.lines(cv,'Plays once when Cluster Functions detects a green light.',381,207,30,518,T.dim);
+    UI.keyFace(cv,375,309,551,103,false);
+    cv.quad([[415,345],[439,361],[415,377],[415,361]],testing ? T.dim : T.orange);
+    cv.text(testing ? 'Playing test...' : 'Test gong',469,374,36,testing ? T.dim : T.text);
+    if(cv.own && !testing) cv.target(375,309,551,103,test,'TEST',1);
 
     // The car and light here illustrate the configuration; no live signal feed.
     UI.intersection(cv,saved);
@@ -128,8 +112,8 @@ function statusPage(cv, s, level, setLevel, test, testing, message) {
     }
     UI.rule(cv,984,402,585);
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
-    const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic POC unavailable. You can still test the gong.' :
-        level === 'bmw' ? 'BMW controls volume. Sound settings > Volume settings > Gong' : 'Recorded POC. CarPlay uses BMW volume for tests and green lights.';
+    const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic gong unavailable. You can still test the gong.' :
+        'BMW gong ready. Restart Cluster Functions after an update.';
     UI.lines(cv, message || hint,996,448,27,565,message ? T.text : s.gong==='ready'? T.text : gong[1]);
 }
 
@@ -178,18 +162,9 @@ mgu.run({start(ctx) {
     const ui = ctx.ui;
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
-    let level = ctx.settings.get('gongMode');
-    if (!GONG_LEVELS.includes(level)) level = 'bmw';
     let testing = false, generation = 0, message = '', until = 0;
     let page = 'status', barPage = '', power = null, rear = null;
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
-    function setLevel(value) {
-        if (page !== 'status' || testing || !visible() || level === value) return;
-        level = value;
-        ctx.settings.set('gongMode', value);
-        message = '';
-        dirty = true;
-    }
     async function testGong() {
         if (page !== 'status' || testing || !visible()) return;
         testing = true;
@@ -198,11 +173,10 @@ mgu.run({start(ctx) {
         const ticket = ++generation;
         const cancelled = () => generation !== ticket || page !== 'status' || !visible();
         try {
-            const clips = readStatus().clips || {};
-            const reply = await audio.preview(ctx, cancelled, undefined, undefined, {level, assetSha:clips[level]});
+            const reply = await audio.preview(ctx, cancelled);
             message = cancelled() ? '' : reply;
         } catch (_) {
-            message = cancelled() ? '' : 'Test unavailable. Check that the Keeper helper is installed.';
+            message = cancelled() ? '' : 'BMW gong unavailable.';
         } finally {
             until = Date.now() + 6000;
             testing = false;
@@ -265,7 +239,6 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_CABIN', () => page === 'rear' && rear.native('back'));
     ui.onClick('BTN_STOP', () => page === 'rear' && rear.native('stop'));
     ctx.onTouch((phase,x,y) => page === 'rear' && rear.onTouch(phase,x,y));
-    ui.onClick('BTN_GONG', () => setLevel(GONG_LEVELS[(GONG_LEVELS.indexOf(level) + 1) % GONG_LEVELS.length]));
     ui.onClick('BTN_TEST', testGong);
     ui.onClick('BTN_PREV', () => move(-1));
     ui.onClick('BTN_NEXT', () => move(1));
@@ -283,7 +256,7 @@ mgu.run({start(ctx) {
         });
     }
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
-    for (const id of ['BTN_VIEW', 'BTN_GONG', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
+    for (const id of ['BTN_VIEW', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
@@ -321,7 +294,7 @@ mgu.run({start(ctx) {
             barPage = barKey;
             // Keep the fallback button set current even when the native
             // bar is hidden. The runtime defers those writes until handoff.
-            for (const id of ['BTN_GONG', 'BTN_TEST']) ui.visible(id, page === 'status');
+            ui.visible('BTN_TEST', page === 'status');
             for (const id of controls) ui.visible(id, hasControls);
             ui.visible('BTN_CABIN', !!subpage);
             ui.visible('BTN_STOP', subpage === 2);
@@ -334,13 +307,12 @@ mgu.run({start(ctx) {
             for (const id of controls) ui.enabled(id, hasControls);
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
-        ui.enabled('BTN_GONG', page === 'status' && !testing);
         ui.enabled('BTN_TEST', page === 'status' && !testing);
         if (!subpage && !monitor) UI.menu(cv, page, selectPage);
         if (isRear) rear.render(cv);
         else if (page === 'power') power.render(cv);
         else if (page === 'display') settingsPage(cv, cfg, status, cursor, focus, change);
-        else statusPage(cv, status, level, setLevel, testGong, testing, message);
+        else statusPage(cv, status, testGong, testing, message);
         return ui.image('MAIN_GFX', cv);
     });
 }});

@@ -277,7 +277,7 @@ function maintainGong(p,t,stable,apply,mini) {
 }
 // Only a real Keeper installation may opt in. Never take a path, identifier,
 // code fragment or diagnostic command from the app's settings.
-function displaySettings(p) {
+function keeperPackage(p) {
     const reg = json(path.join(path.dirname(p.registry), 'cluster_light_keeper.json'), true);
     if (!reg) return null;
     const uid = Number(reg.value.userId);
@@ -285,6 +285,12 @@ function displaySettings(p) {
     const home = path.join(p.oap, 'oap_' + uid);
     const pkg = json(path.join(home, 'source', 'package.json'));
     if (pkg.value.name !== 'cluster_light_keeper') throw new Error('Unexpected Keeper package');
+    return { home, uid, version: pkg.value.version };
+}
+function displaySettings(p) {
+    const pkg = keeperPackage(p);
+    if (!pkg) return null;
+    const { home, uid } = pkg;
     const file = json(path.join(home, 'data', 'settings.json'), true);
     if (!file) return null;
     if (process.platform !== 'win32' && ![uid, 12201].includes(file.st.uid)) throw new Error('Bad Keeper settings owner');
@@ -374,7 +380,12 @@ function run(p, ops) {
     const display=displayCheck(p,t,()=>stableInstall(false));
     let clips;
     if (p.tool === '/var/opt/mgu-cluster-light-keeper' && stableInstall(false)) {
-        try { clips = require('./poc-asset').preparePreviews(); }
+        try {
+            // Only older Store builds have a recorded preview selector.
+            const pkg = keeperPackage(p);
+            if (pkg && /^0\.(?:[2-5]\.\d+|6\.(?:\d|1[0-2]))$/.test(pkg.version))
+                clips = require('./poc-asset').preparePreviews();
+        }
         catch (_) { /* A missing sound bank must not block native playback or profile protection. */ }
     }
     const report=(phase,pinned,details)=>{

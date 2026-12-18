@@ -51,8 +51,9 @@ function screen(own, saved, savedLevel) {
         fs: {statSync: () => ({size: 250}), readFileSync: () => JSON.stringify(status)},
         './kit/mgu': {run: app => app.start(ctx)},
         './interface': require(app + 'interface'),
-        './mini-preview': {preview(ctx, cancelled, verify, sleep, options) {
-            tests.push({level:options.level, sha:options.assetSha, cancelled});
+        './mini-preview': {preview(ctx, cancelled) {
+            assert.strictEqual(arguments.length, 2);
+            tests.push({cancelled});
             return Promise.resolve('Requested');
         }},
     };
@@ -134,11 +135,11 @@ assert(!pending.shows('Profile protected') && pending.shows('Gong unavailable'))
 pending.preview('keeper-waiting');
 
 const ui = screen(true);
-assert(ui.shows('Profile protected') && ui.shows('BMW controls') && ui.shows('Green 2, red 0'));
+assert(ui.shows('Profile protected') && ui.shows('BMW gong') && ui.shows('Green 2, red 0'));
 ui.preview('keeper-status');
 assert(ui.shows('Test gong') && !ui.shows('Park'));
-for (const n of [0,2,4,5,6,'bmw']) ui.press('GONG:' + n);
-assert.deepStrictEqual(ui.levels, [0,2,4,5,6,'bmw']);
+assert(!declared.includes('BTN_GONG') && !ui.shows('dB'));
+assert(!ui.frame.targets.some(t => t.key.startsWith('GONG:')));
 ui.press('DISPLAY');
 ui.press('enabled:false');
 assert.strictEqual(ui.writes.length, 0, 'opening settings does not enable display changes');
@@ -173,11 +174,9 @@ for (const [reason, label] of [['version', 'not supported'], ['files', 'Files do
 ui.press('enabled:false');
 assert.strictEqual(ui.writes[7].enabled, false);
 ui.press('STATUS');
-assert(ui.shows('BMW controls'));
-ui.press('GONG:6');
+assert(ui.shows('BMW gong'));
 ui.press('TEST');
-assert.strictEqual(ui.tests[0].level, 6);
-assert.strictEqual(ui.tests[0].sha, 'verified');
+assert.deepStrictEqual(ui.levels, []);
 ui.ctx.notify('MAIN',false);
 ui.ctx.notify('MAIN',true);
 assert(ui.tests[0].cancelled());
@@ -186,16 +185,13 @@ const native = screen(false, {enabled: 'true', x: 300, feather: 999, speed: 'hug
 const parked = screen(false, defaults, 0);
 parked.press('BTN_TEST');
 parked.press('BTN_TEST');
-assert.deepStrictEqual(parked.tests.map(t=>t.level), [0]);
+assert.strictEqual(parked.tests.length,1);
+assert.deepStrictEqual(parked.levels,[]);
 assert.strictEqual(parked.enabled.BTN_TEST, false);
-native.press('BTN_GONG');
-assert(native.shows('Recorded POC'));
 assert.strictEqual(native.enabled.BTN_CHANGE, false);
-assert(native.shown.BTN_GONG && !native.shown.BTN_CHECK);
+assert(native.shown.BTN_TEST && !native.shown.BTN_CHECK);
 native.press('BTN_VIEW');
-assert(!native.shown.BTN_GONG && native.shown.BTN_CHANGE);
-native.press('BTN_GONG');
-assert.deepStrictEqual(native.levels, [0]);
+assert(!native.shown.BTN_TEST && native.shown.BTN_CHANGE);
 native.press('BTN_NEXT');
 native.press('BTN_CHANGE');
 assert.deepStrictEqual(native.writes[0], Object.assign({}, defaults, {feather: 64}));

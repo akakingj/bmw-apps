@@ -319,55 +319,36 @@ function createRearPage(ctx, visible, redraw) {
     let lightLayout = '';
     function lighting(cv,s) {
         cabin(cv);
-        const info=s.lighting;
-        const roof=info.flexLight==='Online';
-        const ambient=info.ambientLight==='Online' || info.comfort==='Online';
-        const adjust=info.comfort==='Online' && info.interior===true && s.lights.ambient===true;
-        const layout=[roof,ambient,adjust && info.brightness!=null,adjust && info.colour!=null].join(':');
-        // If a provider appears or disappears, the rotary action list changes.
-        if (lightLayout!==layout) {
-            selected=0;
-            lightLayout=layout;
+        const online = s.lighting.flexLight === 'Online';
+        const sides = ['left', 'right'];
+        const available = side => online && typeof s.lights[side] === 'boolean';
+        const layout = sides.map(available).join(':');
+        if (lightLayout !== layout) {
+            selected = 0;
+            lightLayout = layout;
         }
-        function toggle(which,label,y) {
-            const on=s.lights[which];
+        const checking = s.lighting.flexLight === 'Checking';
+        sides.forEach((side,i) => {
+            const y = 87 + i*192;
+            const name = i ? 'Right' : 'Left';
+            const label = name + ' reading light';
             cv.text(label,32,y+51,34,T.text);
-            if (on==null) cv.text('No data',407,y+49,25,T.dim,RIGHT);
-            [false,true].forEach((value,k)=>key(cv,which+(value?'On':'Off'),428+k*182,y,178,78,
-                value?'On':'Off',()=>run(label+(value?' on':' off'),()=>rear.setLight(which,value),true),on===value));
-        }
-        function adjustment(name,label,y,format) {
-            const n=info[name];
-            cv.text(label,32,y+51,34,T.text);
-            if (!adjust || n==null) {
-                const off=s.lights.ambient===false;
-                cv.text(off?'Lighting off':'Unavailable',768,y+50,29,T.dim,RIGHT);
-                return;
+            if (available(side)) {
+                [false,true].forEach((value,k) => key(cv,side+(value?'On':'Off'),428+k*182,y,178,78,
+                    value?'On':'Off',()=>run(label+(value?' on':' off'),()=>rear.setLight(side,value),true),
+                    s.lights[side]===value));
+            } else {
+                cv.text(checking?'Checking…':'Roof switch',768,y+50,30,T.dim,RIGHT);
             }
-            cv.text(format(n),400,y+51,32,T.text,RIGHT);
-            const captions=name==='colour'?['Previous','Next']:['Dimmer','Brighter'];
-            captions.forEach((text,k)=>key(cv,name+k,428+k*182,y,178,78,text,
-                ()=>run(label,()=>rear.changeAmbient(name,k?1:-1),true),false));
-        }
-        if (roof) {
-            toggle('left','Left reading light',87);
-            toggle('right','Right reading light',182);
-            toggle('cabin','Interior lights',277);
-            hint='Reading lights are in the rear. Interior and ambient lighting apply to the whole cabin.';
-        } else {
-            cv.text('Reading and interior lights',32,137,32,T.text);
-            cv.text(info.flexLight==='Checking'?'Checking…':'Roof switches',768,137,30,T.dim,RIGHT);
-            UI.rule(cv,25,172,770);
-            adjustment('brightness','Brightness',182,n=>Math.round(n*100/254)+'%');
-            adjustment('colour','Colour preset',277,n=>String(n));
-            hint='Use the roof switches for reading and interior lights.';
-        }
-        if (ambient) toggle('ambient','Ambient lighting',372);
-        else {
-            cv.text('Ambient lighting',32,423,34,T.text);
-            cv.text([info.ambientLight,info.comfort].includes('Checking')?'Checking…':'Unavailable',768,423,29,T.dim,RIGHT);
-        }
-        UI.rule(cv,25,362,770);
+            UI.rule(cv,32,y+86,756);
+            cv.text(name+' courtesy light',32,y+148,34,T.text);
+            const mode = online ? s.lights[side+'Courtesy'] : null;
+            cv.text(mode == null ? 'Roof switch' : (mode?'On':'Off')+'   /   Roof switch',768,y+147,30,T.dim,RIGHT);
+            if (!i) UI.rule(cv,0,y+182,820);
+        });
+        hint = checking ? 'Checking rear reading lights…' : sides.some(available)
+            ? 'Use the overhead switches for the courtesy lights.'
+            : 'Rear lamps unavailable in iDrive. Use the switches above the rear seats.';
     }
 
     function screens(cv,s) {

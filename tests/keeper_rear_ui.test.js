@@ -44,12 +44,12 @@ async function simulate(own) {
                 climate:{left:21.5,right:23,blower:4,on:true,auto:false,sync:true},
                 left:{program:2,massage:1,heat:2,vent:0},right:{program:3,massage:2,heat:0,vent:1},
                 shades:{frontRoof:'Partly open',rearRoof:'Closed'},
-                lights:{left:false,right:true,cabin:null,ambient:true},
-                lighting:{flexLight:'Online',ambientLight:'No service',comfort:'Online'},
+                lights:{left:false,right:true,leftCourtesy:true,rightCourtesy:false},
+                lighting:{flexLight:'Online'},
                 seatMotion:{active:false}, loungeSlot:null, screens:{right:'FULL_ON',focus:'RSE_SELECTION_RIGHT'}
             };
             for(const cmd of ['moveSeat','stopSeatMovement','setBlower','setClimateTemperature',
-                'remote','setMassage','shade','roofShade','changeAmbient','setLight','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
+                'remote','setMassage','shade','roofShade','setLight','setSeatClimate','recallSeatMemory','storeSeatMemory']) {
                 this[cmd]=async (...args) => {assert(live);calls.push([cmd,...args]);};
             }
         }
@@ -115,7 +115,7 @@ async function simulate(own) {
     await click('REAR','overview');
     assert(live && !calls.length);
     if(!own){
-        assert(shown.BTN_NEXT && !shown.BTN_CHECK && !shown.BTN_GONG);
+        assert(shown.BTN_NEXT && !shown.BTN_CHECK && !shown.BTN_TEST);
         await click('NEXT');
         await click('CHANGE');
         assert(shown.BTN_STOP && shown.BTN_CABIN);
@@ -295,40 +295,27 @@ async function simulate(own) {
     await item('all0');
     assert.deepStrictEqual(calls.pop(),['shade','all','open']);
     await item('page7','lighting');
-    assert(labels.includes('No data'));
-    for (const which of ['left','right','cabin']) {
+    assert(labels.includes('Left courtesy light') && labels.includes('Right courtesy light'));
+    assert(!frame.targets.some(t=>/^REAR:(ambient|brightness|colour|cabin|.*Courtesy)/.test(t.key)));
+    for (const which of ['left','right']) {
         await item(which+'On');
         assert.deepStrictEqual(calls.pop(),['setLight',which,true]);
         await item(which+'Off');
         assert.deepStrictEqual(calls.pop(),['setLight',which,false]);
     }
-    client.state.lights = {left:null, right:null, cabin:null, ambient:true};
-    Object.assign(client.state.lighting,{interior:true,brightness:127,colour:6});
+    const oldAction=find('REAR:rightOn').run;
     client.state.lighting.flexLight = 'No service';
     await item('page7','lighting-unavailable');
-    assert(labels.includes('Roof switches') && labels.includes('50%'));
+    assert(labels.includes('Roof switch'));
     assert(!frame.targets.some(t=>/^REAR:(left|right|cabin)(On|Off)$/.test(t.key)));
-    await item('brightness1');
-    assert.deepStrictEqual(calls.pop(), ['changeAmbient','brightness',1]);
-    await item('colour0');
-    assert.deepStrictEqual(calls.pop(), ['changeAmbient','colour',-1]);
-    await item('ambientOff');
-    assert.deepStrictEqual(calls.pop(),['setLight','ambient',false]);
-    client.state.lights.ambient=false;
-    await item('page7');
-    assert(!frame.targets.some(t=>/^REAR:(brightness|colour)/.test(t.key)));
-    await item('ambientOn');
-    assert.deepStrictEqual(calls.pop(),['setLight','ambient',true]);
-    client.state.lights.ambient=true;
-    await item('page7');
-    const oldAction=find('REAR:colour1').run;
-    client.state.lighting.flexLight='Online';
-    await item('page7');
-    assert(labels.includes('Left reading light'));
-    assert(!frame.targets.some(t=>t.key==='REAR:colour1'));
     const count=calls.length;
     await oldAction();
     assert.strictEqual(calls.length,count);
+    client.state.lighting.flexLight='Online';
+    client.state.lights.left=null;
+    await item('page7');
+    assert(!frame.targets.some(t=>t.key==='REAR:leftOn'));
+    assert(find('REAR:rightOn'));
     await item('page6','screens');
     await item('left');
     await item('remoteUp');

@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
   "description": "G12 rear climate, seats, massage, shades, lights and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
-  "version": "0.6.12",
+  "version": "0.6.13",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.12"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.13"},
   "signals": {
     "de.bmw.infotainment.climate.Climate": {
       "_instances": "1",
@@ -38,8 +38,6 @@
       "seatMassageRR": "w",
       "adjustmentLumbarRL": "w",
       "adjustmentLumbarRR": "w",
-      "ambientLightInteriorColour": "w",
-      "statusAmbientLightInteriorColour": "rs",
       "statusSeatMassageRL": "rs",
       "statusSeatMassageRR": "rs",
       "_optional": "Rear control: ComfortFunctionIuK"
@@ -71,14 +69,8 @@
     "de.bmw.body.interiorillumination.flexlight.FlexLight": {
       "_instances": "1",
       "_methods": ["setReadingLight"],
-      "interiorLightActive": "rws",
       "coneStatusList": "rs",
-      "_optional": "Rear control: cabin and reading lights"
-    },
-    "de.bmw.body.interiorillumination.AmbientLight": {
-      "_instances": "1",
-      "ambientLightActive": "rws",
-      "_optional": "Rear control: ambient light"
+      "_optional": "Rear control: rear overhead reading lights"
     },
     "com.harman.infotainment.systeminfrastructure.seatcommandproxy.seatcommandproxy.SeatCommandProxyCtrl": {
       "_instances": "Inst1",
@@ -142,15 +134,6 @@
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": ["sendTasuRequest"],
       "_broadcasts": ["sendTasuResponse"]
-    },
-    "org.genivi.am.commandinterface.CommandControl": {
-      "_optional": "Allocate and release a one-shot overlay audio route",
-      "_methods": ["getListMainSources", "getListMainSinks", "getListMainConnections", "connect", "disconnect"]
-    },
-    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
-      "_instances": ["OapGenericOverlay"],
-      "_optional": "Play POC on the BMW overlay player",
-      "_methods": ["playFile", "sendButtonEvent"]
     }
   },
   "screens": [
@@ -161,7 +144,6 @@
         ["BTN_VIEW", "Display settings"],
         ["BTN_REAR", "Rear control"],
         ["BTN_POWER", "Vehicle power"],
-        ["BTN_GONG", "Gong level"],
         ["BTN_TEST", "Test gong"],
         ["BTN_PREV", "Previous"],
         ["BTN_NEXT", "Next"],

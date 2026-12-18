@@ -109,7 +109,7 @@ async function simulate(own) {
         assert(monitor.y + monitor.h <= prepare.y, 'monitor should be first and separate from shutdown');
     }
     assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_CANCEL);
-    if (!own) assert(shown.BTN_CHECK && !shown.BTN_GONG && !shown.BTN_NEXT);
+    if (!own) assert(shown.BTN_CHECK && !shown.BTN_TEST && !shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
     await click('BATTERIES');
     await wait(1);

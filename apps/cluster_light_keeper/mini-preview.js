@@ -1,42 +1,11 @@
 'use strict';
 
-const fs = require('fs');
-const crypto = require('crypto');
-
-const FILE = '/run/mgu-cluster-light-keeper-mini/BMW_POC.wav';
-const SHA = 'eaf1cec72421d84960fe791646ac86d7e208ff83a3d5e9b391d48323072418fa';
-const COMMAND = 'org.genivi.am.commandinterface.CommandControl';
-const PLAYER = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
 const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
 let handle = Date.now() & 255;
 const unwrap = v => v && typeof v === 'object' ? (v.value === undefined ? v._value : v.value) : v;
-const PRIORITY = /emergency|gong|warning|navigation|telephony|phone|ring|speech|alert|safety/i;
 const T = 1150;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const id = n => Number.isInteger(n) && n > 0 && n <= 65535;
-const connID = c => c.mainConnectionID === undefined ? c.connectionID : c.mainConnectionID;
-const active = c => c.connectionState !== 4 && c.connectionState !== 'CS_DISCONNECTED';
-const connected = c => c.connectionState === 2 || c.connectionState === 'CS_CONNECTED';
-const available = x => x.availability && [1, 'A_AVAILABLE'].includes(x.availability.availability);
-const amOK = r => r && (r.amError === 'E_OK' || r.amError === 0);
-
-function verifyAsset(expected = SHA, file = FILE) {
-    try {
-        const st = fs.statSync(file);
-        if (!st.isFile() || st.size !== 65492) return false;
-        return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') === expected;
-    } catch (_) { return false; }
-}
-
-function list(reply, key, alternate) {
-    if (!amOK(reply)) throw new Error('Audio manager did not answer');
-    const rows = reply[key] || (alternate && reply[alternate]);
-    if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object'))
-        throw new Error('Audio manager returned an unknown list');
-    return rows;
-}
-
 // The gong player owns the mix and volume. Never acquire a media connection
 // here, or retry a possibly accepted request through the file player.
 async function bmwPoc(ctx, safe, sleep, options) {
@@ -62,7 +31,7 @@ async function bmwPoc(ctx, safe, sleep, options) {
         const ready = () => sub.proxy && sub.proxy.isAvailable();
         for (let i=0; i<10 && !ready() && safe(); ++i) await sleep(70);
         if (!safe()) return 'Test cancelled.';
-        if (unavailable || !ready()) return 'BMW gong unavailable. Try a recorded level.';
+        if (unavailable || !ready()) return 'BMW gong unavailable.';
         if (options.beforeRequest) options.beforeRequest();
         sent = true;
         await sig.call(sub.proxy, 'requestGong', params, T);
@@ -77,33 +46,16 @@ async function bmwPoc(ctx, safe, sleep, options) {
     }
 }
 
-async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, options = {}) {
-    const native = options.level === 'bmw';
-    const preset = options.level !== undefined && !native && !options.automatic;
-    if (preset && (![0, 2, 4, 5, 6].includes(options.level) || !options.assetSha))
-        return 'Recordings not ready. Wait for the next Keeper check.';
-    const file = preset ? FILE.replace('.wav', '-' + options.level + '.wav') : FILE;
-    if (!native && !verify(options.assetSha, file)) return 'Verified BMW POC audio is unavailable.';
+// The socket helper passes its automatic cue callbacks as the fifth argument.
+async function preview(ctx, cancelled, _unused, sleep = delay, options = {}) {
     const sig = ctx.signals;
     let speedWatch;
     let speedAt = -Infinity, lowSpeed = false;
-    let am, player, lease, submitted = false;
     const automatic = options.automatic === true;
     // Only the automatic green-light event depends on a fresh speed sample.
     // The manual button plays one cue while its page retains focus.
     const motionOK = () => lowSpeed && Date.now() - speedAt < 2500;
     const safe = () => !cancelled() && (!automatic || motionOK());
-    const links = async () => list(await sig.call(am,'getListMainConnections',{},T),
-        'listMainConnections','listConnections');
-    const ours = row => lease && connID(row) === lease.id &&
-        row.sourceID === lease.src && row.sinkID === lease.sink;
-    const button = action => sig.call(player,'sendButtonEvent',{button:'STOP',action},T);
-    const close = async sub => {
-        if (sub && sub.shutdown) {
-            try { await sub.shutdown(); } catch (_) { /* cleanup */ }
-        }
-    };
-    let result = 'POC requested. Did you hear the clip?';
     try {
         if (automatic) {
             speedWatch = await sig.watch(VEHICLE,'1',{
@@ -116,92 +68,12 @@ async function preview(ctx, cancelled, verify = verifyAsset, sleep = delay, opti
             for (let i=0; i<10 && !safe() && !cancelled(); i++) await sleep(120);
             if (!safe()) throw new Error('Fresh low-speed reading required');
         } else if (cancelled()) return 'Test cancelled.';
-        if (native) return await bmwPoc(ctx, safe, sleep, options);
-        am = await sig.proxy(COMMAND,'1');
-        player = await sig.proxy(PLAYER,'OapGenericOverlay');
-        // SOME/IP proxy init does not wait for service discovery. Both
-        // providers must be available before opening or changing a route.
-        const servicesReady = () => am.isAvailable() && player.isAvailable();
-        for (let i=0; i<5 && safe() && !servicesReady(); i++) await sleep(80);
-        if (!safe() || !servicesReady()) throw new Error('BMW overlay services did not become available in time');
-        const sources = list(await sig.call(am,'getListMainSources',{},T),'listMainSources');
-        const sinks = list(await sig.call(am,'getListMainSinks',{},T),'listMainSinks');
-        const src = sources.filter(x => x.name === 'OAPGenericOverlay');
-        const sink = sinks.filter(x => x.name === 'MediaSink_Front');
-        if (src.length !== 1 || sink.length !== 1 || !available(src[0]) || !available(sink[0]) ||
-            !id(src[0].sourceID) || !id(sink[0].sinkID)) throw new Error('BMW overlay audio is unavailable');
-        const source = src[0].sourceID, front = sink[0].sinkID;
-        const names = new Map(sources.map(x => [x.sourceID,x.name]));
-        // Preview the same route as an automatic cue. Opening the recording
-        // overlay over CarPlay can lower the music, even for one short test.
-        const preferBmw = rows => rows.some(row => active(row) && row.sinkID === front &&
-            /^carplay/i.test(names.get(row.sourceID) || ''));
-        const competing = rows => rows.some(row => active(row) && !ours(row) &&
-            (row.sourceID === source || (row.sinkID === front && PRIORITY.test(names.get(row.sourceID) || ''))));
-        const before = await links();
-        if (!safe()) return 'Playback cancelled.';
-        if (competing(before)) return 'Audio is busy. Try again shortly.';
-        if (preferBmw(before)) {
-            const reply = await bmwPoc(ctx, safe, sleep, options);
-            return 'CarPlay: BMW volume. ' + reply;
-        }
-        const grant = await sig.call(am,'connect',{sourceID:source,sinkID:front},T);
-        if (!amOK(grant) || !id(connID(grant)) || before.some(c => active(c) && connID(c) === connID(grant)))
-            throw new Error('BMW did not grant a new overlay connection');
-        lease = {id:connID(grant),src:source,sink:front};
-        let ready = false;
-        for (let i=0; i<8 && safe(); i++) {
-            const rows = await links();
-            if (competing(rows) || preferBmw(rows)) break;
-            if (rows.some(row => ours(row) && connected(row))) { ready = true; break; }
-            await sleep(100);
-        }
-        if (!ready || !safe()) throw new Error('Overlay connection did not become ready');
-        if (options.beforeRequest) options.beforeRequest();
-        submitted = true;
-        const reply = await sig.call(player,'playFile',{path:file,languageCode:0},T);
-        if (!reply || (reply.EntError !== 'OK' && reply.EntError !== 0)) {
-            if (reply && reply.EntError !== undefined && options.rejected) options.rejected();
-            throw new Error('BMW’s overlay player declined the file');
-        }
-        if (options.accepted) options.accepted();
-        const keepPlaying = automatic ? motionOK : safe;
-        // The 662 ms BMW cue can start just after the player acknowledges it.
-        for (let i=0; i<7; i++) {
-            await sleep(120);
-            if (!keepPlaying()) throw new Error('Playback stopped');
-            if (i % 2 === 0) {
-                const rows = await links();
-                if (!keepPlaying() || competing(rows) || preferBmw(rows) || !rows.some(row => ours(row) && connected(row)))
-                    throw new Error('Playback stopped when the audio route changed');
-            }
-        }
+        return await bmwPoc(ctx, safe, sleep, options);
     } catch (e) {
-        result = e && typeof e.message === 'string' ? e.message : 'POC preview unavailable.';
+        return e && typeof e.message === 'string' ? e.message : 'BMW gong unavailable.';
     } finally {
-        if (lease) {
-            try {
-                if ((await links()).some(row => ours(row) && active(row))) {
-                    if (submitted) {
-                        try { await button('PRESS'); } catch (_) { /* still release the route */ }
-                        try { await button('RELEASE'); } catch (_) { /* still release the route */ }
-                    }
-                    if ((await links()).some(row => ours(row) && active(row))) {
-                        const reply = await sig.call(am,'disconnect',{mainConnectionID:lease.id},T);
-                        if (!amOK(reply)) throw new Error('Overlay release was not confirmed');
-                        for (let i=0; i<3 && (await links()).some(row => ours(row) && active(row)); i++)
-                            await sleep(100);
-                        if ((await links()).some(row => ours(row) && active(row)))
-                            throw new Error('Overlay connection remains active');
-                    }
-                }
-            } catch (_) { result = 'Overlay release could not be verified. Do not retry until iDrive restarts.'; }
-        }
-        await close(speedWatch);
-        await close(player);
-        await close(am);
+        if (speedWatch && speedWatch.shutdown) await speedWatch.shutdown();
     }
-    return result;
 }
 
 module.exports = {preview};

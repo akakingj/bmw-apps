@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.12** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.13** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.12 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.13 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## Rear control
 
@@ -12,9 +12,9 @@ Tap a seat on the overview to open its controls. Tap an orange marker or choose 
 
 On **Shades**, use the door and rear window controls or the two separate **Panoramic roof shades** buttons. Each roof button sends one press and release for the selected fabric shade, with no command to the glass. The position comes from the car. A dash means it is unknown.
 
-On **Lighting**, the left and right reading lights and interior light switches appear when BMW FlexLight is online. If it is unavailable, use the physical roof switches. The app checks for the service while open. The rear cabin illustration is generated artwork.
+On **Lighting**, each rear seat has a reading light and a courtesy light. Reading light buttons appear only when BMW FlexLight is connected and reports the respective seat. After a tap the app checks that seat's reported mode. This is not a measurement of light output.
 
-Ambient lighting can also use BMW Smart Interior. With FlexLight offline and ambient lighting on, **Dimmer / Brighter** and **Previous / Next** adjust brightness and numbered BMW colour presets when the car reports those settings. Individual and drive-mode colours are left alone. Each adjustment reads the latest settings first. The app reads the requested setting back and reports a mismatch or missing feedback. BMW reports configuration, not measured light output. The comfort request leaves unrelated fields at their no-change defaults.
+Use the overhead switches for the courtesy lights. FlexLight can report interior mode for a seat but its interior light switch is cabin-wide. Cockpit Tools does not operate that switch. If FlexLight is unavailable, all four rows refer to the roof switches. The rear cabin illustration is generated artwork.
 
 On **Climate**, the large numbers show the rear settings. **Set 22°C** is a shortcut for that side. **Sync** asks BMW to mirror the front climate settings at the rear.
 
@@ -54,7 +54,7 @@ These previews use simulated values.
 
 Rendered with simulated readings. The signal illustrates the saved profile, not a live traffic light.
 
-![Green light and gong level](../../docs/cockpit-069/keeper-status.png)
+![Green light and BMW gong](../../docs/cockpit-0613/keeper-status.png)
 ![Cluster display settings](../../docs/cockpit-050/keeper-display.png)
 ![Map edge blend preview](../../docs/cockpit-050/keeper-blend.png)
 ![Rear control overview](../../docs/cockpit-069/rear-overview.png)
@@ -68,7 +68,7 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 ![Seat climate](../../docs/cockpit-050/rear-heating.png)
 ![Massage](../../docs/cockpit-050/rear-massage.png)
 ![Window and panoramic roof shades](../../docs/cockpit-069/rear-shades.png)
-![Lighting](../../docs/cockpit-069/rear-lighting.png)
+![Lighting](../../docs/cockpit-0613/rear-lighting.png)
 ![Rear screens](../../docs/cockpit-050/rear-screens.png)
 ![Parked shutdown confirmation](../../docs/cockpit-066/ready.png)
 
@@ -80,19 +80,15 @@ On first use the helper saves profile B only if Cluster Functions already has it
 
 The same check repairs the green-light gong when the installed Cluster Functions build uses the known numeric request and the BMW audio interface confirms the expected enum names. It keeps a backup of the latest original source in the background tool's data directory and changes only the gong request. This check is independent of whether the camera profile has been saved. Builds with a different request or audio interface are left alone.
 
-A ready gong with a POC volume selection means the fix is on disk. It takes effect the next time Cluster Functions starts. The background helper does not restart Cluster Functions or verify that the car's speakers played the gong. If settings were restored while the app was running, the next app start will load them too. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
+A ready gong means the fix is on disk. It takes effect the next time Cluster Functions starts. The background helper does not restart Cluster Functions or verify that the car's speakers played the gong. If settings were restored while the app was running, the next app start will load them too. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
 
-## Automatic POC
+## BMW gong
 
-The default **BMW** mode requests a single POC from the BMW gong player instead of opening a media overlay. BMW controls its volume and how it mixes with other audio. This path was tested offline; confirm loudness and CarPlay behaviour in your car.
+**Green light → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. Cockpit Tools ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
 
-Open **Green light**. Select **BMW**, **Original**, **+2**, **+4**, **+5** or **+6 dB**, then press **Test gong**. Each selection is saved for the next green light. The iDrive bar can also cycle through the choices and run the test. A request without a playback confirmation does not prove that the gong sounded.
+Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require a fresh low-speed reading. If Cockpit Tools cannot submit a cue, Cluster Functions can still use its existing gong.
 
-Manual previews need no gear or speed reading. With a CarPlay audio connection, Test gong follows the automatic cue and uses native BMW volume instead of opening an overlay. Switch away from CarPlay to compare the recorded levels. The native gong request has no per-cue gain parameter. Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues still require a fresh low-speed reading and use the native BMW gong during CarPlay playback. If Cockpit Tools cannot submit a cue, Cluster Functions can still use its existing gong.
-
-Original uses the verified POC recording from the head unit. Boosts describe the change in recording RMS level, not measured cabin loudness. They preserve the attack, peak and duration. Cockpit Tools does not edit BMW's sound bank or the car's volume settings.
-
-After updating the app and helper, restart iDrive and allow about 40 seconds for the helper to prepare the recordings. When the gong is ready, reopen Cluster Functions if it loaded the previous code. The status shows that the hook is installed; you can test the sound without waiting for a green light.
+Update the app and background check together. Restart iDrive and allow about 40 seconds for the check. When ready, reopen Cluster Functions if it loaded the previous code.
 
 ## Optional cluster display
 
