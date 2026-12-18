@@ -1,8 +1,12 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.13** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.14** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.13 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.14 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+
+## iDrive controller
+
+Turn the dial to highlight a control and press to select it. With the full-screen canvas in focus, Cockpit Tools can also read the front iDrive controller directly when the renderer does not forward input. The log reports the selected source as `iDrive input: renderer` or `iDrive input: FrontCCU`. The app ignores direct dial events under popups and while iDrive owns the native bar.
 
 ## Rear control
 

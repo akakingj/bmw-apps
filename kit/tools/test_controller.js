@@ -34,8 +34,23 @@ for (const id of apps) {
     }
     const layout = (spec.settings || []).find((setting) => setting.key === 'layout');
     const renderer = (spec.settings || []).find((setting) => setting.key === 'renderer');
-    assert(layout && layout.default === 'full', `${id}: full-screen layout is not the default`);
-    assert(renderer && renderer.default === 'auto', `${id}: GPU renderer is not the default`);
+    // Fixed full-screen apps may omit Settings altogether. Exercise the
+    // runtime's defaults in that case, still checking explicit overrides.
+    if (!spec.settings && spec.config && spec.config.fullScreenRequired) {
+        const fixed = Object.create(Display.prototype);
+        fixed.settings = { get: () => undefined };
+        fixed.log = { info() {} };
+        let started = false;
+        fixed._startGpu = () => { started = true; };
+        assert.strictEqual(fixed.layout(), 'full', id);
+        try {
+            fixed._mode();
+            assert(started || fixed.poll, id + ': renderer not started or monitored');
+        } finally { clearInterval(fixed.poll); }
+    } else {
+        assert(layout && layout.default === 'full', id + ': full-screen layout is not the default');
+        assert(renderer && renderer.default === 'auto', id + ': GPU renderer is not the default');
+    }
 }
 
 let targetRuns = 0;

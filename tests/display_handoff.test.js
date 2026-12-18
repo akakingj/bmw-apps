@@ -182,9 +182,84 @@ function socketSelection() {
     } finally { cleanup(); }
 }
 
+async function cockpitController(rendererFirst) {
+    const { display, gpu, focus, openSurface, cleanup } = setup(true, true);
+    const {bindController} = require('../apps/cluster_light_keeper/controller');
+    const ui = require('../apps/cluster_light_keeper/interface');
+    const spec = require('../apps/cluster_light_keeper/app.json');
+    let direct, shutdown, closed = 0, resetFocus, late;
+    const actions = [], logs = [];
+    const sample = (k,pb=0,df=0) => ({frontRotaryEncoderOperation:k,
+        frontRotaryEncoderPushButton:pb,frontRotaryEncoderDeflection:df});
+    const viaRenderer = (...args) => gpu.emit('ccu',sample(...args));
+    try {
+        gpu.info.controller=rendererFirst;
+        display.screen=spec.screens[0];
+        display.screen.buttons.forEach(([id])=>display.hideButton(id));
+        gpu.state(true,true);
+        const cv = display.canvas(1600,520).clear('#123456');
+        ui.menu(cv,'status',id => actions.push(id));
+        await display.present('MAIN_GFX',cv,async()=>{});
+        assert(cv.own);
+        await bindController({
+            display, log: {info(v){logs.push(v);},warn(e){throw Error(e);}},
+            app:{on(name,f){assert.strictEqual(name,'shutdown');shutdown=f;}},
+            onLayout:f=>display.onLayout(f),ui:{onFocus(f){resetFocus=f;},onVisible(){}},
+            signals:{
+                async proxy(name,instance){
+                    assert.strictEqual(spec.signals[name]._instances,instance);
+                    return {shutdown(){closed++;},getValue(){return new Promise(resolve=>{late=resolve;});}};
+                },
+                async on(proxy,field,cb){
+                    assert.strictEqual(spec.signals['de.bmw.infotainment.controlelements.FrontCCU'][field],'rs');
+                    direct=cb;
+                }
+            }
+        });
+        const frames = gpu.frames;
+        const turn = rendererFirst?viaRenderer:(...a)=>direct(sample(...a));
+        turn(65534);
+        turn(65535);
+        assert.strictEqual(display.focusKey,'tgt:STATUS');
+        assert(gpu.frames > frames,'first movement must draw a focus ring');
+        turn(0);
+        assert.strictEqual(display.focusKey,'tgt:DISPLAY');
+        late(sample(65534,1));
+        await Promise.resolve();
+        assert.deepStrictEqual(actions,[],'late initial getter must not select a target');
+        if (rendererFirst) {
+            viaRenderer(0,1); viaRenderer(0,0);
+            direct(sample(0,'DREHGEBER_KURZ_GEDRUECKT'));
+        } else {
+            direct(sample(0,'DREHGEBER_KURZ_GEDRUECKT','MITTELSTELLUNG'));
+            direct(sample(0,'DREHGEBER_LANG_GEDRUECKT'));
+            direct(sample(0,'KEINE_BETAETIGUNG'));
+            viaRenderer(65535); viaRenderer(0); viaRenderer(0,1); viaRenderer(0,0);
+        }
+        assert.deepStrictEqual(actions,['display']);
+        assert.strictEqual(display.focusKey,'tgt:DISPLAY');
+        assert(logs.includes('iDrive input: '+(rendererFirst?'renderer':'FrontCCU')));
+        turn(0,0,'SUED_KURZ_GEDRUECKT');
+        assert.strictEqual(display.focusKey,'tgt:REAR');
+        focus(false); resetFocus();
+        direct(sample(1)); direct(sample(2,1)); viaRenderer(2,1);
+        focus(true); resetFocus(); openSurface(); gpu.state(true,true);
+        direct(sample(3,1)); // resume while held
+        direct(sample(3,0));
+        assert.deepStrictEqual(actions,['display']);
+        gpu.state(false,true);
+        direct(sample(4)); direct(sample(4,1));
+        await shutdown();
+        assert.strictEqual(closed,1);
+        assert.deepStrictEqual(actions,['display']);
+    } finally { cleanup(); }
+}
+
 (async () => {
     socketSelection();
+    await cockpitController(false);
+    await cockpitController(true);
     await nativeHandoff();
     await legacy();
-    console.log('Display handoff: native pending, acknowledgment, loss, popup and legacy passed.');
+    console.log('Display handoff: native pending, acknowledgment, loss, popup, legacy and Cockpit dial fallback passed.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

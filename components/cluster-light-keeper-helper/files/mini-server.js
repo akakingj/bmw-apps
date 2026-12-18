@@ -8,7 +8,7 @@ const OAP = '/var/opt/public/oap';
 const SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
 const LOCK = '/var/opt/mgu-deploy/lock';
 const GONG_MODE_CLIENTS = ['0.2.3', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3', '0.6.4', '0.6.5', '0.6.6', '0.6.7', '0.6.8', '0.6.9', '0.6.10', '0.6.11', '0.6.12'];
-const BMW_ONLY = '0.6.13';
+const BMW_ONLY = ['0.6.13', '0.6.14'];
 const SUPPORTED_CLIENTS = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2'].concat(GONG_MODE_CLIENTS, BMW_ONLY);
 
 function readJSON(file) {
@@ -29,7 +29,7 @@ function installed(id) {
 }
 
 function gongLevel(keeper) {
-    if (keeper.version === BMW_ONLY) return 'bmw';
+    if (BMW_ONLY.includes(keeper.version)) return 'bmw';
     // Older clients verify only the unmodified recording during a Store update.
     const legacy = keeper.version === '0.2.2';
     if (!legacy && !GONG_MODE_CLIENTS.includes(keeper.version)) return 0;

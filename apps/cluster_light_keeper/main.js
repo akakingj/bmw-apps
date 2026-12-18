@@ -160,6 +160,7 @@ function settingsPage(cv, cfg, status, cursor, focus, change) {
 
 mgu.run({start(ctx) {
     const ui = ctx.ui;
+    if (ctx.display) require('./controller').bindController(ctx);
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
     let testing = false, generation = 0, message = '', until = 0;
