@@ -22,14 +22,16 @@ const MINI_CALL = 'Promise.resolve((() => { const fallback = () => ' + GONG_CALL
     'catch (_) { return fallback(); } return clip.play(fallback); })())';
 const MINI_SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
 
-function authorizeMini(uid) {
+const DNS_SOCKET = '/run/mgu-cluster-light-keeper-dns/fix.sock';
+
+function authorizeSocket(uid, socketPath) {
     if (process.platform !== 'linux') return false;
     try {
-        const dir = requireReal(path.dirname(MINI_SOCKET),'isDirectory');
-        const socket = requireReal(MINI_SOCKET,'isSocket');
+        const dir = requireReal(path.dirname(socketPath),'isDirectory');
+        const socket = requireReal(socketPath,'isSocket');
         if (dir.uid !== 0 || (dir.mode & 0o022) || (socket.mode & 0o777) !== 0o600) return false;
-        if (socket.uid !== uid) fs.chownSync(MINI_SOCKET,uid,0);
-        const after = fs.lstatSync(MINI_SOCKET);
+        if (socket.uid !== uid) fs.chownSync(socketPath,uid,0);
+        const after = fs.lstatSync(socketPath);
         return after.isSocket() && after.uid === uid && after.ino === socket.ino && after.dev === socket.dev;
     } catch (_) { return false; }
 }
@@ -359,6 +361,13 @@ function run(p, ops) {
     if(process.platform!=='win32'&&(tool.uid!==0||(tool.mode&0o022)))throw new Error('Keeper data directory must be protected');
     // Do not touch the target while Store is installing or restoring it.
     if(inspect(p.deployLock))return {phase:'deploying'};
+    // The DNS helper belongs to Cockpit Tools, even without Cluster Functions.
+    if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
+        try {
+            const pkg = keeperPackage(p);
+            authorizeSocket(pkg && pkg.version === '0.6.15' ? pkg.uid : 0, DNS_SOCKET);
+        } catch (_) { /* A missing app must not interrupt the existing checks. */ }
+    }
     let t;
     try { t=target(p); }
     catch (_) { return status(p,'waiting_install',null,false); }
@@ -375,7 +384,7 @@ function run(p, ops) {
     };
     const mini=stableInstall(false) && (
         ops&&ops.authorizeMini ? ops.authorizeMini(t.uid) :
-        p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeMini(t.uid));
+        p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeSocket(t.uid, MINI_SOCKET));
     const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong,mini);
     const display=displayCheck(p,t,()=>stableInstall(false));
     let clips;
@@ -430,4 +439,4 @@ if(require.main===module){
         if(s.gongPatched)console.log('Patched the Cluster Functions gong request for '+s.version);
     }catch(e){console.error('Cluster Light Keeper: '+e.message);process.exitCode=1;}
 }
-module.exports={locations,run,learn,profileSupported,replaceSetting,replaceGong};
+module.exports={locations,keeperPackage,run,learn,profileSupported,replaceSetting,replaceGong};

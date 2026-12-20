@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.6.14",
+  "version": "0.6.15",
   "title": "Cockpit Tools background check",
   "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
   "mguHmi": ["ID7"],
@@ -9,6 +9,7 @@
   "uninstallable": true,
   "files": [
     {"path": "keeper.js", "mode": "0644"},
+    {"path": "dns-repair.js", "mode": "0644"},
     {"path": "mini-client.js", "mode": "0644"},
     {"path": "mini-server.js", "mode": "0644"},
     {"path": "cluster-preferences.js", "mode": "0644"},
@@ -25,11 +26,14 @@
   "units": [
     {"name": "mgu-cluster-light-keeper.service"},
     {"name": "mgu-cluster-light-keeper.timer"},
+    {"name": "mgu-cluster-light-keeper-dns.socket"},
+    {"name": "mgu-cluster-light-keeper-dns@.service"},
     {"name": "mgu-cluster-light-keeper-mini.socket"},
     {"name": "mgu-cluster-light-keeper-mini@.service"}
   ],
   "enable": [
     {"unit": "mgu-cluster-light-keeper.timer", "target": "timers.target"},
+    {"unit": "mgu-cluster-light-keeper-dns.socket", "target": "sockets.target"},
     {"unit": "mgu-cluster-light-keeper-mini.socket", "target": "sockets.target"}
   ],
   "recmgr": ["mgu-cluster-light-keeper"]

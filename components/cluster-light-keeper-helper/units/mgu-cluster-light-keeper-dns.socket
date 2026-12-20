@@ -1,0 +1,13 @@
+[Unit]
+Description=Cockpit Tools ConnectedDrive DNS socket
+
+[Socket]
+ListenStream=/run/mgu-cluster-light-keeper-dns/fix.sock
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -13,7 +13,10 @@ const root = '../apps/cluster_light_keeper/';
 const spec = require(root + 'app.json');
 const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const page = {exports: {}};
+const requests = [];
 const imports = {
+    './dns-client': { results:require(root+'dns-client').results,
+        request:()=>new Promise(resolve=>requests.push(resolve)) },
     './kit/diag': require('../kit/runtime/diag'),
     './interface': require(root + 'interface'),
     './sedan': require(root + 'sedan'),
@@ -72,7 +75,7 @@ async function simulate(own) {
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
-    const powerKeys = ['CHECK', 'CANCEL', 'POWER_DOWN'];
+    const powerKeys = ['DNS', 'CHECK', 'CANCEL', 'POWER_DOWN'];
     function checkTargets() {
         const keys = frame.targets.filter(t => powerKeys.includes(t.key)).map(t => t.key);
         assert.deepStrictEqual(keys.sort(), own ? powerKeys.filter(k => enabled['BTN_' + k]).sort() : [],
@@ -111,6 +114,21 @@ async function simulate(own) {
     assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_CANCEL);
     if (!own) assert(shown.BTN_CHECK && !shown.BTN_TEST && !shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
+    const before = requests.length;
+    const runDns = own ? frame.targets.find(t=>t.key==='DNS').run : buttons.BTN_DNS;
+    const pending = runDns();
+    runDns();
+    buttons.BTN_CHECK();
+    tick();
+    assert.strictEqual(requests.length, before+1);
+    assert(!enabled.BTN_DNS && !enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN);
+    preview('dns-busy');
+    requests[before]('fixed');
+    await pending;
+    tick();
+    preview('dns-fixed');
+    assert(enabled.BTN_DNS && enabled.BTN_CHECK);
+    assert.strictEqual(binds, 0, 'DNS repair must not start vehicle diagnostics');
     await click('BATTERIES');
     await wait(1);
     // Lose the renderer mid-read. The fallback canvas must show the same
@@ -147,6 +165,7 @@ async function simulate(own) {
     const check = frame.targets.find(t => t.key === 'CHECK');
     await click('CHECK');
     checkTargets();
+    assert(!enabled.BTN_DNS);
     assert.strictEqual(b.calls.length, 6);
     await buttons.BTN_POWER_DOWN();
     assert.strictEqual(b.writes(), 0, 'immediate repeat');

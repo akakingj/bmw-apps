@@ -1,0 +1,14 @@
+[Unit]
+Description=Cockpit Tools on-demand ConnectedDrive DNS check
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/dns-repair.js
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+UMask=0022
+RuntimeMaxSec=20s
+TimeoutStopSec=3s

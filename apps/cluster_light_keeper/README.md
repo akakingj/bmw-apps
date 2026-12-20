@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.14** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.15** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.14 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.15 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## iDrive controller
 
@@ -34,6 +34,16 @@ Keep the car stationary for the memory sequence. If BMW cannot confirm a step, c
 ## Vehicle power
 
 On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Select **Vehicle power → Prepare shutdown**. When the checks pass, press **Confirm shutdown** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
+
+### Weather and traffic
+
+Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.15 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
+
+- **BMW DNS works**: the BMW service name resolved. No change was made.
+- **BMW DNS restored**: the head unit resolved the BMW service name after a temporary repair. Reopen Weather and Traffic info to check for fresh data. DNS alone cannot verify either service.
+- **BMW data path unavailable**: the car's BMW network or its DNS server didn't respond. Try again when cellular coverage returns. A separate internet connection does not confirm BMW data service.
+
+This G12 repair checks the observed BMW telematics interface and server. It can supply the known BMW upstream when the runtime resolver list is empty, or temporarily cover the specific two-server AdGuard override with the BMW loopback setting. It never remounts the system partition writable, edits home router settings or restarts services. A reboot or lease update can end the repair. If verification fails it attempts to roll back only its own changes.
 
 ### Battery monitor
 
@@ -74,6 +84,7 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 ![Window and panoramic roof shades](../../docs/cockpit-069/rear-shades.png)
 ![Lighting](../../docs/cockpit-0613/rear-lighting.png)
 ![Rear screens](../../docs/cockpit-050/rear-screens.png)
+![Vehicle power with Fix DNS](../../docs/cockpit-0615/power-idle.png)
 ![Parked shutdown confirmation](../../docs/cockpit-066/ready.png)
 
 ## Green light
