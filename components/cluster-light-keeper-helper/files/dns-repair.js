@@ -23,12 +23,18 @@ function query(server) {
         const resolver = new dns.Resolver();
         resolver.setServers([server]);
         const timer = setTimeout(() => {
-            resolve(false);
+            resolve('timeout');
             if (resolver.cancel) resolver.cancel();
-        }, 1050);
+        }, 1400);
         resolver.resolve4(HOST, (err, ips) => {
             clearTimeout(timer);
-            resolve(!err && !!ips && ips.length > 0);
+            if (!err) return resolve(ips && ips.length ? 'ok' : 'noanswer');
+            switch (err.code) {
+            case 'EREFUSED': case 'ECONNREFUSED': return resolve('refused');
+            case 'ETIMEOUT': case 'ETIMEDOUT': return resolve('timeout');
+            case 'ENETUNREACH': case 'EHOSTUNREACH': return resolve('unreachable');
+            default: return resolve('noanswer');
+            }
         });
     });
 }
@@ -53,15 +59,28 @@ async function repair(io) {
     const local = setting === localConfig.trim();
     const knownOverride = setting === 'nameserver 94.140.14.14\nnameserver 94.140.15.15';
     if (!local && !knownOverride) return 'unknown';
-    if (!io.connected()) return 'offline';
-    const [reachable, loopback] = await Promise.all([io.query(BMW),io.query(LOCAL)]);
-    if (!reachable) return 'offline';
-    if (loopback && local) return await io.lookup() ? 'healthy' : 'local';
+    // The local resolver may work even when a direct DNS request is refused.
+    // Retry once, including link discovery, before deciding whether to repair.
+    let remote, loopback;
+    for (let attempt=0; attempt<2; attempt++) {
+        if (attempt) await io.wait(300);
+        const link = io.link();
+        [remote, loopback] = await Promise.all([
+            link === 'ok' ? io.query(BMW) : link, io.query(LOCAL)
+        ]);
+        if (io.log) io.log('link='+link+' direct='+remote+' local='+loopback);
+        if (remote === 'ok' && loopback === 'ok') break;
+    }
+    if (local && loopback === 'ok') {
+        if (!await io.lookup()) return 'system';
+        return remote === 'ok' ? 'healthy' : 'localonly';
+    }
+    if (remote !== 'ok') return remote;
 
     const undo = [];
     let result = 'failed';
     try {
-        if (!loopback) {
+        if (loopback !== 'ok') {
             const upstream = io.read(UPSTREAM);
             // Never replace a live lease or take over another modem's DNS.
             if (upstream.trim()) return 'local';
@@ -69,7 +88,7 @@ async function repair(io) {
             let ready = false;
             for (const ms of [350, 1100, 1700]) {
                 await io.wait(ms);
-                if (await io.query(LOCAL)) { ready = true; break; }
+                if (await io.query(LOCAL) === 'ok') { ready = true; break; }
             }
             if (!ready) throw Error('Local DNS still offline');
         }
@@ -97,11 +116,13 @@ function read(file) {
     trusted(file);
     return fs.readFileSync(file,'utf8');
 }
-function connected() {
-    return (os.networkInterfaces().vlan77 || []).some(i=>i.address === '160.48.199.225');
+function link() {
+    const addresses = (os.networkInterfaces().vlan77 || []).filter(i=>i.family===4 || i.family==='IPv4');
+    if (!addresses.length) return 'nolink';
+    return addresses.some(i=>i.address==='160.48.199.225') ? 'ok' : 'address';
 }
 function available() {
-    if (fs.existsSync(LOCK) || !connected()) throw Error('Vehicle network changed');
+    if (fs.existsSync(LOCK) || link() !== 'ok') throw Error('Vehicle network changed');
 }
 function replaceUpstream(from, to) {
     const st = trusted(UPSTREAM);
@@ -157,7 +178,8 @@ function overlay(original) {
     return restore;
 }
 
-const io = { busy:()=>fs.existsSync(LOCK), connected, read, query, lookup:systemLookup, fill, overlay, wait:delay };
+const io = { busy:()=>fs.existsSync(LOCK), link, read, query, lookup:systemLookup,
+    fill, overlay, wait:delay, log:s=>console.error('ConnectedDrive DNS: '+s) };
 
 function validRequest(line,now) {
     return /^fix \d{13}\n$/.test(line) && Math.abs(now-Number(line.slice(4))) < 3000;
@@ -166,7 +188,7 @@ function authorized() {
     const keeper = require('./keeper');
     const pkg = keeper.keeperPackage(keeper.locations('/var/opt'));
     const dir = fs.lstatSync(DIR), s = fs.lstatSync(SOCKET);
-    return pkg && pkg.version === '0.6.15' && dir.isDirectory() && dir.uid === 0 && !(dir.mode&0o022) &&
+    return pkg && pkg.version === '0.6.16' && dir.isDirectory() && dir.uid === 0 && !(dir.mode&0o022) &&
         fs.realpathSync(DIR)===DIR && s.isSocket() && (s.mode & 0o777)===0o600 && s.uid===pkg.uid;
 }
 

@@ -16,6 +16,7 @@ const page = {exports: {}};
 const requests = [];
 const imports = {
     './dns-client': { results:require(root+'dns-client').results,
+        mobile:async()=>'BMW mobile data: disconnected  /  GSM',
         request:()=>new Promise(resolve=>requests.push(resolve)) },
     './kit/diag': require('../kit/runtime/diag'),
     './interface': require(root + 'interface'),
@@ -127,6 +128,12 @@ async function simulate(own) {
     await pending;
     tick();
     preview('dns-fixed');
+    const next=requests.length;
+    const retry=click('DNS');
+    assert.strictEqual(requests.length,next+1);
+    requests[next]('refused');
+    await retry;
+    preview('dns-failure');
     assert(enabled.BTN_DNS && enabled.BTN_CHECK);
     assert.strictEqual(binds, 0, 'DNS repair must not start vehicle diagnostics');
     await click('BATTERIES');
@@ -283,6 +290,7 @@ async function delayedStartup(leave, failOnce=false) {
     }
 }
 
+const watchdog=setTimeout(()=>{throw Error('Power simulation did not finish');},15000);
 Promise.all([simulate(true), simulate(false), delayedStartup(true), delayedStartup(false), delayedStartup(false,true)]).then(() => {
     console.log('Keeper Power: touch and bar, interruption, recheck, and single-send passed.');
-}).catch(err => { console.error(err); process.exitCode = 1; });
+}).catch(err => { console.error(err); process.exitCode = 1; }).finally(()=>clearTimeout(watchdog));

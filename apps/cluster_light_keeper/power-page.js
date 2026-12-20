@@ -75,8 +75,9 @@ function landing(cv, expired, enabled, batteries, check, dns, fix) {
         UI.keyFace(cv,710,340,220,70,false);
         cv.text(dns.busy ? 'Checking…' : 'Fix DNS',820,385,31,dns.busy ? T.dim : T.orange,UI.MID);
         if (cv.own && !dns.busy) cv.target(710,340,220,70,fix,'DNS',2);
-        UI.lines(cv,dns.busy ? 'Checking BMW connectivity…' : dns.message || 'Weather and real-time traffic',
-            378,453,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
+        UI.fit(cv,dns.busy ? 'Checking BMW connectivity…' : dns.message || 'Weather and real-time traffic',
+            378,451,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
+        if (!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,378,494,27,546,T.dim);
     } else cv.text('Finishing battery check…',380,331,30,T.dim);
     UI.divider(cv,955,0,520);
 }
@@ -213,13 +214,15 @@ function createPowerPage(ctx, visible, redraw) {
     const dns = { busy:false, message:'', ok:false };
     async function fixDns() {
         dns.busy = true;
+        dns.mobile = '';
         update();
         try {
             const client = require('./dns-client');
-            const result = await client.request();
+            const [result, mobile] = await Promise.all([client.request(),client.mobile(ctx.signals)]);
+            dns.mobile = mobile;
             dns.message = client.results[result];
             dns.ok = result === 'fixed' || result === 'healthy';
-            log.info('ConnectedDrive DNS: ' + result);
+            log.info('ConnectedDrive DNS: ' + result + '; ' + mobile);
         } catch (_) {
             dns.ok = false;
             dns.message = 'DNS check unavailable.';

@@ -40,8 +40,21 @@ async function replay(system,lease,options={}) {
             ftruncateSync(f,n){files[f]=files[f].slice(0,n);},
             closeSync(){}
         },
-        os:{networkInterfaces:()=>({vlan77:[{address:'160.48.199.225'}]})},
-        dns:{},
+        os:{networkInterfaces:()=>options.noLink?{}:{vlan77:[
+            {family:'IPv4',address:options.address || '160.48.199.225'}]}},
+        dns:{Resolver:class {
+            setServers([ip]) { this.server=ip; }
+            resolve4(host,cb) {
+                checks++;
+                if (this.server==='160.48.199.226') {
+                    const code = options.transient && checks===1 ? 'ETIMEOUT' : options.down;
+                    return cb(code ? {code} : null,['192.0.2.7']);
+                }
+                assert.strictEqual(this.server,'127.0.0.1');
+                if (files[LEASE]===BMW && !options.silent) return cb(null,['192.0.2.7']);
+                cb({code:'EREFUSED'});
+            }
+        }},
         child_process:{execFileSync(tool,args) {
             assert.strictEqual(args[args.length-1],SYS);
             if(tool==='/bin/mount') {
@@ -56,16 +69,11 @@ async function replay(system,lease,options={}) {
     };
     const mod={};
     vm.runInNewContext(fs.readFileSync(require.resolve(target),'utf8')+'\nmodule.exports.io=io;',{
-        module:mod,Buffer,require:k=>mocks[k]
+        module:mod,Buffer,setTimeout,clearTimeout,require:k=>mocks[k]
     });
     const io=mod.exports.io;
-    io.query = async server => {
-        checks++;
-        if (server==='160.48.199.226') return !options.down;
-        assert.strictEqual(server,'127.0.0.1');
-        return files[LEASE]===BMW && !options.silent;
-    };
-    io.wait = async () => { if (options.race) files[LEASE]='nameserver 192.0.2.1\n'; };
+    io.log = ()=>{};
+    io.wait = async () => { if (options.race && changes) files[LEASE]='nameserver 192.0.2.1\n'; };
     io.lookup = async () => !options.fail && files[SYS]===LOCAL;
     const result = await mod.exports.repair(io);
     return [result,files[SYS],files[LEASE],changes,checks];
@@ -90,17 +98,35 @@ async function client() {
 
 (async()=>{
     await client();
+    const {mobile,modemLabel}=require('../apps/cluster_light_keeper/dns-client');
+    let closed=false;
+    const radio={proxy:async()=>({
+        getValue:async()=>({device:0,status:2,technology:1}),
+        shutdown:()=>{closed=true;}
+    })};
+    assert.strictEqual(await mobile(radio),'BMW mobile data: disconnected  /  GSM');
+    assert(closed);
+    assert.strictEqual(modemLabel({device:'BMW',status:'CONNECTED',technology:8}),'BMW mobile data: connected  /  LTE');
+    assert.strictEqual(modemLabel({device:1,status:3}),'BMW mobile data: unknown');
+    assert.strictEqual(await mobile({}),'BMW mobile data: unknown');
+    assert.deepStrictEqual(await replay(LOCAL,BMW,{transient:true}),['healthy',LOCAL,BMW,0,4]);
+    assert.deepStrictEqual(await replay(LOCAL,BMW,{down:'EREFUSED'}),['localonly',LOCAL,BMW,0,4]);
+    assert.deepStrictEqual(await replay(LOCAL,BMW,{fail:true}),['system',LOCAL,BMW,0,2]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{noLink:true}),['nolink',BAD,'\n',0,2]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{address:'192.0.2.2'}),['address',BAD,'\n',0,2]);
+    for (const [down,code] of [['ETIMEOUT','timeout'],['EHOSTUNREACH','unreachable'],['ENOTFOUND','noanswer']])
+        assert.deepStrictEqual(await replay(BAD,'\n',{down}),[code,BAD,'\n',0,4]);
     assert.deepStrictEqual(await replay(LOCAL,BMW),['healthy',LOCAL,BMW,0,2]);
     assert.deepStrictEqual(await replay(BAD,BMW),['fixed',LOCAL,BMW,1,2]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n',{down:true}),['offline',LOCAL,'\n',0,2]);
-    assert.deepStrictEqual(await replay(BAD,'\n',{down:true}),['offline',BAD,'\n',0,2]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n'),['fixed',LOCAL,BMW,1,3]);
-    assert.deepStrictEqual(await replay(BAD,'\n',{fail:true}),['reverted',BAD,'\n',4,3]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n',{silent:true}),['reverted',LOCAL,'\n',2,5]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n',{down:'ECONNREFUSED'}),['refused',LOCAL,'\n',0,4]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{down:'ECONNREFUSED'}),['refused',BAD,'\n',0,4]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n'),['fixed',LOCAL,BMW,1,5]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{fail:true}),['reverted',BAD,'\n',4,5]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n',{silent:true}),['reverted',LOCAL,'\n',2,7]);
     const other='nameserver 192.0.2.1\n';
     assert.deepStrictEqual(await replay(other,BMW),['unknown',other,BMW,0,0]);
-    assert.deepStrictEqual(await replay(LOCAL,other),['local',LOCAL,other,0,2]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n',{race:true}),['uncertain',LOCAL,other,1,5]);
+    assert.deepStrictEqual(await replay(LOCAL,other),['local',LOCAL,other,0,4]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n',{race:true}),['uncertain',LOCAL,other,1,7]);
     assert.strictEqual(await repair({busy:()=>true}),'busy');
     console.log('ConnectedDrive: client, healthy, override, empty lease, offline, rollback and concurrent changes passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

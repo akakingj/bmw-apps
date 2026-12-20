@@ -365,7 +365,7 @@ function run(p, ops) {
     if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
         try {
             const pkg = keeperPackage(p);
-            authorizeSocket(pkg && pkg.version === '0.6.15' ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && pkg.version === '0.6.16' ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     let t;

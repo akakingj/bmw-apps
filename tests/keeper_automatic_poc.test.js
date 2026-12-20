@@ -64,7 +64,7 @@ async function request(version, saved) {
         for (const level of ['bmw', 0, 2, 4, 5, 6])
             assert.deepStrictEqual(await request(version, level), accepted(level), version);
     }
-    for (const v of ['0.6.13', '0.6.14']) assert.deepStrictEqual(await request(v, 6), accepted('bmw'));
+    for (const v of ['0.6.13', '0.6.14', '0.6.15']) assert.deepStrictEqual(await request(v, 6), accepted('bmw'));
     for (const bad of [undefined, 0, 2, 4, 5, 6, '5', 100, -1, null])
         assert.deepStrictEqual(await request(manifest.version, bad), accepted('bmw'));
     assert.deepStrictEqual(await request('99.99.99'), { replies: ['NO'], plays: 0, level: undefined });
