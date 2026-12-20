@@ -29,8 +29,8 @@ function battery(cv,x,y,soc) {
         if (fill) cv.fillRect(x+4+i*9,y+5,7*fill,34,ink);
     }
 }
-// All values in this view are from the same foreground snapshot. No
-// cached readings are carried across a missed poll or a BMW stop warning.
+// The last complete snapshot is marked as historical during a brief outage.
+// Never advance an old countdown or present an old estimate as current.
 const split=544, side=1026, footer=383;
 const dirColour=d => d===1?T.amber:d===-1?T.green:T.text;
 function mainBattery(cv,s) {
@@ -167,10 +167,10 @@ function consumerIcon(cv,key,x,y,ink) {
     }
 }
 
-function consumers(cv,s) {
+function consumers(cv,s,historical) {
     const active=CONSUMERS.filter(([key])=>s.cabin[key]===true).length;
     const known=CONSUMERS.filter(([key])=>typeof s.cabin[key]==='boolean').length;
-    cv.text('Consumer status',side+30,49,35,T.text);
+    cv.text(historical?'Last known status':'Consumer status',side+30,49,35,historical?T.amber:T.text);
     const summary=known===CONSUMERS.length ? (active?active+' on':'All off') :
         active?'At least '+active+' on':known?'Partial data':'No data';
     if(summary) cv.text(summary,1568,48,30,active?T.orange:T.dim,RIGHT);
@@ -198,22 +198,27 @@ function message(cv,reason,retry) {
 }
 
 function render(cv,state,back) {
-    const {sample:s,age,reason,busy,retry}=state;
+    const {sample:s,age,reason,busy,retry,historical,issue}=state;
     UI.keyFace(cv,0,0,317,73,false);
     UI.arrow(cv,32,36,'left');
     cv.text('Vehicle power',65,48,33,T.orange);
     if(cv.own) cv.target(0,0,317,73,back,'BATTERIES',2);
-    const status=reason?'Paused':retry?'Retry in '+retry+' s':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';
-    UI.fit(cv,status,(s?side:1600)-30,46,26,282,reason||retry?T.amber:T.dim,RIGHT);
+    if(historical) cv.text('Last reading '+age+' s ago',350,48,31,T.amber);
+    const status=reason?'Paused':retry?'Retry in '+retry+' s':historical?'Refreshing…':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';
+    UI.fit(cv,status,(s?side:1600)-30,46,26,282,reason||retry||historical?T.amber:T.dim,RIGHT);
     UI.rule(cv,317,72,(s?side:1600)-317);
     if(reason || !s) return message(cv,reason,retry);
 
     UI.panel(cv,0,73,side,footer-73);
     mainBattery(cv,s);
     auxiliary(cv,s);
-    estimate(cv,s,age);
-    consumers(cv,s);
-    UI.divider(cv,split,73,num(s.seconds)?447:footer-73);
+    if (historical) {
+        UI.rule(cv,0,footer,side);
+        cv.text(issue || 'Waiting for an update',32,435,33,T.amber);
+        cv.text('Readings are not live. Retrying automatically.',32,486,27,T.dim);
+    } else estimate(cv,s,age);
+    consumers(cv,s,historical);
+    UI.divider(cv,split,73,!historical && num(s.seconds)?447:footer-73);
     UI.divider(cv,side,0,520);
 }
 

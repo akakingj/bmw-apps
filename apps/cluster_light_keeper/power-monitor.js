@@ -95,13 +95,20 @@ function classify(err) {
 }
 
 const RETRY_MS=[5000,10000,20000,30000];
+const HISTORY_MS=30000;
+function retryLabel(issues) {
+    if (issues.some(s=>/busy|NRC 0x21/.test(s))) return 'Vehicle diagnostics busy';
+    if (issues.some(s=>/timeout|Expired/.test(s))) return 'Reading timed out';
+    if (issues.some(s=>/service unavailable/.test(s))) return 'Diagnostics unavailable';
+    return 'No battery reading';
+}
 
 // Only the visible screen's tick can start a read. No timer can wake the car.
 function createMonitor(opts) {
     const {diag, visible, redraw, readBatteries, readAux, readCabin, readPark, log} = opts;
     const clock=opts.clock || Date.now;
     let trend=counters(), rate=rateWindow(), generation=0, busy=false, sample=null, reason='', due=0;
-    let failures=0, lastDisplay='', lastEvent='';
+    let failures=0, lastDisplay='', lastEvent='', lastIssue='';
     function report(event,detail,warning) {
         if (event===lastEvent) return;
         lastEvent=event;
@@ -114,13 +121,18 @@ function createMonitor(opts) {
     function reset() {
         generation++;
         clearReadings();
-        reason=lastDisplay=lastEvent='';
+        reason=lastDisplay=lastEvent=lastIssue='';
         due=failures=0;
     }
     function state() {
         const now=clock(), elapsed=sample ? now-sample.at : 0;
-        return {sample:elapsed>=0 && elapsed<STALE ? sample : null,
-            age:Math.floor(elapsed/1000),reason,busy,
+        // A missed poll is not a new sample. Keep the whole prior snapshot
+        // together briefly; never update its timestamp or mix individual fields.
+        const recent=sample && elapsed>=0 && elapsed<HISTORY_MS;
+        return {sample:recent ? sample : null,
+            historical:!!recent && (failures>0 || elapsed>=STALE),
+            issue:failures ? lastIssue : '',
+            age:recent ? Math.floor(elapsed/1000) : 0,reason,busy,
             retry:failures ? Math.max(0,Math.ceil((due-now)/1000)) : 0};
     }
     function stop(why) {
@@ -132,8 +144,8 @@ function createMonitor(opts) {
     async function poll() {
         if (!visible()) return;
         const now=clock();
-        if (sample && (now<sample.at || now-sample.at>=STALE)) clearReadings();
-        const {age,retry}=state(), display=age+':'+retry;
+        if (sample && (now<sample.at || now-sample.at>=HISTORY_MS)) clearReadings();
+        const {age,retry,historical}=state(), display=age+':'+retry+':'+historical;
         if (display!==lastDisplay) {lastDisplay=display; redraw();}
         if (busy || reason || (due>now && due-now<=RETRY_MS[RETRY_MS.length-1])) return;
         const ticket=generation;
@@ -180,23 +192,35 @@ function createMonitor(opts) {
                 if (current()) stop('Accessory power is off');
                 return;
             }
-            const margin=reserveAh(await field(reader,0x12,0x40b6,9));
+            // Once the batteries have replied, late optional fields must not
+            // turn that valid sample into a transport failure. Keep reads serial.
+            const room=()=>active() && clock()-now<7650;
+            const margin=room() ? reserveAh(await field(reader,0x12,0x40b6,9)) : null;
             // DDE 40B5: the overall signed SOH and its quality are bytes
             // 19 and 20, not the capacity-specific ageing factor at byte 0.
-            const health=await field(reader,0x12,0x40b5,22);
+            const health=room() ? await field(reader,0x12,0x40b5,22) : null;
             main.soh=health && health[19]<=100 && health[20]<=100 ? health[19] : null;
-            const aux=await readAux(reader,active);
+            let aux={};
+            if (room()) {
+                try { aux=await readAux(reader,room); }
+                catch (e) { issues.push('aux '+classify(e)); }
+            }
             // Keep TASU requests serial. Cabin getters run independently on
             // SOME/IP; one missing body field cannot discard battery data.
-            const cabinRead=readCabin(active);
+            const cabinRead=room() ? Promise.resolve().then(()=>readCabin(active)).catch(e=>{
+                issues.push('cabin '+classify(e));
+                return {};
+            }) : {};
             async function optional(did,size) {
-                if (!active() || clock()-now>=7650) return null;
+                if (!room()) return null;
                 try { return await field(reader,0x40,did,size); } catch (_) { return null; }
             }
             const wheel=await optional(0xd074,5);
             const lights=await optional(0xd542,[19,32]);
             const cabin=Object.assign({},await cabinRead,bodyStatus(wheel,lights));
-            if (!active()) throw Error('Expired');
+            if (!current()) return;
+            if (clock()<at || clock()-at>=STALE) throw Error('Expired');
+            if (!active()) issues.push('optional time limit');
             sample={at,main,rail,aux,trend:trend(at,aux),margin,seconds:seconds>=65534 ? null : seconds,
                 rate:rate(at,main.amps,margin),cabin};
             const detail=' ('+(clock()-now)+' ms)';
@@ -205,11 +229,16 @@ function createMonitor(opts) {
             report(issues.length?'partial: '+issues.join(', '):'reading',detail,issues.length>0);
         } catch (e) {
             if (current()) {
-                clearReadings();
-                const delay=RETRY_MS[Math.min(failures++,RETRY_MS.length-1)];
-                due=clock()+delay;
                 const cause=classify(e);
                 if (!issues.length || cause!=='No response') issues.push(stage+' '+cause);
+                lastIssue=retryLabel(issues);
+                // One off-cycle poll after a transient miss avoids repeatedly
+                // colliding with another five-second reader. No request in flight.
+                const quick=failures===0 && state().sample &&
+                    issues.some(s=>/busy|NRC 0x21|timeout|Expired/.test(s));
+                const delay=quick ? 2000 : RETRY_MS[Math.min(failures,RETRY_MS.length-1)];
+                failures++;
+                due=clock()+delay;
                 report('retry in '+delay/1000+' s: '+issues.join(', '),' ('+(clock()-now)+' ms)',true);
             }
         } finally {

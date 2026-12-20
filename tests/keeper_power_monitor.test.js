@@ -125,20 +125,45 @@ async function run(){
     readTime=0;
     assert(sample() && !monitor.state().reason);
     assert.strictEqual(sample().cabin.lights,null);
-    // A transient refusal on the first read used to stop the monitor until
-    // the user left the page. Retry only on a visible tick, with no stale sample.
+    // A busy first request must not blank the whole page, advance an old
+    // countdown or present old currents as fresh. Repeat every two minutes.
+    replies['40:db2e']='62db2e0499';
+    for (let cycle=0;cycle<6;cycle++) {
+        for(let i=0;i<24;i++) await step();
+        const prior=sample(), before=calls.length;
+        refused='12:40c6';
+        await step();
+        assert.strictEqual(calls.length,before+1);
+        assert.strictEqual(sample(),prior);
+        assert(monitor.state().historical && monitor.state().retry===2);
+        labels=displayed();
+        assert(labels.includes('Last reading 5 s ago') && labels.includes('Vehicle diagnostics busy'));
+        assert(labels.includes('Last known status') && !labels.includes('Accessory timer'));
+        assert(!labels.includes('Est. time to reserve'));
+        if(!cycle) preview('interrupted');
+        await step(1999);
+        assert.strictEqual(calls.length,before+1);
+        refused=null;
+        await step(1);
+        assert.strictEqual(sample().at,prior.at+7000);
+        assert(!monitor.state().historical && !monitor.state().retry);
+        assert(displayed().includes('Accessory timer'));
+    }
+    assert(messages.some(msg=>/40c6/i.test(msg) && /busy/i.test(msg)), 'log the failed read and its cause');
+    // Longer failures expire the snapshot and retain the capped backoff.
+    const last=sample();
     refused='12:40c6';
     await step();
-    assert(messages.some(msg=>/40c6/i.test(msg) && /busy/i.test(msg)), 'log the failed read and its cause');
-    for (const seconds of [5,10,20,30,30]) {
+    for (const seconds of [2,10,20,30,30]) {
         const failed=monitor.state(), before=calls.length;
-        assert.strictEqual(failed.sample,null);
+        assert.strictEqual(failed.sample,now-last.at<30000 ? last : null);
         assert.strictEqual(failed.reason,'');
         assert.strictEqual(failed.retry,seconds);
-        if(seconds===5) preview('retry');
+        if(seconds===30) preview('retry');
         await step(seconds*1000-1);
         assert.strictEqual(calls.length,before,'no early retry');
         assert(monitor.state().retry>0);
+        if(now-last.at>=30000) assert(!sample() && displayed().includes('Waiting for the car'));
         await step(1);
         assert.strictEqual(calls.length,before+1,'one request at each retry deadline');
     }
@@ -153,12 +178,14 @@ async function run(){
     assert.strictEqual(sample().main.soc,81,'a failed health read must not discard the battery sample');
     refused='12:40c6';
     await step();
-    assert.strictEqual(monitor.state().retry,5,'successful reads reset the delay');
+    assert.strictEqual(monitor.state().retry,2,'successful reads reset the delay');
+    assert(monitor.state().historical);
     visible=false; monitor.reset();
     const hidden=calls.length;
     refused=null;
     await step(60000);
     assert.strictEqual(calls.length,hidden);
+    assert.strictEqual(sample(),null);
     assert(!monitor.state().retry);
     visible=true;
     await step(0);
@@ -174,7 +201,20 @@ async function run(){
     const logCount=messages.length;
     await step();
     assert.strictEqual(messages.length,logCount,'suppress repeated unsupported timer responses');
+    // Slow or failing optional cabin reads must not lose the battery data.
+    const late=createMonitor({diag,log,readBatteries,readAux,redraw(){},clock:()=>now,
+        visible:()=>visible,readPark:async()=>park,readCabin:async()=>{
+            now+=9050;
+            throw Error('Read timed out');
+        }});
+    await late.poll();
+    assert.strictEqual(late.state().sample.main.soc,81);
+    assert(!late.state().retry && late.state().sample.cabin.seats==null);
     // An explicit BMW stop must stay latched even after the signal clears.
+    refused='12:40c6';
+    await step();
+    assert(monitor.state().historical);
+    refused=null;
     replies['40:db2e']='62db2e0000';
     await step();
     assert.strictEqual(sample(),null);

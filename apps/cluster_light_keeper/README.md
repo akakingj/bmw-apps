@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.17** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.18** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.17 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.18 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## iDrive controller
 
@@ -37,7 +37,7 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 
 ### Weather and traffic
 
-Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.17 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
+Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.18 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
 
 - **BMW DNS works**: the BMW service name resolved. No change was made.
 - **BMW DNS restored**: the head unit resolved the BMW service name after a temporary repair. Reopen Weather and Traffic info to check for fresh data. DNS alone cannot verify either service.
@@ -55,7 +55,7 @@ Open **Vehicle power → Battery monitor**. It reads while this page has focus, 
 
 When both renderers are installed, Cockpit Tools connects to the iDrive 7 kit renderer first. It falls back to the Store renderer if needed. A change between the full-screen renderer and iDrive's built-in display keeps an open battery monitor running while the page has focus. It also preserves BMW stop warnings. Leaving the screen or losing focus still ends monitoring.
 
-A missed refresh clears stale readings and shows a retry countdown (5, 10, 20, then 30 seconds). A missing optional field leaves other valid readings visible. BMW load warnings and accessory power off stop polling until you reopen the page. The rotating app log in `data/cluster_light_keeper.log` records battery monitor starts, changed failures and recovery, including request IDs, error codes and elapsed time. It does not record raw battery replies.
+After a missed refresh the last reading is labelled with its age for up to 30 seconds from capture. The reserve estimate and accessory timer are hidden until there is fresh data. With a recent reading, a busy or timed-out request gets one earlier retry after two seconds. Other failures start at five seconds. Continued failures back off to 10, 20 and then 30 seconds. A missing optional field leaves other valid readings visible. BMW load warnings and accessory power off stop polling until you reopen the page. The rotating app log in `data/cluster_light_keeper.log` records battery monitor starts, changed failures and recovery, including request IDs, error codes and elapsed time. It does not record raw battery replies.
 
 - **Main battery** highlights charging in green and discharging in amber. Amps and watts are net flow at the battery, not the charger output or total vehicle consumption. The mean uses up to one minute of readings. A change of direction or a gap resets the mean.
 - **Estimated time to start reserve** means time to BMW’s upper starting reserve at the present discharge rate. It needs four consistent samples over at least 15 seconds and the car’s valid reserve margin in Ah. A dash means no estimate. It is not a prediction of loss of starting ability or an exact time when the car will shut down. **Accessory timer** shows the separate terminal 30B run-on time when BMW supplies a finite value.
