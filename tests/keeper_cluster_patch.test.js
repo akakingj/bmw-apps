@@ -11,7 +11,7 @@ const zip = require('zlib');
 const keeper = require('../components/cluster-light-keeper-helper/files/keeper');
 const patch = require('../components/cluster-light-keeper-helper/files/cluster-patch');
 const names = ['full_map.js', 'app.js'];
-const pref = { enabled: true, speed: 'bold', feather: 96, x: -24, y: 16, health: true, dpf: true };
+const pref = { enabled: true, speed: 'compact', feather: 128, x: -24, y: 16, health: true, dpf: true };
 const get = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const read = (f) => fs.readFileSync(f);
 function put(file, value) {
@@ -27,7 +27,7 @@ function put(file, value) {
 function run(release) {
     const pkg = get(path.join(release, 'package.json'));
     assert.strictEqual(pkg.name, 'robertn_waze_cluster');
-    assert(['0.9.162', '0.9.163', '0.9.166', '0.9.167'].includes(pkg.version));
+    assert(patch.hashesFor(pkg.version), 'Unrecognized release: ' + pkg.version);
     const input = (name) => read(path.join(release, 'javascript', name));
     const stock = names.map(input);
     const changed = names.map((name, i) => patch.build(name, stock[i], pkg.version));
@@ -195,7 +195,7 @@ function run(release) {
     }
 }
 const explicit = process.argv.slice(2);
-const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['162', '163', '166', '167']
-    .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@0.9.' + v)).filter(fs.existsSync);
-if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162, 0.9.163, 0.9.166 or 0.9.167 directories');
+const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3']
+    .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@' + v)).filter(fs.existsSync);
+if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 or 0.10.3 directories');
 releases.forEach(run);

@@ -188,7 +188,7 @@ function authorized() {
     const keeper = require('./keeper');
     const pkg = keeper.keeperPackage(keeper.locations('/var/opt'));
     const dir = fs.lstatSync(DIR), s = fs.lstatSync(SOCKET);
-    return pkg && pkg.version === '0.6.16' && dir.isDirectory() && dir.uid === 0 && !(dir.mode&0o022) &&
+    return pkg && ['0.6.16', '0.6.17'].includes(pkg.version) && dir.isDirectory() && dir.uid === 0 && !(dir.mode&0o022) &&
         fs.realpathSync(DIR)===DIR && s.isSocket() && (s.mode & 0o777)===0o600 && s.uid===pkg.uid;
 }
 

@@ -5,23 +5,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.6.16",
+      "version": "0.6.17",
       "title": "Cockpit Tools",
       "description": "G12 rear climate, seats, massage, shades, lights and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.6.16.tgz",
-        "size": 2154488,
-        "sha256": "7728fba7cb02be8524352421c1a0202b7102dd3fb4c018bae40c40e9a253ee39",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.6.16/cluster_light_keeper@0.6.16.tgz"
+        "name": "cluster_light_keeper@0.6.17.tgz",
+        "size": 2154490,
+        "sha256": "cd06256167e153c7857821d74c983683fcf1818cdf9d1c2c58773511ed2f4971",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.6.17/cluster_light_keeper@0.6.17.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.6.16"
+        "mgu-cluster-light-keeper": "0.6.17"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -103,17 +103,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.6.16",
+      "version": "0.6.17",
       "title": "Cockpit Tools background check",
       "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.6.16.tgz",
-        "size": 30727,
-        "sha256": "e97391d56e918ca817de16f890150db0f3400c38eb9a55cc0c793c275b6da2bc",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.6.16/mgu-cluster-light-keeper@0.6.16.tgz"
+        "name": "mgu-cluster-light-keeper@0.6.17.tgz",
+        "size": 30796,
+        "sha256": "5afe830b10ca84bc37617071c92442a878259778b5c7d32b7b52b48d3f1f4abe",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.6.17/mgu-cluster-light-keeper@0.6.17.tgz"
       },
       "uninstallable": true,
       "requires": {

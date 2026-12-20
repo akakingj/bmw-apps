@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
   "description": "G12 rear climate, seats, massage, shades, lights and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
-  "version": "0.6.16",
+  "version": "0.6.17",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.16"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.17"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",

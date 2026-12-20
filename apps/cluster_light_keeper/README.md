@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.16** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.17** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.16 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.17 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## iDrive controller
 
@@ -37,7 +37,7 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 
 ### Weather and traffic
 
-Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.16 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
+Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.17 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
 
 - **BMW DNS works**: the BMW service name resolved. No change was made.
 - **BMW DNS restored**: the head unit resolved the BMW service name after a temporary repair. Reopen Weather and Traffic info to check for fresh data. DNS alone cannot verify either service.
@@ -111,7 +111,7 @@ Update the app and background check together. Restart iDrive and allow about 40 
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166 or 0.9.167. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 or 0.10.3. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
 **On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for a Cockpit Tools update. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
