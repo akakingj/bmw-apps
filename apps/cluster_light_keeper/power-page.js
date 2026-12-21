@@ -177,6 +177,7 @@ function createPowerPage(ctx, visible, redraw) {
             const cabin=require('./power-cabin').createCabin(ctx.signals);
             monitor=require('./power-monitor').createMonitor({
                 diag:transport, log, visible:()=>showing && visible(), redraw, readPark,
+                publish:require('./battery-share').publish,
                 readBatteries:require('./batteries').readBatteries,
                 readAux:require('./power-aux').readAux,
                 readCabin:active=>cabin.read(active)

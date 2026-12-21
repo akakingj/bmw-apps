@@ -6,7 +6,7 @@ const fs = require('fs');
 const { config } = require('./cluster-preferences');
 const HEALTH = 'keeperHealth', DPF = 'keeperDpf';
 const STATUS = '/var/opt/mgu-cluster-light-keeper/status.json';
-const STATUS_MS = 3000, SAMPLE_MS = 10000, DWELL_MS = 800, RPM_MS = 2500;
+const STATUS_MS = 3000, BATTERY_MS = 5000, DPF_MS = 10000, DWELL_MS = 800, RPM_MS = 2500;
 
 function readSettings() {
     if (fs.statSync(STATUS).size > 4096) return null;
@@ -18,10 +18,11 @@ function create(options) {
     const opt = options || {}, clock = opt.clock || Date.now;
     let prefs, checked, runningAt = null, page = null, entered = 0, ticket = 0, busy = false;
     const last = Object.create(null);
-    let result = null, received = 0;
+    let result = null, received = 0, shared = null, checkedAt = null;
+    const readShared = opt.shared || require('./battery-share').read;
     function stop() {
         if (page) ticket++;
-        page = null; result = null;
+        page = null; result = null; shared = checkedAt = null;
     }
     function layout() {
         const now = clock();
@@ -77,7 +78,24 @@ function create(options) {
         }
         const now = clock();
         if (key !== page || now < entered) { stop(); page = key; entered = now; }
-        const live = running(), due = last[key] === undefined || now < last[key] || now - last[key] >= SAMPLE_MS;
+        const live = running();
+        if (key === HEALTH && live) {
+            if (checkedAt === null || now < checkedAt || now-checkedAt >= 250) {
+                checkedAt = now;
+                shared = readShared(now);
+            }
+            if (shared) {
+                // Invalidate any outstanding local read. Don't let its late
+                // reply replace the monitor's sample when the page closes.
+                if (busy) ticket++;
+                result = null;
+                const data = shared.data;
+                return {key:[key, data || 'Waiting for monitor'],
+                    data:{keeperDraw:cv => draw(cv, key, data, 'Waiting for monitor')}};
+            }
+        } else { shared = checkedAt = null; }
+        const period = key === HEALTH ? BATTERY_MS : DPF_MS;
+        const due = last[key] === undefined || now < last[key] || now - last[key] >= period;
         if (!live || !diag || diag.available === false) {
             result = null; if (busy) ticket++;
         } else if (!busy && now - entered >= DWELL_MS && due) {
@@ -110,13 +128,15 @@ function draw(cv, key, data, message) {
         const fit = Math.min(size, Math.floor(size * (max || 356) / Math.max(1, cv.textWidth(s, size, o))));
         cv.text(s, x, y, fit, color, o);
     };
-    const row = (name, s, y) => {
-        label(name, 55, y, 24, muted, 'left', 148);
-        label(s, 395, y, 30, white, 'right', 179);
+    const row = (name, s, y, color) => {
+        label(name, 55, y, 24, color || muted, 'left', 148);
+        label(s, 395, y, 30, color || white, 'right', 179);
     };
     const battery = key === HEALTH;
     cv.roundRect(32, 75, 386, 342, 22, [6, 14, 25, 222]);
-    label(battery ? '12 V BATTERIES' : 'DPF REGENERATION', 55, 119, 26, blue);
+    const old = battery && data && data.historical;
+    label(old ? '12 V - LAST READING' : battery ? '12 V BATTERIES' : 'DPF REGENERATION',
+        55, 119, 26, old ? warm : blue);
     cv.fillRect(55, 134, 340, 2, [117, 160, 201, 98]);
     if (!data) { label(message, 225, 264, 28, muted, 'center'); return; }
     if (battery) {
@@ -124,12 +144,14 @@ function draw(cv, key, data, message) {
         label('Main charge', 55, 190, 26, muted);
         label(value(main.soc, 0, '%'), 395, 193, 47, white, 'right');
         row('Main voltage', value(main.volts, 2, ' V'), 234);
-        const direction = !Number.isFinite(main.amps) || Math.abs(main.amps) < 0.05 ? 'Main current' :
+        const amps = Number.isFinite(main.amps) ? Math.abs(main.amps) : null;
+        const direction = amps === null ? 'Current' : amps < 0.10 ? 'Balanced' :
             main.amps < 0 ? 'Charging' : 'Discharging';
-        row(direction, value(main.amps, 1, ' A', true), 275);
+        const ink = direction === 'Charging' ? '#8fd9ac' : direction === 'Discharging' ? '#ffbc68' : white;
+        row(direction, value(amps, 2, ' A'), 275, ink);
         cv.fillRect(55, 295, 340, 1, [117, 160, 201, 98]);
         row('Aux circuit', value(aux.volts, 2, ' V'), 338);
-        row('Aux DC/DC', value(aux.amps, 1, ' A', true), 383);
+        row('Aux DC/DC', value(aux.amps, 2, ' A', true), 383);
     } else {
         const hot = data.regen && data.regen !== 'NOT DETECTED';
         label(data.regen || 'Status unknown', 55, 179, 30, hot ? warm : white);

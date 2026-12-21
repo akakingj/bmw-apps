@@ -4,7 +4,7 @@ const {T,RIGHT}=UI;
 const num=Number.isFinite;
 const dash='—';
 const amt=(v,unit,places) => num(v) ? v.toFixed(places)+' '+unit : dash;
-const signed=v => num(v) ? (v>0?'+':'')+amt(v,'A',2) : dash;
+const signed=v => !num(v) ? dash : Math.abs(v)<0.005 ? '0.00 A' : (v>0?'+':'')+amt(v,'A',2);
 function duration(minutes) {
     if (!num(minutes)) return dash;
     if (minutes<=0) return 'At reserve';

@@ -355,6 +355,26 @@ function status(p,phase,version,pinned,details) {
     record(p,p.status,s,0o644);
     return s;
 }
+// /run is root-owned. Only the installed monitor may write the fixed
+// display slot. The privileged helper never consumes its contents.
+function batterySlot(pkg) {
+    const file = require('./battery-share').SLOT;
+    if (!pkg || pkg.version !== '0.6.19') {
+        if (inspect(file)) fs.unlinkSync(file);
+        return;
+    }
+    const c = fs.constants;
+    const fd = fs.openSync(file, c.O_CREAT | c.O_RDWR | c.O_NOFOLLOW | c.O_NONBLOCK, 0o600);
+    try {
+        const st = fs.fstatSync(fd);
+        if (!st.isFile() || st.nlink !== 1) return;
+        if (st.uid !== pkg.uid) {
+            fs.ftruncateSync(fd, 0);
+            fs.fchownSync(fd, pkg.uid, 0);
+        }
+        if ((st.mode & 0o7777) !== 0o644) fs.fchmodSync(fd, 0o644);
+    } finally { fs.closeSync(fd); }
+}
 function run(p, ops) {
     const apply=ops&&ops.replace || replaceSetting;
     const tool=requireReal(p.tool,'isDirectory');
@@ -365,7 +385,9 @@ function run(p, ops) {
     if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
         try {
             const pkg = keeperPackage(p);
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            try { batterySlot(pkg); }
+            catch (e) { console.error('Battery sharing unavailable: '+e.code); }
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     let t;

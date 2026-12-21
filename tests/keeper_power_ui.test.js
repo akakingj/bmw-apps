@@ -26,6 +26,7 @@ const imports = {
     './power-view': require(root + 'power-view'),
     './power-cabin': require(root + 'power-cabin'),
     './power-aux': require(root + 'power-aux'),
+    './battery-share': {publish(){return true;}},
     './batteries': require('../components/cluster-light-keeper-helper/files/batteries'),
 };
 vm.runInNewContext(read('power-page.js'), {

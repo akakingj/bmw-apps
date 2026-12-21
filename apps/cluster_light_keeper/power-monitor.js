@@ -118,7 +118,17 @@ function createMonitor(opts) {
         sample=null;
         rate=rateWindow(); trend=counters();
     }
+    let sent=null, sharing=null;
+    function share(now,force) {
+        if (!opts.publish || (!force && sent!==null && now>=sent && now-sent<1000)) return;
+        sent=now;
+        const ok=opts.publish(state(),now);
+        if (log && sharing!==ok) log.info('Battery monitor: cluster sharing '+(ok?'active':'unavailable'));
+        sharing=ok;
+    }
     function reset() {
+        if (sent!==null) opts.publish(null,clock());
+        sent=sharing=null;
         generation++;
         clearReadings();
         reason=lastDisplay=lastEvent=lastIssue='';
@@ -145,6 +155,7 @@ function createMonitor(opts) {
         if (!visible()) return;
         const now=clock();
         if (sample && (now<sample.at || now-sample.at>=HISTORY_MS)) clearReadings();
+        share(now,false);
         const {age,retry,historical}=state(), display=age+':'+retry+':'+historical;
         if (display!==lastDisplay) {lastDisplay=display; redraw();}
         if (busy || reason || (due>now && due-now<=RETRY_MS[RETRY_MS.length-1])) return;
@@ -243,7 +254,10 @@ function createMonitor(opts) {
             }
         } finally {
             busy=false;
-            if (current()) due=Math.max(due,clock()+1000);
+            if (current()) {
+                due=Math.max(due,clock()+1000);
+                share(clock(),true);
+            }
             redraw();
         }
     }

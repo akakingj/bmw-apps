@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.6.18",
+  "version": "0.6.19",
   "title": "Cockpit Tools background check",
   "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
   "mguHmi": ["ID7"],
@@ -16,6 +16,7 @@
     {"path": "cluster-patch.js", "mode": "0644"},
     {"path": "cluster-layout.js", "mode": "0644"},
     {"path": "cluster-cards.js", "mode": "0644"},
+    {"path": "battery-share.js", "mode": "0644"},
     {"path": "batteries.js", "mode": "0644"},
     {"path": "dpf-feed.js", "mode": "0644"},
     {"path": "dpf.js", "from": "../../apps/dpf_monitor/dpf.js", "mode": "0644"},

@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.18** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.19** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.18 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.19 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## iDrive controller
 
@@ -37,7 +37,7 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 
 ### Weather and traffic
 
-Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.18 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
+Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.19 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
 
 - **BMW DNS works**: the BMW service name resolved. No change was made.
 - **BMW DNS restored**: the head unit resolved the BMW service name after a temporary repair. Reopen Weather and Traffic info to check for fresh data. DNS alone cannot verify either service.
@@ -54,6 +54,8 @@ This G12 repair checks the observed BMW telematics interface and server. It can 
 Open **Vehicle power → Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Prepare shutdown** and **Confirm shutdown** are unavailable in this view.
 
 When both renderers are installed, Cockpit Tools connects to the iDrive 7 kit renderer first. It falls back to the Store renderer if needed. A change between the full-screen renderer and iDrive's built-in display keeps an open battery monitor running while the page has focus. It also preserves BMW stop warnings. Leaving the screen or losing focus still ends monitoring.
+
+While the monitor is open, the cluster battery page mirrors its main and converter readings through a temporary numeric snapshot in RAM. The cluster resumes independent sampling on exit or after four seconds without a heartbeat. Both screens use unsigned main current with green **Charging** or amber **Discharging**; below 0.10 A they show **Balanced**. Converter current retains its own sign. After updating both packages, restart Cluster Functions to load the new card.
 
 After a missed refresh the last reading is labelled with its age for up to 30 seconds from capture. The reserve estimate and accessory timer are hidden until there is fresh data. With a recent reading, a busy or timed-out request gets one earlier retry after two seconds. Other failures start at five seconds. Continued failures back off to 10, 20 and then 30 seconds. A missing optional field leaves other valid readings visible. BMW load warnings and accessory power off stop polling until you reopen the page. The rotating app log in `data/cluster_light_keeper.log` records battery monitor starts, changed failures and recovery, including request IDs, error codes and elapsed time. It does not record raw battery replies.
 
@@ -117,7 +119,7 @@ Keep the existing Cluster Functions, map and renderer installed. The display opt
 
 1. Open **Display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.
-3. Use **BC** on the full-screen map to select the battery or DPF page. Each can be switched off separately. The pages need a running engine and live readings. Pausing briefly on a page starts its first read; further reads are at most once per 10 seconds per page. Missing readings show dashes.
+3. Use **BC** on the full-screen map to select the battery or DPF page. Each can be switched off separately. The pages need a running engine and live readings. Pausing briefly on a page starts its first read; the battery page normally refreshes every five seconds and DPF every ten seconds. Missing readings show dashes.
 
 The G12 main battery reading uses negative current for charging and positive for discharge. Aux circuit and Aux DC/DC show the N2 rail voltage and converter current. These do not measure the auxiliary battery's net current or charge percentage. Neither page estimates battery health.
 

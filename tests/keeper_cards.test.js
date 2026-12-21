@@ -52,7 +52,7 @@ async function run() {
     now += 10000; fire(); frame(H); release({main:{soc:84,amps:-7.1},aux:{amps:-0.001}});
     await tick();
     const s = texts(frame(H));
-    for (const val of ['84%','Charging','-7.1 A','0.0 A']) assert(s.includes(val));
+    for (const val of ['84%','Charging','7.10 A','0.00 A']) assert(s.includes(val));
     now += 12000; fire(); frame(H);
     assert.strictEqual(active(), true);
     assert.strictEqual(frame(null), null); // upstream alert
