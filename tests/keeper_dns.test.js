@@ -9,9 +9,18 @@ const LOCAL='nameserver 127.0.0.1\n';
 const BAD='nameserver 94.140.14.14\nnameserver 94.140.15.15\n';
 const BMW='nameserver 160.48.199.226\n';
 const SYS='/etc/resolv.conf', LEASE='/var/volatile/resolv.conf';
+const DIR='/run/mgu-cluster-light-keeper-dns';
 const now = Date.now();
-assert(validRequest('fix '+now+'\n', now));
-for (const s of ['fix '+(now-9000)+'\n', 'fix '+now+' 8.8.8.8\n','fix '+now+'\nfix '+now+'\n'])
+const legacy='fix '+now+'\n';
+for (const version of ['0.6.16','0.6.17','0.6.18','0.6.19']) {
+    assert(validRequest(legacy, now, version));
+    assert(!validRequest('fix '+(now-3000)+'\n',now,version));
+}
+for (const command of ['check','fix override','fix missing','fix both'])
+    assert(validRequest(command+' '+now+'\n',now));
+for (const s of [legacy, 'check '+(now-3000)+'\n','fix both '+(now+3000)+'\n',
+    'fix missing '+now+' 8.8.8.8\n','check '+now+'\nfix both '+now+'\n',
+    'check '+now+'\r\n','check '+now,'fix unknown '+now+'\n','fix  both '+now+'\n'])
     assert(!validRequest(s,now));
 
 // Run the production file and rollback paths against an isolated in-memory MGU.
@@ -19,9 +28,12 @@ async function replay(system,lease,options={}) {
     const files = { [SYS]:system, [LEASE]:lease };
     let overlay=false, original, changes=0, checks=0;
     const mocks = {
+        './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.20',uid:42})},
         fs:{
             constants:fs.constants,
             lstatSync(file) {
+                if (file===DIR) return {isDirectory:()=>true,uid:0,mode:0o755};
+                if (file===DIR+'/fix.sock') return {isSocket:()=>true,uid:options.wrongOwner?43:42,mode:0o600};
                 assert(file in files);
                 return {isFile:()=>true,ino:file===SYS&&!overlay?1:file===LEASE?2:3,
                     mode:0o644,uid:0,nlink:1,dev:1,size:files[file].length};
@@ -67,19 +79,28 @@ async function replay(system,lease,options={}) {
             changes++;
         }}
     };
-    const mod={};
+    const mod={}, stdin=new EventEmitter(), stdout=new EventEmitter();
+    stdin.setEncoding=()=>{};
+    const reply = new Promise(resolve=>{stdout.write=(s,cb)=>{resolve(s.trim());cb();};});
+    const fakeRequire=k=>mocks[k];
+    fakeRequire.main=mod;
     vm.runInNewContext(fs.readFileSync(require.resolve(target),'utf8')+'\nmodule.exports.io=io;',{
-        module:mod,Buffer,setTimeout,clearTimeout,require:k=>mocks[k]
+        module:mod,Buffer,setTimeout,clearTimeout,require:fakeRequire,console:{error:()=>{}},
+        process:{platform:'linux',getuid:()=>0,stdin,stdout,exit:code=>assert.strictEqual(code,0)}
     });
     const io=mod.exports.io;
     io.log = ()=>{};
     io.wait = async () => { if (options.race && changes) files[LEASE]='nameserver 192.0.2.1\n'; };
     io.lookup = async () => !options.fail && files[SYS]===LOCAL;
-    const result = await mod.exports.repair(io);
+    // Deliver one character at a time, including a separate newline.
+    const line=(options.command || 'check')+' '+Date.now()+'\n';
+    for (const char of line) stdin.emit('data',char);
+    const result = await reply;
+    if (!changes) assert(!files[DIR+'/bmw.conf'], 'read-only path created a resolver file');
     return [result,files[SYS],files[LEASE],changes,checks];
 }
 
-async function client() {
+async function client(issue) {
     const socket=new EventEmitter();
     let sent;
     socket.destroy=()=>{};
@@ -88,8 +109,11 @@ async function client() {
     vm.runInNewContext(fs.readFileSync(require.resolve('../apps/cluster_light_keeper/dns-client'),'utf8'),{
         module:mod,require:()=>({createConnection:()=>socket}),setTimeout,clearTimeout
     });
-    const reply=mod.exports.request();
+    assert.strictEqual(await mod.exports.request('fix'),'failed');
+    assert.strictEqual(await mod.exports.request('fix','refused'),'failed');
+    const reply=issue ? mod.exports.request('fix',issue) : mod.exports.request();
     socket.emit('connect');
+    assert(sent.startsWith(issue ? 'fix '+issue+' ' : 'check '));
     assert(validRequest(sent,Date.now()));
     socket.emit('data','off');
     socket.emit('data','line\n');
@@ -98,6 +122,7 @@ async function client() {
 
 (async()=>{
     await client();
+    for (const issue of ['override','missing','both']) await client(issue);
     const {mobile,modemLabel}=require('../apps/cluster_light_keeper/dns-client');
     let closed=false;
     const radio={proxy:async()=>({
@@ -117,16 +142,27 @@ async function client() {
     for (const [down,code] of [['ETIMEOUT','timeout'],['EHOSTUNREACH','unreachable'],['ENOTFOUND','noanswer']])
         assert.deepStrictEqual(await replay(BAD,'\n',{down}),[code,BAD,'\n',0,4]);
     assert.deepStrictEqual(await replay(LOCAL,BMW),['healthy',LOCAL,BMW,0,2]);
-    assert.deepStrictEqual(await replay(BAD,BMW),['fixed',LOCAL,BMW,1,2]);
+    assert.deepStrictEqual(await replay(BAD,BMW),['override',BAD,BMW,0,2]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n'),['missing',LOCAL,'\n',0,4]);
+    assert.deepStrictEqual(await replay(BAD,'\n'),['both',BAD,'\n',0,4]);
+    assert.deepStrictEqual(await replay(BAD,BMW,{command:'fix override'}),['fixed',LOCAL,BMW,1,2]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{command:'fix both'}),['fixed',LOCAL,BMW,2,5]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{command:'fix missing'}),['changed',BAD,'\n',0,4]);
+    assert.deepStrictEqual(await replay(LOCAL,BMW,{command:'fix both'}),['healthy',LOCAL,BMW,0,2]);
+    assert.deepStrictEqual(await replay(BAD,BMW,{command:'fix override',down:'ETIMEOUT'}),['timeout',BAD,BMW,0,4]);
+    for (const options of [{command:'fix'}, {command:'fix',version:'0.6.15'},
+        {command:'fix override',version:'0.6.21'}, {command:'fix override',wrongOwner:true}])
+        assert.deepStrictEqual(await replay(BAD,BMW,options),['helper',BAD,BMW,0,0]);
+    assert.deepStrictEqual(await replay(BAD,BMW,{command:'fix',version:'0.6.19'}),['fixed',LOCAL,BMW,1,2]);
     assert.deepStrictEqual(await replay(LOCAL,'\n',{down:'ECONNREFUSED'}),['refused',LOCAL,'\n',0,4]);
     assert.deepStrictEqual(await replay(BAD,'\n',{down:'ECONNREFUSED'}),['refused',BAD,'\n',0,4]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n'),['fixed',LOCAL,BMW,1,5]);
-    assert.deepStrictEqual(await replay(BAD,'\n',{fail:true}),['reverted',BAD,'\n',4,5]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n',{silent:true}),['reverted',LOCAL,'\n',2,7]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n',{command:'fix missing'}),['fixed',LOCAL,BMW,1,5]);
+    assert.deepStrictEqual(await replay(BAD,'\n',{command:'fix both',fail:true}),['reverted',BAD,'\n',4,5]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n',{command:'fix missing',silent:true}),['reverted',LOCAL,'\n',2,7]);
     const other='nameserver 192.0.2.1\n';
     assert.deepStrictEqual(await replay(other,BMW),['unknown',other,BMW,0,0]);
     assert.deepStrictEqual(await replay(LOCAL,other),['local',LOCAL,other,0,4]);
-    assert.deepStrictEqual(await replay(LOCAL,'\n',{race:true}),['uncertain',LOCAL,other,1,7]);
+    assert.deepStrictEqual(await replay(LOCAL,'\n',{command:'fix missing',race:true}),['uncertain',LOCAL,other,1,7]);
     assert.strictEqual(await repair({busy:()=>true}),'busy');
     console.log('ConnectedDrive: client, healthy, override, empty lease, offline, rollback and concurrent changes passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

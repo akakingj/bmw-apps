@@ -3,6 +3,10 @@ const net = require('net');
 const SOCKET = '/run/mgu-cluster-light-keeper-dns/fix.sock';
 
 const results = {
+    override: 'AdGuard overrides BMW DNS.',
+    missing: 'BMW DNS server is missing.',
+    both: 'AdGuard active. BMW DNS server missing.',
+    changed: 'DNS settings changed. Check again.',
     healthy: 'BMW DNS works. Nothing changed.',
     fixed: 'BMW DNS restored for this session.',
     offline: 'Update the background check.',
@@ -23,29 +27,36 @@ const results = {
     helper: 'Check the helper update and restart iDrive.'
 };
 
-function request() {
+function repairable(code) {
+    return ['override', 'missing', 'both'].includes(code);
+}
+
+function request(action = 'check', issue) {
+    if (action !== 'check' && !(action === 'fix' && repairable(issue))) return Promise.resolve('failed');
+    const command = action === 'fix' ? 'fix ' + issue : 'check';
+    const incomplete = action === 'fix' ? 'uncertain' : 'failed';
     return new Promise(resolve => {
         const socket = net.createConnection(SOCKET);
         let done = false, data = '', sent = false;
-        const timer = setTimeout(()=>finish(sent ? 'uncertain' : 'helper'), 16500);
+        const timer = setTimeout(()=>finish(sent ? incomplete : 'helper'), 16500);
         function finish(code) {
             if (done) return;
             done = true;
             clearTimeout(timer);
             socket.destroy();
-            resolve(Object.prototype.hasOwnProperty.call(results,code) ? code : 'uncertain');
+            resolve(Object.prototype.hasOwnProperty.call(results,code) ? code : incomplete);
         }
         socket.on('connect', () => {
             sent = true;
-            socket.write('fix ' + Date.now() + '\n');
+            socket.write(command + ' ' + Date.now() + '\n');
         });
         socket.on('data', chunk => {
             data += chunk.toString('ascii');
-            if (data.length > 32) return finish('uncertain');
+            if (data.length > 32) return finish(incomplete);
             if (data.includes('\n')) finish(data.trim());
         });
-        socket.on('error', () => finish(sent ? 'uncertain' : 'helper'));
-        socket.on('close', () => finish(sent ? 'uncertain' : 'helper'));
+        socket.on('error', () => finish(sent ? incomplete : 'helper'));
+        socket.on('close', () => finish(sent ? incomplete : 'helper'));
     });
 }
 // Ask once per tap. Only the BMW device is evidence about ConnectedDrive.
@@ -81,4 +92,4 @@ async function mobile(signals) {
     } catch (_) { return modemLabel(null); }
     finally { clearTimeout(timer); }
 }
-module.exports = {request, results, mobile, modemLabel};
+module.exports = {request, repairable, results, mobile, modemLabel};

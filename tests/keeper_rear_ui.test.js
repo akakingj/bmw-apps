@@ -71,6 +71,7 @@ async function simulate(own) {
         async setActive(on) {live=on;}
     }
     const imports = {
+        './g12': require('../kit/runtime/artwork').open(root,'g12',0x435a000),
         './kit/mgu':{run:app=>app.start(ctx)}, './interface':require(root+'/interface'),
         './kit/canvas':require('../kit/runtime/canvas'),
         './kit/pack':require('../kit/runtime/pack'), './kit/record':require('../kit/runtime/record'),

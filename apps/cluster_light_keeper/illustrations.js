@@ -12,7 +12,7 @@ function speaker(cv,x,y,ink) {
     for(const r of [12,20]) cv.arc(x-1,y,r-2,r+0.5,37,143,ink,{round:true});
 }
 
-function intersection(cv, on) {
+function intersection(cv, on, g12) {
     // Converging lanes and the lights of the stop line.
     const xx=1226;
     cv.gradientRect(957,149,643,251,[[0,bg],[0.34,'#161c24'],[0.52,'#30363d'],[1,bg]]);
@@ -60,7 +60,7 @@ function intersection(cv, on) {
             if(a*a+b*b<=165) cv.circle(x+a,yy+b,1.1,lit?'#ecfff7':'#ffffff21');
         }
     }
-    sedan(cv,xx-210,185);
+    if (!g12(cv,'road',1048,179)) sedan(cv,xx-210,185);
 }
 
 

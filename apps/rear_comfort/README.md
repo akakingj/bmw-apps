@@ -2,7 +2,12 @@
 
 Full-screen driver control for the BMW G12 rear compartment.
 
-Version 0.5.6 ports the BMW G11/G12 Touch Command visual hierarchy and donor artwork to the MGU. Its feature set follows VIN WBA7V61020CD61701: Executive Lounge, four-zone climate with BMW front-to-rear Sync, complete independent left/right rear-seat adjustment, native Lounge on/off, a two-seat rear-visibility position, three memories per rear seat, heat, ventilation and massage, electric blinds and Rear-seat Entertainment Experience.
+Version 0.5.8 shows the 740Ld xDrive on the overview and uses the G12 cabin for the seat, seat climate and sun protection views. Selecting a rear seat shows that side's image alongside its controls.
+
+![Rear Comfort overview with simulated readings](../../docs/cockpit-0620/comfort-car.png)
+![Right rear seat with simulated readings](../../docs/cockpit-0620/comfort-seats-right.png)
+
+The app supports Executive Lounge, four-zone climate with BMW front-to-rear Sync, independent rear-seat adjustment, a rear visibility preset, three memories per rear seat, heating, ventilation, massage, electric blinds and Rear-seat Entertainment Experience.
 
 Seat adjustment buttons now move continuously for as long as the touchscreen button is held and stop on release. Lounge On explicitly moves the front passenger seat fully forward and deploys the footrest before applying BMW's rear-seat lounge preset.
 

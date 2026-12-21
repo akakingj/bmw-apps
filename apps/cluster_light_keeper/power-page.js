@@ -4,6 +4,7 @@ const { Diag } = require('./kit/diag');
 const UI = require('./interface');
 const { T } = UI;
 const sedan = require('./sedan');
+const g12 = require('./g12');
 const { createController } = require('./power-controller');
 
 const ITEMS = [
@@ -27,57 +28,59 @@ const MIN_CONFIRM_DELAY_MS = 500;
 // Keep the parked car on a studio floor rather than the driving illustration.
 function parkedCar(cv) {
     UI.studio(cv, 956, 0, 644, 520);
-    // Soft tyre contact and light guides reflected on the studio floor.
+    // Soft tyre contact under the parked car.
     // Layer low-opacity ramps so the edges feather in the software renderer too.
     for (let i = 0; i < 8; i++) {
         const w = 283 - 12 * i, h = 33 - 3 * i;
         cv.rampRect(1278 - w, 433 - h, 2 * w, 2 * h, h,
             ['#00010300', '#00010354', '#00010365', '#00010354', '#00010300']);
-        for (const x of [1159, 1397]) {
-            const span = 116 - 10 * i;
-            cv.rampRect(x - span, 455 - h, span * 2, 2 * h, h,
-                ['#ca0a1400', '#e5111114', '#fa101626', '#e5111114', '#ca0a1400']);
-        }
     }
     cv.gradientRect(956, 430, 644, 90, [[0,'#0b0d1000'], [0.7,'#0b0d10dc'], [1,T.bg]]);
-    sedan(cv, 1068, 245);
+    if (!g12(cv,'park',1028,222)) sedan(cv,1068,245);
 }
 
 // The landing screen is a choice, not a pre-flight checklist. It makes no
 // reads; only an explicit selection starts monitoring or the parked check.
-function landing(cv, expired, enabled, batteries, check, dns, fix) {
+function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns) {
     parkedCar(cv);
     cv.text(expired ? 'Check expired' : 'Before shutdown', 1002, 65, 40, expired ? T.amber : T.text);
     UI.lines(cv, 'Select Park, apply the parking brake and switch off the engine.', 1002, 121, 33, 555, T.text);
     cv.text('You will be asked to confirm.',1002,211,30,T.dim);
 
     cv.gradientRect(346,0,609,520,[[0,'#1c1e22'],[0.55,'#1b1e22'],[1,T.bg]]);
-    function choice(y, title, caption, key, run, primary) {
-        UI.keyFace(cv,346,y,609,130,primary && enabled);
+    function choice(y, title, caption, key, run) {
+        // These are actions. The display draws focus on the current controller target.
+        UI.keyFace(cv,346,y,609,130,false);
         const ink = enabled ? T.text : T.dim;
-        if (primary) {
+        if (key === 'BATTERIES') {
             cv.strokeRoundRect(378,y+50,44,28,4,2.5,ink);
             cv.fillRect(424,y+57,4,14,ink);
             for (let i=0;i<3;i++) cv.fillRect(383+12*i,y+55,9,18,ink);
         } else UI.tabIcon(cv,'power',402,y+65,ink);
         cv.text(title,458,y+57,39,ink);
-        UI.fit(cv,caption,459,y+99,28,435,primary && enabled ? '#f6d5c6' : T.dim);
+        UI.fit(cv,caption,459,y+99,28,435,T.dim);
         if (enabled) {
-            UI.arrow(cv,917,y+65,'right',primary ? T.text : T.orange);
+            UI.arrow(cv,917,y+65,'right',T.orange);
             if (cv.own) cv.target(346,y,609,130,run,key,2);
         }
     }
-    choice(0,'Battery monitor','Charge, current and active systems','BATTERIES',batteries,true);
-    choice(130,'Prepare shutdown','Check the parked vehicle','CHECK',check,false);
+    choice(0,'Battery monitor','Charge, current and active systems','BATTERIES',batteries);
+    choice(130,'Prepare shutdown','Check the parked vehicle','CHECK',check);
     if (dns.busy || enabled) {
-        UI.rule(cv,373,322,556);
-        cv.text('ConnectedDrive',378,383,34,T.text);
-        UI.keyFace(cv,710,340,220,70,false);
-        cv.text(dns.busy ? 'Checking…' : 'Fix DNS',820,385,31,dns.busy ? T.dim : T.orange,UI.MID);
-        if (cv.own && !dns.busy) cv.target(710,340,220,70,fix,'DNS',2);
-        UI.fit(cv,dns.busy ? 'Checking BMW connectivity…' : dns.message || 'Weather and real-time traffic',
-            378,451,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
-        if (!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,378,494,27,546,T.dim);
+        cv.text('ConnectedDrive',378,315,34,T.text);
+        const progress = dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking BMW DNS…';
+        UI.fit(cv,dns.busy ? progress : dns.message || 'Weather and real-time traffic',
+            378,358,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
+        if (!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,378,394,27,546,T.dim);
+        // Keep Check in place: a second tap must never turn into a repair.
+        function button(x, label, key, run) {
+            UI.keyFace(cv,x,418,262,78,false);
+            cv.text(label,x+131,468,31,dns.busy ? T.dim : T.orange,UI.MID);
+            if (cv.own && !dns.busy) cv.target(x,418,262,78,run,key,2);
+        }
+        button(378,dns.busy === 'check' ? 'Checking…' : 'Check DNS','DNS',checkDns);
+        if (dns.issue || dns.busy === 'fix')
+            button(662,dns.busy ? 'Fixing…' : 'Fix DNS','DNS_FIX',fixDns);
     } else cv.text('Finishing battery check…',380,331,30,T.dim);
     UI.divider(cv,955,0,520);
 }
@@ -212,32 +215,41 @@ function createPowerPage(ctx, visible, redraw) {
         if (readyAt !== null) readyTimer = setTimeout(() => { readyTimer = null; update(); }, MIN_CONFIRM_DELAY_MS);
     }
 
-    const dns = { busy:false, message:'', ok:false };
-    async function fixDns() {
-        dns.busy = true;
-        dns.mobile = '';
+    const dns = { busy:null };
+    function clearDns() {
+        Object.assign(dns, {issue:null, message:'', mobile:'', ok:false});
+    }
+    async function runDns(action) {
+        const ticket = session, issue = dns.issue;
+        clearDns();
+        dns.busy = action;
         update();
         try {
             const client = require('./dns-client');
-            const [result, mobile] = await Promise.all([client.request(),client.mobile(ctx.signals)]);
+            const [result, mobile] = await Promise.all([
+                client.request(action, action === 'fix' ? issue : null), client.mobile(ctx.signals)
+            ]);
+            if (ticket !== session || !visible()) return;
+            if (action === 'check' && client.repairable(result)) dns.issue = result;
             dns.mobile = mobile;
             dns.message = client.results[result];
             dns.ok = result === 'fixed' || result === 'healthy';
-            log.info('ConnectedDrive DNS: ' + result + '; ' + mobile);
+            log.info('ConnectedDrive DNS ' + action + ': ' + result + '; ' + mobile);
         } catch (_) {
-            dns.ok = false;
-            dns.message = 'DNS check unavailable.';
+            if (ticket === session && visible())
+                dns.message = action === 'check' ? 'DNS check unavailable.' : 'Repair not verified. Check again.';
         } finally {
-            dns.busy = false;
+            dns.busy = null;
             update();
         }
     }
 
     function allowed(s) {
         syncPhase(s.phase);
-        if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, check: false, cancel: false, confirm: false };
+        if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, fixDns: false, check: false, cancel: false, confirm: false };
         return {
             dns: s.phase === 'idle',
+            fixDns: s.phase === 'idle' && !!dns.issue,
             check: s.phase === 'idle' || s.phase === 'blocked',
             cancel: s.phase === 'checking' || s.phase === 'ready' || s.phase === 'rechecking',
             confirm: s.phase === 'ready' && s.seconds > 0 && readyAt !== null && Date.now() - readyAt >= MIN_CONFIRM_DELAY_MS
@@ -247,11 +259,14 @@ function createPowerPage(ctx, visible, redraw) {
     function invoke(action) {
         const enabled = allowed(controller.state());
         if (!enabled[action]) return;
-        if (action === 'dns') return fixDns();
+        if (action === 'dns') return runDns('check');
+        if (action === 'fixDns') return runDns('fix');
         if (action === 'cancel') {
             invalidateView();
             return;
         }
+        if (action !== 'check' && action !== 'confirm') return;
+        clearDns();
         const task = action === 'check' ? controller.check() : controller.powerDown();
         return Promise.resolve(task).catch(() => {
             log.warn('Power check unavailable');
@@ -261,6 +276,7 @@ function createPowerPage(ctx, visible, redraw) {
 
     function invalidateView() {
         if (showing) log.info('Battery monitor: closed');
+        clearDns();
         session++;
         showing=false;
         if (monitor) monitor.reset();
@@ -281,6 +297,8 @@ function createPowerPage(ctx, visible, redraw) {
             ui.text('BTN_BATTERIES', showing ? 'Back to vehicle power' : 'Battery monitor');
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
+            ui.enabled('BTN_DNS_FIX', enabled.fixDns);
+            ui.visible('BTN_DNS_FIX', enabled.fixDns);
             ui.enabled('BTN_CHECK', enabled.check);
             ui.enabled('BTN_CANCEL', enabled.cancel);
             ui.enabled('BTN_POWER_DOWN', enabled.confirm);
@@ -292,7 +310,8 @@ function createPowerPage(ctx, visible, redraw) {
         }
         lastSeconds = s.seconds;
         if (s.phase === 'idle') {
-            landing(cv, s.message.includes('expired'), enabled.check, batteries, () => invoke('check'), dns, () => invoke('dns'));
+            landing(cv, s.message.includes('expired'), enabled.check, batteries, () => invoke('check'), dns,
+                () => invoke('dns'), () => invoke('fixDns'));
             return;
         }
         const p = PHASE[s.phase];

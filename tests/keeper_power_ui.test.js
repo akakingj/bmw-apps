@@ -15,9 +15,10 @@ const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const page = {exports: {}};
 const requests = [];
 const imports = {
-    './dns-client': { results:require(root+'dns-client').results,
-        mobile:async()=>'BMW mobile data: disconnected  /  GSM',
-        request:()=>new Promise(resolve=>requests.push(resolve)) },
+    './g12': require('../kit/runtime/artwork').open(path.resolve(__dirname,root),'g12',0x435a000),
+    './dns-client': Object.assign({}, require(root+'dns-client'), {
+        mobile:async()=>'BMW mobile data: connected  /  LTE',
+        request:(action,issue)=>new Promise(resolve=>requests.push({action,issue,resolve})) }),
     './kit/diag': require('../kit/runtime/diag'),
     './interface': require(root + 'interface'),
     './sedan': require(root + 'sedan'),
@@ -77,7 +78,7 @@ async function simulate(own) {
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
-    const powerKeys = ['DNS', 'CHECK', 'CANCEL', 'POWER_DOWN'];
+    const powerKeys = ['DNS', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
     function checkTargets() {
         const keys = frame.targets.filter(t => powerKeys.includes(t.key)).map(t => t.key);
         assert.deepStrictEqual(keys.sort(), own ? powerKeys.filter(k => enabled['BTN_' + k]).sort() : [],
@@ -117,6 +118,9 @@ async function simulate(own) {
     if (!own) assert(shown.BTN_CHECK && !shown.BTN_TEST && !shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
     const before = requests.length;
+    assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX);
+    buttons.BTN_DNS_FIX();
+    assert.strictEqual(requests.length,before,'repair without a check');
     const runDns = own ? frame.targets.find(t=>t.key==='DNS').run : buttons.BTN_DNS;
     const pending = runDns();
     runDns();
@@ -125,16 +129,44 @@ async function simulate(own) {
     assert.strictEqual(requests.length, before+1);
     assert(!enabled.BTN_DNS && !enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN);
     preview('dns-busy');
-    requests[before]('fixed');
+    assert.strictEqual(requests[before].action,'check');
+    requests[before].resolve('both');
     await pending;
     tick();
+    assert(enabled.BTN_DNS_FIX && shown.BTN_DNS_FIX);
+    preview('dns-problems');
+    const fix = requests.length;
+    const fixing = click('DNS_FIX');
+    buttons.BTN_DNS_FIX();
+    buttons.BTN_DNS();
+    assert.strictEqual(requests.length,fix+1);
+    assert.strictEqual(requests[fix].action,'fix');
+    assert.strictEqual(requests[fix].issue,'both');
+    assert(!enabled.BTN_DNS_FIX && !enabled.BTN_DNS);
+    preview('dns-fixing');
+    requests[fix].resolve('fixed');
+    await fixing;
     preview('dns-fixed');
-    const next=requests.length;
-    const retry=click('DNS');
-    assert.strictEqual(requests.length,next+1);
-    requests[next]('refused');
-    await retry;
+    assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX);
+    for (const result of ['override','missing','healthy','refused']) {
+        const next=requests.length;
+        const retry=click('DNS');
+        assert.strictEqual(requests.length,next+1);
+        assert.strictEqual(requests[next].action,'check','repeat tap must only recheck');
+        assert(!enabled.BTN_DNS_FIX);
+        requests[next].resolve(result);
+        await retry;
+        const canFix = ['override','missing'].includes(result);
+        assert.strictEqual(enabled.BTN_DNS_FIX,canFix);
+        assert.strictEqual(shown.BTN_DNS_FIX,canFix);
+    }
     preview('dns-failure');
+    const stale = requests.length;
+    const checking = click('DNS');
+    events.focus('MAIN',false);
+    requests[stale].resolve('missing');
+    await checking;
+    assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX,'late result after losing focus');
     assert(enabled.BTN_DNS && enabled.BTN_CHECK);
     assert.strictEqual(binds, 0, 'DNS repair must not start vehicle diagnostics');
     await click('BATTERIES');
@@ -256,7 +288,7 @@ async function delayedStartup(leave, failOnce=false) {
             return 'NO_ERROR';
         }
     };
-    const pg=page.exports.createPowerPage({signals,spec:{},ui:{enabled(){},text(){}},
+    const pg=page.exports.createPowerPage({signals,spec:{},ui:{enabled(){},visible(){},text(){}},
         log:{info:msg=>messages.push(msg),warn:msg=>messages.push(msg)}},()=>true,()=>{});
     pg.batteries();
     if (failOnce) {

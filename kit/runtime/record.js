@@ -62,8 +62,9 @@ function atlasById(id) { const a = atlasList.find((x) => x.id === id); return a 
 // pixel images (e.g. a game's frame): id -> { w, h, data (RGBA bytes), ver }. setImage() bumps ver;
 // a frame records id + ver, so a changed picture is a changed frame, and the transport uploads it
 const imageById = new Map();
-function setImage(id, w, h, data) {
+function setImage(id, w, h, data, blend = false) {
     const im = imageById.get(id) || { ver: 0 };
+    im.blend = blend;
     im.w = w | 0; im.h = h | 0; im.data = data; im.ver = (im.ver + 1) >>> 0;
     imageById.set(id, im);
     return im;
@@ -357,7 +358,16 @@ function play(words, real) {
             i += k * 8; break;
         }
         case OP.LAYER: { const L = layerById.get(u[i]); if (L) cv.blit(softLayer(L), f[i + 1], f[i + 2]); i += 3; break; }
-        case OP.IMAGE: { const im = imageById.get(u[i]); if (im && cv.drawImage) cv.drawImage(im.data, im.w, im.h, f[i + 2], f[i + 3], f[i + 4], f[i + 5]); i += 6; break; }
+        case OP.IMAGE: {
+            const im = imageById.get(u[i]);
+            const x=f[i+2], y=f[i+3], w=f[i+4], h=f[i+5];
+            // Match native RGBA compositing for transparent, 1:1 artwork.
+            if (im && im.blend && cv.blit && w===im.w && h===im.h)
+                cv.blit({w,h,d:im.data},x,y);
+            else if (im && cv.drawImage) cv.drawImage(im.data,im.w,im.h,x,y,w,h);
+            i += 6;
+            break;
+        }
         case OP.CLIP: clip = [f[i], f[i + 1], f[i + 2], f[i + 3]]; i += 4; break;     // (software path: ignored)
         case OP.NOCLIP: clip = null; break;
         case OP.ALPHA: alpha = f[i]; i += 1; break;

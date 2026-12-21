@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.19** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.20** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.19 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.20 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
 
 ## iDrive controller
 
@@ -33,19 +33,24 @@ Keep the car stationary for the memory sequence. If BMW cannot confirm a step, c
 
 ## Vehicle power
 
+The battery monitor and shutdown rows follow the iDrive controller's focus. Neither row is highlighted by default.
+
 On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Select **Vehicle power → Prepare shutdown**. When the checks pass, press **Confirm shutdown** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
 
 ### Weather and traffic
 
-Choose **Vehicle power → Fix DNS** for a one-time ConnectedDrive check. Wait for the result under the button. The first time you update, install both 0.6.19 packages and restart iDrive when the Store asks. Allow about a minute for the background check to connect.
+1. Choose **Vehicle power → Check DNS**. The check reports the DNS result and BMW mobile data status without changing settings.
+2. **Fix DNS** appears only for a recognized AdGuard override, a missing BMW DNS server or both. Select it to recheck and repair the reported problem for this session. If the problem has changed, run **Check DNS** again.
+
+After updating both packages, restart iDrive if the Store asks. Allow about a minute for the background check to connect.
+
+![Example DNS findings before a repair, simulated](../../docs/cockpit-0620/power-dns-problems.png)
 
 - **BMW DNS works**: the BMW service name resolved. No change was made.
 - **BMW DNS restored**: the head unit resolved the BMW service name after a temporary repair. Reopen Weather and Traffic info to check for fresh data. DNS alone cannot verify either service.
 - **Local DNS works. BMW path unverified**: iDrive can resolve the service name, but the direct check did not succeed. No change was made.
 - A missing link, unexpected modem address, refusal, unreachable server, timeout or no address stops the repair. A failed check is retried once. The result describes the final attempt.
 - **BMW mobile data** reports the BMW device status at the time of the check. If iDrive only reports a customer device or the signal is missing, it says **unknown**. This readout is independent of the DNS check.
-
-![Simulated failed DNS check with BMW mobile data status](../../docs/cockpit-0616/power-dns-failure.png)
 
 This G12 repair checks the observed BMW telematics interface and server. It can supply the known BMW upstream when the runtime resolver list is empty, or temporarily cover the specific two-server AdGuard override with the BMW loopback setting. It never remounts the system partition writable, edits home router settings or restarts services. A reboot or lease update can end the repair. If verification fails it attempts to roll back only its own changes.
 
@@ -66,7 +71,7 @@ After a missed refresh the last reading is labelled with its age for up to 30 se
 
 These previews use simulated values.
 
-![Vehicle power menu](../../docs/cockpit-066/landing.png)
+![Vehicle power menu](../../docs/cockpit-0620/power-idle.png)
 ![Battery monitor and consumer status](../../docs/cockpit-067/discharge.png)
 ![Charging and LTO layout](../../docs/cockpit-067/charge.png)
 
@@ -74,10 +79,10 @@ These previews use simulated values.
 
 Rendered with simulated readings. The signal illustrates the saved profile, not a live traffic light.
 
-![Green light and BMW gong](../../docs/cockpit-0613/keeper-status.png)
+![Green light and BMW gong](../../docs/cockpit-0620/green-light.png)
 ![Cluster display settings](../../docs/cockpit-050/keeper-display.png)
 ![Map edge blend preview](../../docs/cockpit-050/keeper-blend.png)
-![Rear control overview](../../docs/cockpit-069/rear-overview.png)
+![Rear control overview](../../docs/cockpit-0620/rear-overview.png)
 ![Right rear seat adjustments](../../docs/cockpit-050/rear-seats.png)
 ![Left rear seat adjustments](../../docs/cockpit-050/rear-left.png)
 ![Lumbar support](../../docs/cockpit-050/rear-lumbar.png)
@@ -85,13 +90,12 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 ![Overwrite warning](../../docs/cockpit-050/lounge-confirm.png)
 ![Return to preset](../../docs/cockpit-050/lounge-saved.png)
 ![Rear climate and Sync](../../docs/cockpit-050/rear-climate.png)
-![Seat climate](../../docs/cockpit-050/rear-heating.png)
+![Seat climate](../../docs/cockpit-0620/rear-temps.png)
 ![Massage](../../docs/cockpit-050/rear-massage.png)
-![Window and panoramic roof shades](../../docs/cockpit-069/rear-shades.png)
-![Lighting](../../docs/cockpit-0613/rear-lighting.png)
+![Window and panoramic roof shades](../../docs/cockpit-0620/rear-shades.png)
+![Lighting](../../docs/cockpit-0620/rear-lighting.png)
 ![Rear screens](../../docs/cockpit-050/rear-screens.png)
-![Vehicle power with Fix DNS](../../docs/cockpit-0615/power-idle.png)
-![Parked shutdown confirmation](../../docs/cockpit-066/ready.png)
+![Parked shutdown confirmation](../../docs/cockpit-0620/power-ready.png)
 
 ## Green light
 

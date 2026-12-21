@@ -52,7 +52,7 @@ function config(raw) {
         .filter(Boolean).join('\n');
 }
 
-async function repair(io) {
+async function repair(io, command = 'check') {
     if (io.busy()) return 'busy';
     const original = io.read(CONF);
     const setting = config(original);
@@ -77,13 +77,20 @@ async function repair(io) {
     }
     if (remote !== 'ok') return remote;
 
+    // Both actions probe the current state. Only apply the specific repair
+    // the user reviewed, even if a different fault is now repairable.
+    const missing = loopback !== 'ok';
+    const upstream = missing ? io.read(UPSTREAM) : null;
+    // Never replace a live lease or take over another modem's DNS.
+    if (missing && upstream.trim()) return 'local';
+    const issue = missing ? (knownOverride ? 'both' : 'missing') : 'override';
+    if (command === 'check') return issue;
+    if (command !== 'fix' && command !== 'fix ' + issue) return 'changed';
+
     const undo = [];
     let result = 'failed';
     try {
-        if (loopback !== 'ok') {
-            const upstream = io.read(UPSTREAM);
-            // Never replace a live lease or take over another modem's DNS.
-            if (upstream.trim()) return 'local';
+        if (missing) {
             undo.push(io.fill(upstream));
             let ready = false;
             for (const ms of [350, 1100, 1700]) {
@@ -181,15 +188,22 @@ function overlay(original) {
 const io = { busy:()=>fs.existsSync(LOCK), link, read, query, lookup:systemLookup,
     fill, overlay, wait:delay, log:s=>console.error('ConnectedDrive DNS: '+s) };
 
-function validRequest(line,now) {
-    return /^fix \d{13}\n$/.test(line) && Math.abs(now-Number(line.slice(4))) < 3000;
+function validRequest(line,now,version='0.6.20') {
+    // A helper upgrade can precede the app upgrade. A bare fix must stop
+    // working as soon as the client supports the two-step protocol.
+    const legacy = ['0.6.16', '0.6.17', '0.6.18', '0.6.19'].includes(version);
+    if (!legacy && version !== '0.6.20') return false;
+    const pattern = legacy ? /^fix (\d{13})\n$/ : /^(?:check|fix (?:override|missing|both)) (\d{13})\n$/;
+    const match = pattern.exec(line);
+    return !!match && Math.abs(now-Number(match[1])) < 3000;
 }
-function authorized() {
+function authorizedVersion() {
     const keeper = require('./keeper');
     const pkg = keeper.keeperPackage(keeper.locations('/var/opt'));
     const dir = fs.lstatSync(DIR), s = fs.lstatSync(SOCKET);
-    return pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19'].includes(pkg.version) && dir.isDirectory() && dir.uid === 0 && !(dir.mode&0o022) &&
+    const trustedSocket = pkg && dir.isDirectory() && dir.uid === 0 && !(dir.mode&0o022) &&
         fs.realpathSync(DIR)===DIR && s.isSocket() && (s.mode & 0o777)===0o600 && s.uid===pkg.uid;
+    return trustedSocket && pkg.version || null;
 }
 
 if (require.main === module) {
@@ -208,12 +222,12 @@ if (require.main === module) {
     process.stdin.on('data', chunk => {
         if (started) return;
         buf += chunk;
-        if (buf.length < 19 && !buf.includes('\n')) return;
+        if (buf.length < 'fix override 0000000000000\n'.length && !buf.includes('\n')) return;
         clearTimeout(timeout);
         started = true;
         Promise.resolve().then(() => {
-            if (!validRequest(buf, Date.now()) || !authorized()) return 'helper';
-            return repair(io);
+            if (!validRequest(buf, Date.now(), authorizedVersion())) return 'helper';
+            return repair(io, buf.slice(0, buf.lastIndexOf(' ')));
         }).then(finish,()=>finish('failed'));
     });
 }

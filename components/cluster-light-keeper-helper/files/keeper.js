@@ -359,7 +359,7 @@ function status(p,phase,version,pinned,details) {
 // display slot. The privileged helper never consumes its contents.
 function batterySlot(pkg) {
     const file = require('./battery-share').SLOT;
-    if (!pkg || pkg.version !== '0.6.19') {
+    if (!pkg || !['0.6.19', '0.6.20'].includes(pkg.version)) {
         if (inspect(file)) fs.unlinkSync(file);
         return;
     }
@@ -387,7 +387,7 @@ function run(p, ops) {
             const pkg = keeperPackage(p);
             try { batterySlot(pkg); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     let t;

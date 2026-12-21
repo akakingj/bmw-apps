@@ -4,6 +4,7 @@ const path = require('path');
 const {setImage} = require('./kit/record');
 const {RearControl} = require('./rear-control');
 const UI = require('./interface');
+const g12 = require('./g12');
 const {T, MID, RIGHT} = UI;
 const {Canvas} = require('./kit/canvas');
 const DOUBLE_TAP_MS = 500;
@@ -203,7 +204,7 @@ function createRearPage(ctx, visible, redraw) {
         cv.text('Select a seat.',995,108,30,T.dim);
         ['left','right'].forEach((who,i)=>{
             const x=958+i*320;
-            studioArt(cv,i?1:2,x,127,320,292);
+            if (!g12(cv,i?'tileRight':'tileLeft',x+6,127)) studioArt(cv,i?1:2,x,127,320,292);
             UI.rule(cv,x+15,428,290);
             cv.text(i?'Right rear':'Left rear',x+160,483,33,T.text,MID);
             target(cv,'seat-'+who,x,126,320,390,()=>{ side=who; navigate(2); });
@@ -280,12 +281,13 @@ function createRearPage(ctx, visible, redraw) {
             [0,1,2,3].forEach(n => segment(cv,kind+n,294+150*n,y+1,150,90,n?String(n):'Off',
                 ()=>run(name,()=>rear.setSeatClimate(side,kind,n)),st[kind]===n));
         });
-        studioArt(cv,side==='left'?2:1,934,77,666,442);
+        if (!g12(cv,side==='left'?'tempLeft':'tempRight',934,77))
+            studioArt(cv,side==='left'?2:1,934,77,666,442);
     }
 
     function cabin(cv) {
         split(cv,820);
-        studioArt(cv,5,824,77,776,442);
+        if (!g12(cv,'cabin',824,77)) studioArt(cv,5,824,77,776,442);
     }
 
     function shades(cv,s) {

@@ -5,23 +5,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.6.19",
+      "version": "0.6.20",
       "title": "Cockpit Tools",
       "description": "G12 rear climate, seats, massage, shades, lights and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.6.19.tgz",
-        "size": 2155595,
-        "sha256": "1ca4ecca933292be80b49c353d9d693347a516c5afcbb54208085a5d4296fa9e",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.6.19/cluster_light_keeper@0.6.19.tgz"
+        "name": "cluster_light_keeper@0.6.20.tgz",
+        "size": 4425396,
+        "sha256": "c5b7a44b72257f92177986c83891669de311e81f7f94a98dc09fe3aad57402fc",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.6.20/cluster_light_keeper@0.6.20.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.6.19"
+        "mgu-cluster-light-keeper": "0.6.20"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -79,17 +79,17 @@
     {
       "id": "rear_comfort",
       "kind": "app",
-      "version": "0.5.7",
+      "version": "0.5.8",
       "title": "Rear Comfort",
       "description": "G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "rear_comfort@0.5.7.tgz",
-        "size": 5618674,
-        "sha256": "ecf0d7e0ff1795c8ee9fff5ed102e41428e22e8698d842a907320d40ffd6e96b",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/rear_comfort@0.5.7/rear_comfort@0.5.7.tgz"
+        "name": "rear_comfort@0.5.8.tgz",
+        "size": 7773621,
+        "sha256": "0171430e2114cf99ffee8e6d5543ce8f7307c5ffbc538acd99f5fc2a845bfd21",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/rear_comfort@0.5.8/rear_comfort@0.5.8.tgz"
       },
       "uninstallable": true,
       "requires": {
@@ -103,17 +103,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.6.19",
+      "version": "0.6.20",
       "title": "Cockpit Tools background check",
       "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.6.19.tgz",
-        "size": 32224,
-        "sha256": "39e9612ca18aa9228fc95bf9d2227d81abdcf3613d8cce126165c3b6a9a71d6e",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.6.19/mgu-cluster-light-keeper@0.6.19.tgz"
+        "name": "mgu-cluster-light-keeper@0.6.20.tgz",
+        "size": 32588,
+        "sha256": "bfa2a55f515ca8afed9e6c5a601f62de5291b562f7228cfa9183120cb0fcba95",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.6.20/mgu-cluster-light-keeper@0.6.20.tgz"
       },
       "uninstallable": true,
       "requires": {

@@ -38,6 +38,7 @@ function version(value, fallback) {
 }
 
 const UI = require('./interface');
+const g12 = require('./g12');
 const { T } = UI;
 const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true };
 const SWITCH = [false, true];
@@ -97,7 +98,7 @@ function statusPage(cv, s, test, testing, message) {
     if(cv.own && !testing) cv.target(375,309,551,103,test,'TEST',1);
 
     // The car and light here illustrate the configuration; no live signal feed.
-    UI.intersection(cv,saved);
+    UI.intersection(cv,saved,g12);
     UI.divider(cv,955,0,520);
     UI.fit(cv,view[0],995,56,39,573,T.text);
     if (saved) {
@@ -249,7 +250,7 @@ mgu.run({start(ctx) {
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
     ui.onClick('BTN_BATTERIES', () => page === 'power' && power.batteries());
-    const powerActions = {BTN_DNS: 'dns', BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
+    const powerActions = {BTN_DNS: 'dns', BTN_DNS_FIX: 'fixDns', BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
     for (const id of Object.keys(powerActions)) {
         ui.enabled(id, false);
         ui.onClick(id, () => {
@@ -300,7 +301,10 @@ mgu.run({start(ctx) {
             ui.visible('BTN_CABIN', !!subpage);
             ui.visible('BTN_STOP', subpage === 2);
             ui.visible('BTN_BATTERIES', page === 'power');
-            for (const id of Object.keys(powerActions)) ui.visible(id, page === 'power' && !monitor);
+            for (const id of Object.keys(powerActions)) {
+                // The power page shows Fix only for a current DNS finding.
+                if (id !== 'BTN_DNS_FIX' || page !== 'power') ui.visible(id, page === 'power' && !monitor);
+            }
             ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Display settings');
             ui.text('BTN_POWER', page === 'power' ? 'Green light' : 'Vehicle power');
             ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear control');

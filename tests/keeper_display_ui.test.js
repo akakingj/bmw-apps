@@ -48,6 +48,7 @@ function screen(own, saved, savedLevel) {
         },
     };
     const imports = {
+        './g12': require('../kit/runtime/artwork').open(path.resolve(__dirname,app),'g12',0x435a000),
         fs: {statSync: () => ({size: 250}), readFileSync: () => JSON.stringify(status)},
         './kit/mgu': {run: app => app.start(ctx)},
         './interface': require(app + 'interface'),
