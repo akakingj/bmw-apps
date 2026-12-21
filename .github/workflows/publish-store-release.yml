@@ -36,7 +36,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add catalog.json mgu-store.json
+          git add catalog.json mgu-store.json mgu-repo.json release_notes.md
           if ! git diff --cached --quiet; then
             git commit -m "Update Store catalog for ${{ steps.prep.outputs.tag }}"
             git push origin main
@@ -45,7 +45,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for artifact in packages/*.tgz; do
+          while IFS= read -r name; do
+            artifact="packages/$name"
             tag="$(basename "$artifact" .tgz)"
             if gh release view "$tag" >/dev/null 2>&1; then
               gh release upload "$tag" "$artifact" --clobber
@@ -54,15 +55,16 @@ jobs:
               gh release create "$tag" "$artifact" --title "$tag" \
                 --notes "MGU Store component $tag" --latest=false
             fi
-          done
+          done < <(jq -r '.components[].artifact.name' catalog.json)
       - name: Publish Store catalog
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mapfile -t icons < <(jq -r '.components[] | .icon // empty' catalog.json)
           if gh release view catalog >/dev/null 2>&1; then
-            gh release upload catalog catalog.json mgu-store.json *.png --clobber
-            gh release edit catalog --draft=false --prerelease=false --latest
+            gh release upload catalog catalog.json mgu-store.json "${icons[@]}" --clobber
+            gh release edit catalog --draft=false --prerelease=false --notes-file release_notes.md --latest
           else
-            gh release create catalog catalog.json mgu-store.json *.png \
+            gh release create catalog catalog.json mgu-store.json "${icons[@]}" \
               --title "MGU Store catalog" --notes-file release_notes.md --latest
           fi

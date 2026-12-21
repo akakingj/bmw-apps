@@ -1,42 +1,71 @@
 {
   "schema": 1,
-  "apps": {
-    "path": "apps/*",
-    "exclude": [
-      "adas_feature_probe",
-      "alexp50_store_update_reader",
-      "ambient_studio_full",
-      "drive_hud_full",
-      "front_camera_cluster",
-      "green_light_alert",
-      "parking_clearance",
-      "ride_height",
-      "road_trip_computer",
-      "start_stop_insight",
-      "telemetry_studio",
-      "vehicle_health",
-      "vehicle_network",
-      "vehicle_power_down",
-      "waze_hud",
-      "xdrive_studio"
-    ],
-    "manifest": "app.json",
-    "icon": "icon.png",
-    "mguHmi": ["ID7"],
-    "requires": {"idrive7-renderd": "2.1.7", "mgu-inputgate": "1.0.0"},
-    "build": {
-      "python": "kit/tools/build.py",
-      "args": ["{id}"],
-      "sdk": "oap-sdk",
-      "output": "dist/{id}@{version}.tgz"
+  "components": [
+    {
+      "id": "cluster_light_keeper",
+      "kind": "app",
+      "path": "apps/cluster_light_keeper",
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0",
+        "mgu-cluster-light-keeper": "0.6.20"
+      },
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": [
+          "{id}"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz"
+      }
+    },
+    {
+      "id": "dpf_monitor",
+      "kind": "app",
+      "path": "apps/dpf_monitor",
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0"
+      },
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": [
+          "{id}"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz"
+      }
+    },
+    {
+      "id": "mgu-cluster-light-keeper",
+      "kind": "tool",
+      "path": "components/cluster-light-keeper-helper"
+    },
+    {
+      "id": "rear_comfort",
+      "kind": "app",
+      "path": "apps/rear_comfort",
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0"
+      },
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": [
+          "{id}"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz"
+      }
     }
-  },
-  "tools": [
-    {"id": "front-camera-cluster-helper", "path": "components/front-camera-cluster"},
-    {"id": "hotspot-studio-helper", "path": "components/hotspot-studio-helper"},
-    {"id": "vehicle-network-observer", "path": "components/vehicle-network-observer"},
-    {"id": "waze-hud-control", "path": "components/waze-hud-control"},
-    {"id": "remote-telemetry-bridge", "path": "components/remote-telemetry-bridge"},
-    {"id": "mgu-cluster-light-keeper", "path": "components/cluster-light-keeper-helper"}
   ]
 }

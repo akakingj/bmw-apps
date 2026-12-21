@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the Store catalog, metadata and release notes from packages/*.tgz."""
+"""Generate the Store's release and branch listings for the published apps."""
 
 from __future__ import annotations
 
@@ -17,21 +17,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGES = os.path.join(ROOT, "packages")
 REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "alexp50/bmw-apps")
 APP_REQUIRES = {"idrive7-renderd": "2.1.7", "mgu-inputgate": "1.0.0"}
-# These global tool IDs belong to cauliflowermossgrape/idrive7-apps, which is
-# a default MGU Store source. Publishing private forks under the same IDs makes
-# the updater correctly reject a cross-source takeover of an installed tool.
-EXTERNAL_COMPONENTS = {"idrive7-renderd", "mgu-inputgate"}
-# The MGU's LTE path occasionally times out while following github.com release
-# redirects. This tiny always-on tool is also committed under packages/, so use
-# GitHub's direct raw-content host and keep the catalog SHA-256 verification.
-RAW_ARTIFACTS = {"remote-telemetry-bridge"}
-SPECIAL_REQUIRES = {
-    "drive_hud_full": {"cluster-render": "0.3.10"},
-    "front_camera_cluster": {"front-camera-cluster-helper": "0.2.1"},
-    "hotspot_studio": {"hotspot-studio-helper": "0.1.10"},
-    "vehicle_network": {"vehicle-network-observer": "0.1.2"},
-    "waze_hud": {"waze-hud-control": "0.3.0"},
-}
+# The rest of apps/ and packages/ are archives, not Store inventory.
+# Both GitHub channels use these IDs. Shared platform tools come from the
+# original Store sources and must never be republished under the same IDs.
+STORE_APPS = {"cluster_light_keeper", "dpf_monitor", "rear_comfort"}
+STORE_TOOLS = {"mgu-cluster-light-keeper": "components/cluster-light-keeper-helper"}
 
 
 def sha256(path: str) -> str:
@@ -86,24 +76,28 @@ def main() -> None:
     if not package_paths:
         raise SystemExit("No .tgz packages found in packages/")
 
-    # Apply the same app archive list to the Releases and branch channels.
-    with open(os.path.join(ROOT, "mgu-repo.json"), encoding="utf-8") as stream:
-        archived = set(json.load(stream)["apps"].get("exclude", []))
-
     # Old package releases stay in packages/ so their GitHub assets remain
     # reproducible. The Store catalog must contain exactly one entry per ID.
+    published = STORE_APPS | STORE_TOOLS.keys()
     latest = {}
     for path in package_paths:
+        if os.path.basename(path).split("@", 1)[0] not in published:
+            continue
         manifest = read_package(path)
         component_id = manifest["id"]
-        if component_id in EXTERNAL_COMPONENTS or (manifest["kind"] == "app" and component_id in archived):
-            continue
+        expected = "app" if component_id in STORE_APPS else "tool"
+        if manifest["kind"] != expected or os.path.basename(path) != f"{component_id}@{manifest['version']}.tgz":
+            raise ValueError(f"Unexpected package identity: {path}")
         current = latest.get(component_id)
         if current is None or version_key(manifest["version"]) > version_key(current[1]["version"]):
             latest[component_id] = (path, manifest)
+    missing = published - latest.keys()
+    if missing:
+        raise ValueError(f"Missing Store packages: {sorted(missing)}")
     selected = sorted(latest.values(), key=lambda item: item[1]["id"])
 
     components = []
+    branch = []
     apps_meta = {}
     app_notes = []
     tool_notes = []
@@ -123,21 +117,14 @@ def main() -> None:
         requires = dict(manifest.get("requires") or {})
         if kind == "app":
             requires = {
-                **APP_REQUIRES, **SPECIAL_REQUIRES.get(component_id, {}),
+                **APP_REQUIRES,
                 **(source_manifest.get("requires") or {}), **requires,
             }
         filename = os.path.basename(path)
         release_tag = f"{component_id}@{manifest['version']}"
-        if component_id in RAW_ARTIFACTS:
-            artifact_url = "https://raw.githubusercontent.com/{}/main/packages/{}".format(
-                REPOSITORY, urllib.parse.quote(filename, safe="@")
-            )
-        else:
-            artifact_url = "https://github.com/{}/releases/download/{}/{}".format(
-                REPOSITORY,
-                urllib.parse.quote(release_tag, safe="@"),
-                urllib.parse.quote(filename, safe="@"),
-            )
+        artifact_url = "https://github.com/{}/releases/download/{}/{}".format(
+            REPOSITORY, urllib.parse.quote(release_tag, safe="@"), urllib.parse.quote(filename, safe="@")
+        )
         artifact = {
             "name": filename,
             "size": os.path.getsize(path),
@@ -162,6 +149,12 @@ def main() -> None:
 
         note = f"* **{title}** `{manifest['version']}` — {description}"
         if kind == "app":
+            branch.append({
+                "id": component_id, "kind": "app", "path": f"apps/{component_id}",
+                "mguHmi": item["mguHmi"], "requires": requires,
+                "build": {"python": "kit/tools/build.py", "args": ["{id}"],
+                          "sdk": "oap-sdk", "output": "dist/{id}@{version}.tgz"},
+            })
             icon_name = f"{component_id}.png"
             icon_path = os.path.join(ROOT, icon_name)
             meta = {
@@ -178,22 +171,26 @@ def main() -> None:
                 item["iconSha256"] = meta["iconSha256"]
             app_notes.append(note)
         else:
+            branch.append({"id": component_id, "kind": "tool", "path": STORE_TOOLS[component_id]})
             tool_notes.append(note)
 
     components.sort(key=lambda item: (item["kind"] != "app", item["title"].lower()))
-    with open(os.path.join(ROOT, "catalog.json"), "w", encoding="utf-8") as stream:
+    with open(os.path.join(ROOT, "mgu-repo.json"), "w", encoding="utf-8", newline="\n") as stream:
+        json.dump({"schema": 1, "components": branch}, stream, indent=2)
+        stream.write("\n")
+    with open(os.path.join(ROOT, "catalog.json"), "w", encoding="utf-8", newline="\n") as stream:
         json.dump({"schema": 2, "name": "AlexP50 BMW Apps", "components": components}, stream, indent=2)
         stream.write("\n")
-    with open(os.path.join(ROOT, "mgu-store.json"), "w", encoding="utf-8") as stream:
+    with open(os.path.join(ROOT, "mgu-store.json"), "w", encoding="utf-8", newline="\n") as stream:
         json.dump({"apps": apps_meta}, stream, indent=2)
         stream.write("\n")
 
     notes = ["# AlexP50 BMW iDrive 7 apps", "", "## Applications", *app_notes, "", "## Required tools", *tool_notes, ""]
-    with open(os.path.join(ROOT, "release_notes.md"), "w", encoding="utf-8") as stream:
+    with open(os.path.join(ROOT, "release_notes.md"), "w", encoding="utf-8", newline="\n") as stream:
         stream.write("\n".join(notes))
 
     tag = next_tag()
-    print(f"Prepared {len(app_notes)} apps and {len(tool_notes)} tools as {tag}")
+    print(f"Prepared {tag}: {len(app_notes)} apps, {len(tool_notes)} required tool(s)")
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as stream:
