@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.20** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.21** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to 0.6.20 from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings.
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.21** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
 
 ## iDrive controller
 
@@ -127,6 +127,24 @@ Keep the existing Cluster Functions, map and renderer installed. The display opt
 
 The G12 main battery reading uses negative current for charging and positive for discharge. Aux circuit and Aux DC/DC show the N2 rail voltage and converter current. These do not measure the auxiliary battery's net current or charge percentage. Neither page estimates battery health.
 
-DPF activity is inferred from temperature and falling measured soot. Next distance and driving time are projections based on previous intervals and driving data, not a scheduled start or time to completion. When active regeneration is inferred, the estimates are hidden.
+The DPF page uses the engine's regeneration status when fresh D83 readings are available from the alert monitor. Otherwise it can infer activity from high temperature and falling measured soot. The next distance and driving time are estimates based on previous intervals and driving data.
 
 **Restore before uninstalling:** turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing Cockpit Tools settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
+
+### DPF alerts
+
+1. Update both Cockpit Tools packages to **0.6.21**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+2. In **Cockpit Tools → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
+3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Cockpit Tools and DPF Monitor.
+
+With the engine running, a supported D83BX7C0 DDE can trigger three silent banners, each shown for up to six seconds:
+
+| Banner | What triggered it |
+| --- | --- |
+| Requested | The engine requested regeneration and has not yet started it. |
+| Active | The engine reports regeneration in progress. An orange filter icon remains while it is active. |
+| Complete | Regeneration is inactive and the successful-regeneration count increased by one from a reading taken during the active cycle. |
+
+If monitoring begins during a regeneration, the first notice can be **Active**. A pause clears the icon without announcing completion. The monitor ignores stale, simulated and inferred states. Brief interruptions do not replay alerts.
+
+The overlays use the cluster info bar and available HUD data space. A narrow HUD layout may fit only the icon. Warnings, cameras, calls and green-light cues take priority. Interrupted banners are discarded; the icon returns if regeneration is still active. The alerts were tested offline, not verified on a vehicle.

@@ -28,7 +28,7 @@ async function replay(system,lease,options={}) {
     const files = { [SYS]:system, [LEASE]:lease };
     let overlay=false, original, changes=0, checks=0;
     const mocks = {
-        './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.20',uid:42})},
+        './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.21',uid:42})},
         fs:{
             constants:fs.constants,
             lstatSync(file) {
@@ -151,8 +151,9 @@ async function client(issue) {
     assert.deepStrictEqual(await replay(LOCAL,BMW,{command:'fix both'}),['healthy',LOCAL,BMW,0,2]);
     assert.deepStrictEqual(await replay(BAD,BMW,{command:'fix override',down:'ETIMEOUT'}),['timeout',BAD,BMW,0,4]);
     for (const options of [{command:'fix'}, {command:'fix',version:'0.6.15'},
-        {command:'fix override',version:'0.6.21'}, {command:'fix override',wrongOwner:true}])
+        {command:'fix override',version:'99.0.0'}, {command:'fix override',wrongOwner:true}])
         assert.deepStrictEqual(await replay(BAD,BMW,options),['helper',BAD,BMW,0,0]);
+    assert.deepStrictEqual(await replay(BAD,BMW,{command:'fix override',version:'0.6.20'}),['fixed',LOCAL,BMW,1,2]);
     assert.deepStrictEqual(await replay(BAD,BMW,{command:'fix',version:'0.6.19'}),['fixed',LOCAL,BMW,1,2]);
     assert.deepStrictEqual(await replay(LOCAL,'\n',{down:'ECONNREFUSED'}),['refused',LOCAL,'\n',0,4]);
     assert.deepStrictEqual(await replay(BAD,'\n',{down:'ECONNREFUSED'}),['refused',BAD,'\n',0,4]);

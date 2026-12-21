@@ -1,6 +1,14 @@
 # DPF Monitor
 
-An experimental, strictly read-only diesel particulate filter monitor for BMW MGU ID7.
+**DPF Monitor 0.5.0** is a read-only diesel particulate filter monitor for BMW MGU / iDrive 7. The Sport overview puts soot mass and exhaust temperature on either side of the G12. The centre shows the estimated distance and driving time to the next regeneration, the request while waiting for it to start, or the estimated time and distance left in the current cycle.
+
+Tap the soot dial for **Soot trend**, the car for **Regeneration**, or the temperature dial for **Details**. The bottom strip links to filter health, regeneration and sensor readings. **Diagnostic link** shows the underlying engine data.
+
+## Cluster and HUD alerts
+
+The dashboard works independently. For alerts while it is closed, install **Cockpit Tools 0.6.21** and **Cockpit Tools background check 0.6.21** from the same Store source. Follow the [Cluster Functions setup](../cluster_light_keeper#dpf-alerts) to enable **Display → Cluster display** and **DPF alerts**. This feature requires a supported Cluster Functions build and a D83BX7C0 DDE (engine controller).
+
+The cluster and HUD can show **Requested**, **Active** and **Complete**. The orange filter icon stays visible during active regeneration. A pause clears the icon. **Complete** requires both an end to active regeneration and an increase of one in the DDE's successful-regeneration count (`44B8`) relative to the count observed during that cycle. A pause, a lost signal or an estimated progress of 100% cannot confirm completion.
 
 ## What it reads
 
@@ -21,13 +29,13 @@ The app identifies the DDE with UDS `22 F1 50` at address `0x12`. The reviewed c
 
 The reader uses `kit/runtime/readonly-diag.js`. That transport accepts only read operations and rejects diagnostic sessions, resets, DTC clearing, security access, dynamic identifiers, writes, I/O controls, routines and downloads before they can reach the car. The app never forces a regeneration and never resets learned DPF or CBS values.
 
-“ACTIVE · INFERRED” is intentionally labelled as an inference. It requires a fresh, hot pre-DPF temperature and a falling `44BE` soot trend; it is not presented as an authoritative BMW state. DID `44BB` remains visible only as a raw request/reason code because value `1` has not been verified as a boolean request state on D83BX7C0.
+On D83BX7C0, request codes `4`, `5` and `6` in `44BB` indicate a request. Bit mask `0x02` in the 32-bit operating mode `467E` indicates active regeneration. The two samples must be live, at most 12 seconds old and no more than six seconds apart. All-ones placeholders are rejected. This interpretation was checked against offline EDIABAS simulation.
 
-Live fields reject saved or samples older than 15 seconds. The reader polls live DIDs in a fair round-robin order so temperature DIDs cannot be starved by earlier soot requests.
+Without that pair, **Regeneration inferred** requires a hot pre-filter temperature and a falling measured soot trend. Inference and demo data never trigger cluster or HUD alerts. Other live fields reject cached readings and samples older than 15 seconds.
 
-The regeneration estimate is also deliberately labelled. When an active regeneration is inferred, the app records its starting soot mass, fits the recent soot change in grams per minute, and integrates the vehicle-speed signal. Progress is measured from the starting soot value to the configurable end-soot target (6 g by default). Remaining time comes from the observed burn rate; remaining distance uses that time and the session's average moving speed. Until enough samples exist it says `CALIBRATING`. The target is an estimate, not a DDE command or BMW service threshold.
+During a confirmed or inferred regeneration, the app estimates progress from the first observed soot mass to the configurable end target (6 g by default). Remaining time uses the measured burn rate in grams per minute. Remaining distance uses that time and the session's average moving speed. **Learning soot burn rate** means there are too few usable readings for an estimate. Changing the target only affects the display.
 
-The next-regeneration projection uses the DDE's learned average regeneration interval (`44C7`), distance since the last successful regeneration (`44BF`) and operating time since that regeneration (`44B7`). Remaining distance is the unused part of the learned interval. Driving time uses the average road rate observed over the current interval. It is not calendar time and it cannot account in advance for changing soot load, temperature or driving conditions. During an active regeneration the following cycle remains deliberately unestimated until the current one finishes and the DDE counters reset.
+The next-regeneration projection subtracts distance since the last successful regeneration (`44BF`) from the learned average interval (`44C7`). Driving time uses the average speed over that interval, calculated with operating time (`44B7`), or current speed when a usable average is unavailable. The engine can start earlier or later as driving conditions change. During regeneration the overview switches to the current cycle.
 
 ## Build and preview
 

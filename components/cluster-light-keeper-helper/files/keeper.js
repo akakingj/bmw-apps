@@ -328,8 +328,9 @@ function displayCheck(p, t, stable) {
             const original = stock ? current.raw : zip.gunzipSync(Buffer.from(saved.value.gzip, 'base64'));
             if (patch.hash(original) !== hashes[name]) return unsupported('backup');
             const patched = patch.build(name, original, t.version);
-            if (!stock && !current.raw.equals(patched)) return unsupported('files');
-            if (stock === config.enabled) plan.push({file, read, current, backup, original,
+            const upgrade = !stock && !current.raw.equals(patched);
+            if (upgrade && !patch.isPrevious(name, original, current.raw)) return unsupported('files');
+            if (upgrade || stock === config.enabled) plan.push({file, read, current, backup, original,
                 next: config.enabled ? patched : original});
         }
         // Both originals validated before any edits. Map first, app last;
@@ -359,7 +360,7 @@ function status(p,phase,version,pinned,details) {
 // display slot. The privileged helper never consumes its contents.
 function batterySlot(pkg) {
     const file = require('./battery-share').SLOT;
-    if (!pkg || !['0.6.19', '0.6.20'].includes(pkg.version)) {
+    if (!pkg || !['0.6.19', '0.6.20', '0.6.21'].includes(pkg.version)) {
         if (inspect(file)) fs.unlinkSync(file);
         return;
     }
@@ -387,7 +388,7 @@ function run(p, ops) {
             const pkg = keeperPackage(p);
             try { batterySlot(pkg); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     let t;

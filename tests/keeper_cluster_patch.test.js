@@ -11,7 +11,7 @@ const zip = require('zlib');
 const keeper = require('../components/cluster-light-keeper-helper/files/keeper');
 const patch = require('../components/cluster-light-keeper-helper/files/cluster-patch');
 const names = ['full_map.js', 'app.js'];
-const pref = { enabled: true, speed: 'compact', feather: 128, x: -24, y: 16, health: true, dpf: true };
+const pref = { enabled: true, speed: 'compact', feather: 128, x: -24, y: 16, health: true, dpf: true, regen: true };
 const get = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const read = (f) => fs.readFileSync(f);
 function put(file, value) {
@@ -135,6 +135,19 @@ function run(release) {
         assert.strictEqual(check().phase, 'deploying');
         fs.unlinkSync(p.deployLock);
         assert.deepStrictEqual(expect('ready', changed).display.config, pref);
+        // A 0.6.20 install keeps its original backup across an in-place upgrade.
+        // Recreate the prior app and check it against the known deployed hash.
+        if (pkg.version === '0.10.3') {
+            const prior = Buffer.from(changed[1].toString().replace(/    let keeperRegen = null;[\s\S]+?(?=    let hudAt = 0, panelAt = 0;)/, '')
+                .replace('        if (keeperRegen) keeperRegen.tick();\n', '')
+                .replace(' || !!(keeperRegen && keeperRegen.enabled())', ''));
+            assert.strictEqual(patch.hash(prior), '9da4b734366e526d4e8ecfac5fb715899b88be20bce92e61ec8fa1fce486a00f');
+            const edited = Buffer.concat([prior, Buffer.from('\n')]);
+            install([changed[0], edited]);
+            expect('unsupported', [changed[0], edited]);
+            install([changed[0], prior]);
+            expect('ready', changed);
+        }
         names.forEach((n, i) => {
             const saved = get(original(n));
             assert(zip.gunzipSync(Buffer.from(saved.gzip, 'base64')).equals(stock[i]));
@@ -143,7 +156,7 @@ function run(release) {
         const ino = names.map((n) => fs.statSync(target(n)).ino);
         choose({ enabled: true, feather: 999, speed: 'bogus', x: '24', y: 888 });
         assert.deepStrictEqual(expect('ready', changed).display.config,
-            { enabled: true, feather: 40, speed: 'standard', x: 0, y: 0, health: false, dpf: false });
+            { enabled: true, feather: 40, speed: 'standard', x: 0, y: 0, health: false, dpf: false, regen: true });
         assert.deepStrictEqual(names.map((n) => fs.statSync(target(n)).ino), ino);
 
         // Never roll back unknown edits or restore a corrupted backup.

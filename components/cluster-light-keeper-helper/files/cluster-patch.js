@@ -59,6 +59,32 @@ function transformApp(text) {
         "rpm: screenShown || has('rpm') || power || guess || auto || fullPage('keeperHealth') || fullPage('keeperDpf'),");
 }
 
+// Keep the exact pre-alert transform for upgrading installations in place.
+// The caller authenticates the saved original against the release pair first.
+function isPrevious(name, original, current) {
+    return name === 'app.js' && current.equals(Buffer.from(transformApp(original.toString('utf8'))));
+}
+
+function withRegen(text) {
+    const timer = '    let hudAt = 0, panelAt = 0;';
+    text = once(text, timer, [
+        "    let keeperRegen = null;",
+        "    try {",
+        "        if (keeperExtras && keeperExtras.attachRegen) keeperRegen = keeperExtras.attachRegen(",
+        "            hud, diag, require('./hud_overlay.js'), () => ({",
+        "                live: !more.left() && !car.data().demo,",
+        "                cluster: panelOn() && !(full.map && full.map.cr.quarantine),",
+        "                hud: settings.get('hudOn') !== false && hudOk() && !given(),",
+        "                priority: !!full.alert || more.checkControl() || camShows() || call.busy(),",
+        "            }), log);",
+        "    } catch (_) { log.warn('Keeper DPF alerts unavailable'); }",
+        timer
+    ].join('\n'));
+    text = once(text, '        panelAt = now;', '        panelAt = now;\n        if (keeperRegen) keeperRegen.tick();');
+    return once(text, "|| fullPage('keeperDpf'),",
+        "|| fullPage('keeperDpf') || !!(keeperRegen && keeperRegen.enabled()),");
+}
+
 function transformMap(text) {
     const anchor = "    else if (page === 'power') drawPower(cv, d.power || {});";
     return once(layout.transform(text), anchor,
@@ -71,8 +97,8 @@ function build(name, original, version) {
     const hashes = hashesFor(version);
     if (!hashes || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
     const text = original.toString('utf8');
-    const next = name === 'app.js' ? transformApp(text) : transformMap(text);
+    const next = name === 'app.js' ? withRegen(transformApp(text)) : transformMap(text);
     new vm.Script(next, { filename: name });
     return Buffer.from(next, 'utf8');
 }
-module.exports = { hashesFor, hash, build };
+module.exports = { hashesFor, hash, build, isPrevious };

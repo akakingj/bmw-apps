@@ -105,7 +105,7 @@ function cluster(cv,cfg,field) {
     const cx=x+345+cfg.x, cy=y+91+cfg.y;
     const widget=field==='x'||field==='y';
     const preview=field==='dpf'||field==='health';
-    if (!preview || cfg[field]) {
+    if (field!=='regen' && (!preview || cfg[field])) {
         cv.roundRect(cx-56,cy-42,112,84,7,widget ? amber : '#577089');
         cv.card(cx-54,cy-40,108,80,6,[[0,'#1c2a38'],[1,'#0c1015']]);
         if (field==='health') {
@@ -125,6 +125,17 @@ function cluster(cv,cfg,field) {
                 cv.roundRect(cx+10*i-3,cy-a,6,2*a,2,i>0?'#64baff':'#f3f6fa');
             }
         }
+    }
+    if(field==='regen' && cfg.regen) {
+        cv.roundRect(x+32,y+128,272,42,6,'#090c11');
+        cv.strokeRoundRect(x+32,y+128,272,42,6,1,'#c6d3e4');
+        cv.roundRect(x+40,y+135,48,28,4,'#ff843d');
+        cv.text('DPF',x+64,y+156,19,'#090c11',{align:'center',font:'bold'});
+        cv.text('Regeneration active',x+97,y+156,20,'#f8f8fb');
+        cv.strokeRoundRect(x+271,y+140,18,18,3,2,'#ff843d');
+        cv.fillRect(x+265,y+148,6,2,'#ff843d');
+        cv.fillRect(x+289,y+148,6,2,'#ff843d');
+        for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) cv.circle(x+280+i*4,y+149+j*4,1.1,'#ff843d');
     }
     const digit=cfg.speed==='compact'?59:76;
     const style={align:'center',font:cfg.speed==='bold'?'bold':'label'};

@@ -1,8 +1,8 @@
 {
   "id": "dpf_monitor",
   "title": "DPF Monitor",
-  "description": "Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates",
-  "version": "0.4.2",
+  "description": "Sport gauges, DPF regeneration status, progress, history and next-regeneration estimates. Add Cockpit Tools for cluster and HUD alerts.",
+  "version": "0.5.0",
   "vendor": "alexp50",
   "loggingId": "OAA3",
   "iconGlyph": "DPF",
@@ -27,6 +27,8 @@
     {
       "name": "MAIN",
       "kind": "canvas",
+      "fullCanvas": true,
+      "accent": "#ff733c",
       "preferKitRenderer": true,
       "title": "DPF Monitor",
       "buttons": [
@@ -116,7 +118,7 @@
       "options": [
         [
           "m_tricolour",
-          "M Tricolour"
+          "Sport Orange"
         ],
         [
           "ice",

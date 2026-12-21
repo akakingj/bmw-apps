@@ -5,23 +5,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.6.20",
+      "version": "0.6.21",
       "title": "Cockpit Tools",
-      "description": "G12 rear climate, seats, massage, shades, lights and screens, plus the green-light gong, cluster settings, battery monitor and parked shutdown.",
+      "description": "G12 rear controls, green-light gong, cluster settings, DPF regeneration alerts on the cluster and HUD, battery monitor and parked shutdown.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.6.20.tgz",
-        "size": 4425396,
-        "sha256": "c5b7a44b72257f92177986c83891669de311e81f7f94a98dc09fe3aad57402fc",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.6.20/cluster_light_keeper@0.6.20.tgz"
+        "name": "cluster_light_keeper@0.6.21.tgz",
+        "size": 4425723,
+        "sha256": "d4e5bc00e2b6d33f8345bdb5bfff862376484cfaa4e381537459c2c365f32c53",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.6.21/cluster_light_keeper@0.6.21.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.6.20"
+        "mgu-cluster-light-keeper": "0.6.21"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -30,17 +30,17 @@
     {
       "id": "dpf_monitor",
       "kind": "app",
-      "version": "0.4.2",
+      "version": "0.5.0",
       "title": "DPF Monitor",
-      "description": "Read-only DPF monitor with soot, current regeneration progress and next-regeneration distance/time estimates",
+      "description": "Sport gauges, DPF regeneration status, progress, history and next-regeneration estimates. Add Cockpit Tools for cluster and HUD alerts.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "dpf_monitor@0.4.2.tgz",
-        "size": 1089064,
-        "sha256": "874a87856012c53b6b4fc9a2acf8d7b492f6dc08919b52523a19971ce7b8d459",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/dpf_monitor@0.4.2/dpf_monitor@0.4.2.tgz"
+        "name": "dpf_monitor@0.5.0.tgz",
+        "size": 1305147,
+        "sha256": "f4e028ce7ddec39a67d89e110e4f9ad4e256620100cf8be9fd65d431d7d30451",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/dpf_monitor@0.5.0/dpf_monitor@0.5.0.tgz"
       },
       "uninstallable": true,
       "requires": {
@@ -78,17 +78,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.6.20",
+      "version": "0.6.21",
       "title": "Cockpit Tools background check",
-      "description": "Protects camera colours and the POC cue, with optional full-map layout and instrument cards",
+      "description": "Protects camera colours and the POC cue, with optional full-map layout, instrument cards and DPF alerts",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.6.20.tgz",
-        "size": 32588,
-        "sha256": "bfa2a55f515ca8afed9e6c5a601f62de5291b562f7228cfa9183120cb0fcba95",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.6.20/mgu-cluster-light-keeper@0.6.20.tgz"
+        "name": "mgu-cluster-light-keeper@0.6.21.tgz",
+        "size": 38454,
+        "sha256": "6a367fe8a74b662967441d69439dc87a2cb23ced5ef3f655f9c069de1c0ec449",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.6.21/mgu-cluster-light-keeper@0.6.21.tgz"
       },
       "uninstallable": true,
       "requires": {

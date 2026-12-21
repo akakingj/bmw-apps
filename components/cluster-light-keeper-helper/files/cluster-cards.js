@@ -1,7 +1,7 @@
 'use strict';
 
 // Runs inside Cluster Functions, never in the privileged timer. No polling
-// timer or new signal subscriptions: the host drives widget() while visible.
+// timer: the host drives the visible widget and the optional background alerts.
 const fs = require('fs');
 const { config } = require('./cluster-preferences');
 const HEALTH = 'keeperHealth', DPF = 'keeperDpf';
@@ -20,6 +20,11 @@ function create(options) {
     const last = Object.create(null);
     let result = null, received = 0, shared = null, checkedAt = null;
     const readShared = opt.shared || require('./battery-share').read;
+    let regen;
+    function attachRegen(hud, diag, api, env, log) {
+        regen = require('./regen-host').attach({hud, diag, api, env, log, clock, layout, running});
+        return regen;
+    }
     function stop() {
         if (page) ticket++;
         page = null; result = null; shared = checkedAt = null;
@@ -103,12 +108,15 @@ function create(options) {
             sample(key, diag, allowed);
         }
         if (now < received || now - received > 15000) result = null;
-        const values = result;
+        const flags = key === DPF && result && regen && regen.flags();
+        const values = flags ? Object.assign({}, result, {
+            regen: flags.active ? 'ACTIVE' : flags.requested ? 'REQUESTED' : 'NOT DETECTED'
+        }) : result;
         const msg = !live ? 'Waiting for engine' : !diag || diag.available === false ? 'Diagnostics unavailable' :
             !busy && !due && !values ? 'Waiting for next reading' : 'Reading...';
         return { key: [key, values || msg], data: { keeperDraw: cv => draw(cv, key, values, msg) } };
     }
-    return { layout, pages, signals, stop, widget };
+    return { layout, pages, signals, stop, widget, attachRegen };
 }
 
 function value(n, decimals, unit, signed) {

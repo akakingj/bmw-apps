@@ -40,7 +40,7 @@ function version(value, fallback) {
 const UI = require('./interface');
 const g12 = require('./g12');
 const { T } = UI;
-const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true };
+const DEFAULTS = { enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true, regen: true };
 const SWITCH = [false, true];
 const FIELDS = [
     ['enabled', 'Cluster display', SWITCH, ['Off', 'On']],
@@ -50,6 +50,7 @@ const FIELDS = [
     ['y', 'Widget height', [-16, 0, 16], ['Up 16', 'Centre', 'Down 16']],
     ['health', 'Battery page', SWITCH, ['Off', 'On']],
     ['dpf', 'DPF page', SWITCH, ['Off', 'On']],
+    ['regen', 'DPF alerts', SWITCH, ['Off', 'On']],
 ];
 
 function preferences(raw) {
@@ -125,7 +126,8 @@ const TIPS = [
     'Move the widget left or right from its usual position.',
     'Move the widget up or down from its usual position.',
     'With the engine running, press BC on the full map for battery readings.',
-    'With the engine running, press BC on the full map for the particulate filter.'
+    'With the engine running, press BC on the full map for the particulate filter.',
+    'Show regeneration alerts on the cluster and HUD. The filter icon stays on during regeneration.'
 ];
 
 function settingsPage(cv, cfg, status, cursor, focus, change) {
@@ -134,14 +136,15 @@ function settingsPage(cv, cfg, status, cursor, focus, change) {
     FIELDS.forEach(([field,title,values,names],i)=>{
         const y=Math.round(i*520/FIELDS.length);
         const h=Math.round((i+1)*520/FIELDS.length)-y;
+        const mid=y+Math.round(h/2);
         const selected = cursor===i;
         if(selected) UI.highlight(cv,346,y,608,h);
         else if(i && cursor!==i-1) UI.rule(cv,358,y,582);
-        if(values===SWITCH) UI.check(cv,396,y+37,cfg[field]);
-        cv.text(title,values===SWITCH?435:379,y+49,34,T.text);
+        if(values===SWITCH) UI.check(cv,396,mid,cfg[field]);
+        cv.text(title,values===SWITCH?435:379,mid+12,34,T.text);
         if(values!==SWITCH) {
-            cv.text(names[values.indexOf(cfg[field])],886,y+48,32,selected ? T.text : T.dim,UI.RIGHT);
-            UI.arrow(cv,922,y+37,'right',selected ? T.orange : T.dim,9);
+            cv.text(names[values.indexOf(cfg[field])],886,mid+11,32,selected ? T.text : T.dim,UI.RIGHT);
+            UI.arrow(cv,922,mid,'right',selected ? T.orange : T.dim,9);
         }
         if(cv.own) cv.target(347,y,606,h,()=>focus(i),'FIELD:'+field,1);
     });

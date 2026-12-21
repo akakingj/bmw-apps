@@ -9,7 +9,7 @@ const {Canvas} = require('../kit/runtime/canvas');
 const app = '../apps/cluster_light_keeper/';
 const source = fs.readFileSync(require.resolve(app + 'main.js'), 'utf8');
 const declared = require(app + 'app.json').screens[0].buttons.map(b => b[0]);
-const defaults = {enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true};
+const defaults = {enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, health: true, dpf: true, regen: true};
 
 // Run both the kit-owned canvas and the native iDrive bar against the same app.
 function screen(own, saved, savedLevel) {
@@ -159,7 +159,13 @@ assert(ui.shows('Waiting'), 'a previous ready status is not acknowledgement of t
     ui.press(key);
     ui.preview('keeper-'+key.split(':')[0]);
 });
-assert.deepStrictEqual(ui.writes[6], {enabled: true, feather: 96, speed: 'bold', x: -24, y: 16, health: false, dpf: false});
+assert.deepStrictEqual(ui.writes[6], {enabled: true, feather: 96, speed: 'bold', x: -24, y: 16, health: false, dpf: false, regen: true});
+ui.press('FIELD:regen');
+assert(ui.shows('DPF alerts') && ui.shows('Regeneration active') && ui.shows('HUD'));
+ui.preview('keeper-regen');
+ui.press('regen:false');
+assert(!ui.shows('Regeneration active'));
+assert.deepStrictEqual(ui.writes[7], Object.assign({}, ui.writes[6], {regen:false}));
 ui.press('FIELD:enabled');
 ui.status.display.phase = 'unsupported';
 ui.status.version = '0.9.999';
@@ -173,7 +179,15 @@ for (const [reason, label] of [['version', 'not supported'], ['files', 'Files do
     if (reason === 'version') ui.preview('keeper-unsupported');
 }
 ui.press('enabled:false');
-assert.strictEqual(ui.writes[7].enabled, false);
+assert.strictEqual(ui.writes[8].enabled, false);
+assert.strictEqual(ui.writes[8].regen, false);
+
+const existing = screen(false, {enabled:true, dpf:false});
+existing.press('BTN_VIEW');
+existing.press('BTN_PREV');
+assert(existing.shows('Regeneration active'), 'old preferences default alerts on even with the DPF page off');
+existing.press('BTN_CHANGE');
+assert.deepStrictEqual(existing.writes[0], Object.assign({}, defaults, {enabled:true, dpf:false, regen:false}));
 ui.press('STATUS');
 assert(ui.shows('BMW gong'));
 ui.press('TEST');
