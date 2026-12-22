@@ -9,6 +9,7 @@ const MID = {align:'center'}, RIGHT = {align:'right'};
 const tabs = [
     ['status', 'Green light', 'STATUS'],
     ['display', 'Display', 'DISPLAY'],
+    ['night', 'Night Panel', 'NIGHT'],
     ['rear', 'Rear control', 'REAR'],
     ['power', 'Vehicle power', 'POWER']
 ];
@@ -22,6 +23,11 @@ function tabIcon(cv, id, x, y, ink) {
         cv.line(x-19, y+15, x+19, y+15, 3, ink);
         cv.line(x, y+5, x+10, y-6, 3, ink);
         cv.circle(x, y+5, 4, ink);
+    } else if (id === 'night') {
+        cv.arc(x, y, 17, 20, 113, 337, ink, {round:true});
+        cv.arc(x+10, y-10, 17, 20, 157, 293, ink, {round:true});
+        cv.line(x+10,y-19,x+10,y-9,3,ink);
+        cv.line(x+5,y-14,x+15,y-14,3,ink);
     } else if (id === 'rear') {
         cv.roundRect(x+4, y-24, 15, 11, 4, ink);
         cv.polyline([[x+19,y-6],[x+13,y+15],[x-17,y+15]], 4, ink);
@@ -88,17 +94,17 @@ function menu(cv, current, select) {
     // adjacent list. Its marker is a lit fin at the edge, not a second focus.
     cv.gradientRect(0,0,346,520,[[0,'#191b20'],[0.4,'#101216'],[1,'#0b0c0e']]);
     tabs.forEach(([id,label,key],i)=>{
-        const y=i*130, on=current===id;
+        const h=520/tabs.length, y=i*h, on=current===id;
         if(on) {
-            cv.rampRect(0,y,345,130,0,['#220f0800','#4a241781','#8c391c90']);
-            cv.quad([[336,y+12],[346,y+3],[346,y+127],[336,y+118]],T.orange);
-            cv.rampRect(294,y+13,42,104,0,['#ff4e0400','#ff571124']);
-            cv.fillRect(343,y+7,2,116,'#ffb083');
+            cv.rampRect(0,y,345,h,0,['#220f0800','#4a241781','#8c391c90']);
+            cv.quad([[336,y+12],[346,y+3],[346,y+h-3],[336,y+h-12]],T.orange);
+            cv.rampRect(294,y+13,42,h-26,0,['#ff4e0400','#ff571124']);
+            cv.fillRect(343,y+7,2,h-14,'#ffb083');
         }
         if(i) cv.rampRect(7,y,331,1,0,['#36383800','#4b4d51','#353538']);
-        tabIcon(cv,id,50,y+65,on ? T.orange : '#b7bdc3');
-        fit(cv,label,95,y+77,36,231,on ? T.text : '#d8dadd');
-        if(cv.own) cv.target(3,y+1,340,128,()=>select(id),key,2);
+        tabIcon(cv,id,50,y+h/2,on ? T.orange : '#b7bdc3');
+        fit(cv,label,95,y+h/2+12,36,231,on ? T.text : '#d8dadd');
+        if(cv.own) cv.target(3,y+1,340,h-2,()=>select(id),key,2);
     });
     cv.fillRect(345,0,1,520,'#47474a');
 }

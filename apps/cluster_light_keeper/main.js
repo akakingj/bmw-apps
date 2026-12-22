@@ -168,7 +168,7 @@ mgu.run({start(ctx) {
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
     let testing = false, generation = 0, message = '', until = 0;
-    let page = 'status', barPage = '', power = null, rear = null;
+    let page = 'status', barPage = '', power = null, rear = null, night = null;
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     async function testGong() {
         if (page !== 'status' || testing || !visible()) return;
@@ -194,6 +194,11 @@ mgu.run({start(ctx) {
         cancelTest();
         if (page === 'power') power.invalidate();
         if (page === 'rear') rear.reset();
+        if (page === 'night') night.reset();
+        if (next === 'night' && !night) {
+            night = require('./night-page').createNightPage(ctx,
+                () => page === 'night' && visible(), () => { dirty = true; }, () => selectPage('status'));
+        }
         if (next === 'rear' && !rear) {
             rear = require('./rear-page').createRearPage(ctx,
                 () => page === 'rear' && visible(), () => { dirty = true; });
@@ -217,6 +222,7 @@ mgu.run({start(ctx) {
         const keepMonitor = layoutOnly && page === 'power' && power.monitoring() && visible();
         if (power && !keepMonitor) power.invalidate();
         if (rear) rear.setActive(false);
+        if (night && !layoutOnly) night.reset();
     }
     function change(index, value) {
         if (page !== 'display' || cursor !== index || !visible()) return;
@@ -243,7 +249,15 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_REAR', () => selectPage(page === 'rear' ? 'status' : 'rear'));
     ui.onClick('BTN_CABIN', () => page === 'rear' && rear.native('back'));
     ui.onClick('BTN_STOP', () => page === 'rear' && rear.native('stop'));
-    ctx.onTouch((phase,x,y) => page === 'rear' && rear.onTouch(phase,x,y));
+    ui.onClick('BTN_NIGHT', () => selectPage(page === 'night' ? 'status' : 'night'));
+    ui.onClick('BTN_NIGHT_TOGGLE', () => page === 'night' && night.primary());
+    ui.onClick('BTN_NIGHT_SHORTCUT', () => page === 'night' && night.shortcut());
+    ctx.onTouch((phase,x,y) => page === 'night' ? night.touch(phase) : page === 'rear' && rear.onTouch(phase,x,y));
+    if (ctx.onBookmark) ctx.onBookmark(() => {
+        if (!visible() || ctx.settings.get('nightFavorite') !== true) return;
+        selectPage('night');
+        return night.toggle();
+    });
     ui.onClick('BTN_TEST', testGong);
     ui.onClick('BTN_PREV', () => move(-1));
     ui.onClick('BTN_NEXT', () => move(1));
@@ -261,6 +275,7 @@ mgu.run({start(ctx) {
         });
     }
     const controls = ['BTN_PREV', 'BTN_NEXT', 'BTN_CHANGE'];
+    for (const id of ['BTN_NIGHT', 'BTN_NIGHT_TOGGLE', 'BTN_NIGHT_SHORTCUT']) ctx.hideButton(id);
     for (const id of ['BTN_VIEW', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
         if (page === 'rear' && visible()) rear.setActive(true);
@@ -279,7 +294,7 @@ mgu.run({start(ctx) {
         else resume();
     });
     ctx.loop('MAIN', 4, () => {
-        if (page !== 'power' && page !== 'rear' && Date.now() - lastRead >= 1000) {
+        if ((page === 'display' || page === 'status') && Date.now() - lastRead >= 1000) {
             lastRead = Date.now();
             status = readStatus();
             const next = JSON.stringify(status);
@@ -291,15 +306,23 @@ mgu.run({start(ctx) {
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);
         const isRear = page === 'rear';
+        const isNight = page === 'night', labels = isNight ? night.bar() : [];
         const subpage = isRear && rear.section();
         const hasControls = isRear || page === 'display';
         const monitor = page === 'power' && power.monitoring();
-        const barKey = page + ':' + subpage + ':' + cv.own + ':' + monitor;
+        const barKey = page + ':' + subpage + ':' + cv.own + ':' + monitor + ':' + labels.join(':');
         if (barPage !== barKey) {
             barPage = barKey;
             // Keep the fallback button set current even when the native
             // bar is hidden. The runtime defers those writes until handoff.
             ui.visible('BTN_TEST', page === 'status');
+            ui.visible('BTN_NIGHT_TOGGLE', isNight);
+            ui.visible('BTN_NIGHT_SHORTCUT', isNight && labels[0] !== 'Wake');
+            ui.text('BTN_NIGHT', isNight ? 'Green light' : 'Night Panel');
+            if (isNight) {
+                ui.text('BTN_NIGHT_TOGGLE', labels[0]);
+                ui.text('BTN_NIGHT_SHORTCUT', labels[1]);
+            }
             for (const id of controls) ui.visible(id, hasControls);
             ui.visible('BTN_CABIN', !!subpage);
             ui.visible('BTN_STOP', subpage === 2);
@@ -316,8 +339,9 @@ mgu.run({start(ctx) {
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
         ui.enabled('BTN_TEST', page === 'status' && !testing);
-        if (!subpage && !monitor) UI.menu(cv, page, selectPage);
-        if (isRear) rear.render(cv);
+        if (!isNight && !subpage && !monitor) UI.menu(cv, page, selectPage);
+        if (isNight) night.render(cv);
+        else if (isRear) rear.render(cv);
         else if (page === 'power') power.render(cv);
         else if (page === 'display') settingsPage(cv, cfg, status, cursor, focus, change);
         else statusPage(cv, status, testGong, testing, message);

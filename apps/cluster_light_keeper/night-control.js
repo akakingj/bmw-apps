@@ -1,0 +1,211 @@
+'use strict';
+
+// Use BMW's user settings, never ECU coding or diagnostic output controls.
+const path = require('path'), fs = require('fs');
+const HUD = 'de.bmw.infotainment.KombiIF';
+const COMFORT = 'de.bmw.infotainment.misc.ComfortFunctionIuK';
+const AMBIENT = 'de.bmw.body.interiorillumination.AmbientLight';
+const LAMP = 'de.bmw.body.interiorillumination.flexlight.FlexLight';
+const MONITOR = 'de.bmw.infotainment.lifecycle.monitor.Monitor';
+const RSE = 'de.bmw.infotainment.rsedisplaycontrol.RSEDisplayControl';
+const seats = ['DRIVER','PASSENGER','DRIVER_2ND_TIER','PASSENGER_2ND_TIER'];
+const offsets = Array.from({length:21}, (_,i)=>i-10);
+const suffix = n => n < 0 ? 'MINUS_' + (-n) : n > 0 ? 'PLUS_' + n : '0';
+function offset(v) {
+    if (!v || ![2,'HUD_ANZEIGEBEREIT'].includes(v.statusBacklightHUD3)) return null;
+    const value = v.statusBrightnessOffsetHUD3;
+    // The D83-era status enum and setter spell the same level differently.
+    const found = offsets.find(n => value === n + 11 ||
+        value === 'HELLIGKEITSSTUFE_' + (n<0 ? '_MINUS_'+(-n) : String(n)));
+    return found == null ? null : found;
+}
+function hudRequest(n) {
+    if (!offsets.includes(n)) throw Error('Invalid brightness offset');
+    return {
+        brightnessOffsetHUD3:'HELLIGKEITSSTUFE_' + suffix(n),
+        standscreenHUD:'KEINE_AENDERUNG', heightAdjustmentHUD3:'KEINE_AENDERUNG',
+        operationSelectionRadiobuttonHUD:'KEINE_AENDERUNG', rotationAdjustmentHUD:'KEINE_AENDERUNG',
+        operationSelectionDisplayHUD3:0x7fffffff, // ConfigHUDSelection2Wrapper default
+        operationSportDisplayHUD:'KEINE_AENDERUNG', operationAdditionalDisplayHUD:'KEINE_AENDERUNG'
+    };
+}
+function ambientRequest(on) {
+    return {
+        controlDynamicInteriorLighting:'SIGNAL_UNBEFUELLT',
+        controlDynamicAmbienteInteriorLighting:'SIGNAL_UNBEFUELLT',
+        controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting:255,
+        controlHueInteriorLighting:4095,
+        controlHueValueLayer1IndividualGroup:255,
+        controlHueValueLayer2IndividualGroup:255,
+        controlHueValueLayer3IndividualGroup:255,
+        controlMenuAmbientePanoramicRoofInteriorLighting:'SIGNAL_UNBEFUELLT',
+        controlModeAmbientePanoramicRoofInteriorLighting:on ? 'EIN' : 'AUS'
+    };
+}
+const flag = (v, on, off) => v===on || v===1 ? true : v===off || v===0 ? false : null;
+const sleep = n=>new Promise(resolve=>setTimeout(resolve,n));
+
+function providers(signals) {
+    const proxies = new Map(), fields = {};
+    async function proxy(iface, id) {
+        const key = iface + '#' + id;
+        if (!proxies.has(key)) {
+            const opened = signals.proxy(iface,id).then(async p => {
+                if (signals.onAvailable && p.isAvailable && !p.isAvailable()) {
+                    await new Promise(resolve=>{
+                        const timer=setTimeout(resolve,450);
+                        signals.onAvailable(p,on=>{if(on){clearTimeout(timer);resolve();}}).catch(resolve);
+                    });
+                }
+                return p;
+            });
+            proxies.set(key,opened);
+        }
+        return proxies.get(key);
+    }
+    function field(key, iface, name, decode, target, encode, property=name, id='1') {
+        fields[key] = {
+            target, get:()=>proxy(iface,id),
+            read:async p=>decode(await p.getValue(name,700)),
+            write:(p,v)=>signals.set(p,property,encode(v),900)
+        };
+    }
+    field('hud', HUD, 'statusHUDSelection', offset,-10,hudRequest,'hudSelection');
+    field('ambient',COMFORT,'statusAmbientLightInteriorColour',
+        v=>flag(v && v.statusModeAmbientePanoramicRoofInteriorLighting,'EIN','AUS'),false,
+        ambientRequest,'ambientLightInteriorColour');
+    field('direct', AMBIENT,'ambientLightActive',v=>typeof v==='boolean'?v:null,false,v=>v);
+    for (const id of ['FondL','FondR']) {
+        field(id,MONITOR,'userMonitorControl',v=>flag(v,'DISPLAY_ON','DISPLAY_OFF'),false,
+            on=>on?'DISPLAY_ON':'DISPLAY_OFF','userMonitorControl',id);
+        // Only blank a monitor actually showing a picture. No power or session changes.
+        fields[id].visible = async p=>[2,'MONITOR_READY'].includes(await p.getValue('statusMonitorReady',650))
+            && [2,'PICTURE_IS_VISIBLE'].includes(await p.getValue('statusPicture',650));
+    }
+    field('rse',RSE,'displayState',v=>flag(v,'ON','OFF'),false,on=>on?'ON':'OFF','displayState','3');
+    fields.rse.visible=async p=>[1,'AVAILABLE'].includes(await p.getValue('normalModeReady',650));
+    seats.forEach((position,i)=>{
+        fields[position]={
+            target:false, get:()=>proxy(LAMP,'1'),
+            read:async p=>{
+                const list=await p.getValue('coneStatusList',700);
+                const c=Array.isArray(list) && list.find(l=>l && (l.position===position || l.position===i+1));
+                // Never alter courtesy mode or substitute a roof light.
+                return c ? flag(c.activeFunction,'READING_LIGHT','OFF') : null;
+            },
+            write:(p,enable)=>signals.call(p,'setReadingLight',{position,enable},900)
+        };
+    });
+    function close() {
+        for (const task of proxies.values()) task.then(p=>p.shutdown && p.shutdown()).catch(()=>{});
+        proxies.clear();
+    }
+    return {fields,close};
+}
+
+// Only store the known controls' previous values, never a service name or
+// request body. Interrupted exits offer an explicit Restore on the next visit.
+function journal(dir) {
+    const file=path.join(dir,'night-return.json');
+    return {
+        load() {
+            try { return JSON.parse(fs.readFileSync(file,'utf8')); }
+            catch (e) { if(e.code==='ENOENT') return {}; throw e; }
+        },
+        save(values) {
+            fs.writeFileSync(file+'.tmp',JSON.stringify(values),{mode:0o600});
+            fs.renameSync(file+'.tmp',file);
+        }
+    };
+}
+function create(ctx, options={}) {
+    const {fields,close}=providers(ctx.signals);
+    const store=options.store || journal(ctx.dataDir), wait=options.wait || sleep;
+    const saved={};
+    const confirmed=new Set();
+    function report() {
+        const groups=[];
+        if (confirmed.has('hud')) groups.push('HUD');
+        if (confirmed.has('ambient') || confirmed.has('direct')) groups.push('Ambient');
+        if (seats.some(k=>confirmed.has(k))) groups.push('Reading lights');
+        if (['FondL','FondR','rse'].some(k=>confirmed.has(k))) groups.push('Rear display');
+        return groups;
+    }
+    const log=s=>ctx.log && ctx.log.warn('Night Panel: '+s);
+    let valid=true;
+    try {
+        const values=store.load();
+        for(const k of Object.keys(fields)) if (k==='hud' ?
+            (offsets.includes(values[k]) && values[k]!==-10) : values[k]===true) saved[k]=values[k];
+    } catch (_) { valid=false;log('restore file unreadable'); }
+    const pending=()=>Object.keys(saved).length>0;
+    function remember(k,v) {
+        const next=Object.assign({},saved);
+        if (v==null) delete next[k]; else next[k]=v;
+        store.save(next);
+        if (v==null) delete saved[k]; else saved[k]=v;
+    }
+
+    // Return true for a recognised value, even if the request was refused.
+    // Alternate APIs must never override a known off state or an interlock.
+    async function apply(k, undo, allowed) {
+        const f=fields[k];
+        let known=false;
+        try {
+            const p=await f.get();
+            if (!allowed()) return true;
+            const now=await f.read(p);
+            if (now == null) return false;
+            known=true;
+            const wanted=undo ? saved[k] : f.target;
+            if (undo && now!==f.target) {
+                // Already restored, or a person changed this setting since activation.
+                remember(k,null);
+                return true;
+            }
+            if (now===wanted || (!undo && f.visible && !await f.visible(p))) return true;
+            if (!allowed()) return true;
+            if (!undo) remember(k,now);
+            try { await f.write(p,wanted); }
+            catch (_) { log(k+' request unconfirmed'); }
+            for (const delay of [120,330]) {
+                await wait(delay);
+                if (await f.read(p)===wanted) {
+                    if (undo) remember(k,null);
+                    else confirmed.add(k);
+                    return true;
+                }
+            }
+            log(k+' readback pending');
+        } catch (_) { log(k+' unavailable'); }
+        return known;
+    }
+
+    async function start(allowed=()=>true) {
+        if (!valid || pending() || !allowed()) return false;
+        confirmed.clear();
+        try {
+            await Promise.all([
+                apply('hud',false,allowed),
+                (async()=>{
+                    if (!await apply('ambient',false,allowed) && allowed())
+                        await apply('direct',false,allowed);
+                })(),
+                (async()=>{
+                    const seen=await Promise.all(['FondL','FondR'].map(k=>apply(k,false,allowed)));
+                    if (!seen.some(Boolean) && allowed()) await apply('rse',false,allowed);
+                })(),
+                ...seats.map(k=>apply(k,false,allowed))
+            ]);
+            return true;
+        } finally { close(); }
+    }
+    async function restore() {
+        try {
+            await Promise.all(Object.keys(saved).map(k=>apply(k,true,()=>true)));
+            return valid && !pending();
+        } finally { close(); }
+    }
+    return {start, restore, pending, report, valid:()=>valid};
+}
+module.exports={create};

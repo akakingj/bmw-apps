@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "G12 rear controls, green-light gong, cluster settings, DPF regeneration alerts on the cluster and HUD, battery monitor and parked shutdown.",
-  "version": "0.6.21",
+  "description": "Night Panel with a favorite shortcut, G12 rear controls, green-light gong, cluster and HUD alerts, battery monitor and parked shutdown.",
+  "version": "0.6.22",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.21"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.22"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -41,6 +41,8 @@
     },
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
       "_instances": "1",
+      "statusAmbientLightInteriorColour": "r",
+      "ambientLightInteriorColour": "w",
       "seatAdjustmentPS": "w",
       "seatAdjustmentDRR": "w",
       "seatAdjustmentPSR": "w",
@@ -75,6 +77,24 @@
       "statusShadowingRoof": "rs",
       "statusSunroof2": "rs",
       "_optional": "Rear control: window and panoramic roof shades"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_instances": "1",
+      "statusHUDSelection": "r",
+      "hudSelection": "w",
+      "_optional": "Night Panel: brightness offset of an already active HUD"
+    },
+    "de.bmw.infotainment.lifecycle.monitor.Monitor": {
+      "_instances": ["FondL", "FondR"],
+      "statusPicture": "r",
+      "statusMonitorReady": "r",
+      "userMonitorControl": "rw",
+      "_optional": "Night Panel: rear monitors only"
+    },
+    "de.bmw.body.interiorillumination.AmbientLight": {
+      "_instances": "1",
+      "ambientLightActive": "rw",
+      "_optional": "Night Panel: alternative ambient lighting provider"
     },
     "de.bmw.body.interiorillumination.flexlight.FlexLight": {
       "_instances": "1",
@@ -165,7 +185,10 @@
         ["BTN_DNS", "Check DNS"],
         ["BTN_DNS_FIX", "Fix DNS"],
         ["BTN_CANCEL", "Cancel"],
-        ["BTN_POWER_DOWN", "Confirm shutdown"]
+        ["BTN_POWER_DOWN", "Confirm shutdown"],
+        ["BTN_NIGHT", "Night Panel"],
+        ["BTN_NIGHT_TOGGLE", "Activate"],
+        ["BTN_NIGHT_SHORTCUT", "Shortcut"]
       ]
     }
   ],

@@ -28,7 +28,7 @@ async function replay(system,lease,options={}) {
     const files = { [SYS]:system, [LEASE]:lease };
     let overlay=false, original, changes=0, checks=0;
     const mocks = {
-        './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.21',uid:42})},
+        './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.22',uid:42})},
         fs:{
             constants:fs.constants,
             lstatSync(file) {

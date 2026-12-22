@@ -1,8 +1,24 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.21** brings Green light, Display, Rear control and Vehicle power into one iDrive 7 menu. The orange marker on the left shows your current section. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.22** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.21** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.22** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
+
+## Night Panel
+
+Open **Cockpit Tools → Night Panel → Activate** for the black center view. Tap the black canvas or press the iDrive dial to return. On the native fallback bar, select **Wake**. Leaving the app or losing focus also requests restoration.
+
+**Physical shortcut (optional, off by default)**
+
+1. In **Night Panel → Shortcut**, switch **Shortcut** on.
+2. In **Apps → Installed apps**, highlight **Cockpit Tools** without opening it. Hold an unused programmable favorite button (1–8, where available) until iDrive confirms. The app cannot assign a number for you.
+3. Press the favorite to activate and press it again to wake. All favorites that launch Cockpit Tools share this behavior. A normal tile launch never activates Night Panel. Switch **Shortcut** off to return to regular favorite behavior.
+
+This depends on iDrive accepting the tile as a favorite and sending a bookmark event. If it refuses the assignment or opens the normal page, use **Activate** instead.
+
+Night Panel requests minimum brightness offset (−10) only for an active HUD, and switches off supported ambient lighting, active reading lights and visible rear displays. On return it lists confirmed changes. A control that cannot be read is skipped. After an interruption use **Restore** to retry any pending settings. If you changed a setting yourself, the app leaves that choice alone.
+
+This is a black foreground view, not a physical backlight switch. The factory instrument cluster, warning indicators, button illumination and courtesy lights remain under BMW control. Availability of individual controls varies by vehicle. Tested offline; vehicle behavior is not yet verified.
 
 ## iDrive controller
 
@@ -133,7 +149,7 @@ The DPF page uses the engine's regeneration status when fresh D83 readings are a
 
 ### DPF alerts
 
-1. Update both Cockpit Tools packages to **0.6.21**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both Cockpit Tools packages to **0.6.22**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **Cockpit Tools → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Cockpit Tools and DPF Monitor.
 

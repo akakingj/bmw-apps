@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.6.21",
+  "version": "0.6.22",
   "title": "Cockpit Tools background check",
   "description": "Protects camera colours and the POC cue, with optional full-map layout, instrument cards and DPF alerts",
   "mguHmi": ["ID7"],

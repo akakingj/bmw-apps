@@ -744,12 +744,12 @@ class Display {
                 this.app = {
                     name, softImage, w: r.w, h: r.h, textScale: r.textScale, words: new Uint32Array(r.words()),
                     atlases: new Set(r.atlases), ramps: new Set(r.ramps), layersUsed: new Set(r.layersUsed || []), images: new Set(r.images || []), imageOps: (r.imageOps || []).slice(), tabs: r.chrome.tabs,
-                    reaches: r.extraUsed,
+                    reaches: r.extraUsed, dark: r.chrome.dark === true && this.own(),
                 };
                 out = this._compose();
             } else { this.app = null; this._reach(r.extraUsed); }
             this._send(name, out, softImage, false);
-            if (this.place.full && r.chrome) this._claimTabs(this.chromeRec.tabRects, null);
+            if (this.place.full && r.chrome) this._claimTabs(r.chrome.dark ? [] : this.chromeRec.tabRects, null);
             else if (this.own()) this._claimTabs(null, null);
             else this._claimTabs(r.tabRects, r);
             // the HMI's own image under the renderer's surface: a plain background, once
@@ -800,7 +800,13 @@ class Display {
         if (a.layersUsed.size) { o.layersUsed = o.layersUsed || new Set(); a.layersUsed.forEach((x) => o.layersUsed.add(x)); }
         o.chrome = { tabs: a.tabs };
         this._reach(a.reaches);             // (before _drawChrome: its focus marks follow the page)
-        this._drawChrome(o);
+        // A foreground app may show a black wake surface. The HMI still
+        // owns popups, Home and Back, and losing focus hides the overlay.
+        if (a.dark && this.own() && !this.sheet) {
+            this.headEnd = HMI.status.x - this.place.x;
+            this.tabs = [];
+            o.reset().clear('#000000').xf(1, 0, 0).fillRect(0, 0, this.place.w, this.place.h, '#000000').xf();
+        } else this._drawChrome(o);
         return o;
     }
 

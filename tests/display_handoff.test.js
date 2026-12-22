@@ -77,6 +77,32 @@ function setup(native, preferKitRenderer = false) {
     return { display, gpu, hmi, focus, paint, openSurface, cleanup };
 }
 
+async function blackWakeSurface() {
+    const { display, gpu, focus, paint, cleanup } = setup(true);
+    try {
+        gpu.state(true, true);
+        const cv = display.canvas(1600,520).clear('#123456');
+        assert(cv.own && cv.chrome);
+        cv.chrome.dark = true;
+        let woke = 0;
+        cv.target(0,0,1600,520,()=>woke++,'NIGHT:wake',0);
+        display.focusKey = 'tgt:NIGHT:wake';
+        await display.present('MAIN_GFX',cv,()=>Promise.resolve());
+        const { Canvas } = require('../kit/runtime/canvas');
+        const canvas = new Canvas(display.place.w, display.place.h);
+        require('../kit/runtime/record').play(display._compose().words(),canvas);
+        assert(!canvas.d.some((v,i)=>i%4!==3 && v!==0), 'no title, markers or bar in the black view');
+        assert.deepStrictEqual(display.tabs,[]);
+        display._touch(1,270,350);
+        display._touch(3,270,350);
+        assert.strictEqual(woke,1);
+        await paint();
+        assert(!display.app.dark);
+        focus(false);
+        assert(!display.active(), 'BMW owns the screen during an interruption');
+    } finally { cleanup(); }
+}
+
 async function nativeHandoff() {
     const { display, gpu, hmi, focus, paint, openSurface, cleanup } = setup(true);
     try {
@@ -240,7 +266,7 @@ async function cockpitController(rendererFirst) {
         assert.strictEqual(display.focusKey,'tgt:DISPLAY');
         assert(logs.includes('iDrive input: '+(rendererFirst?'renderer':'FrontCCU')));
         turn(0,0,'SUED_KURZ_GEDRUECKT');
-        assert.strictEqual(display.focusKey,'tgt:REAR');
+        assert.strictEqual(display.focusKey,'tgt:NIGHT');
         focus(false); resetFocus();
         direct(sample(1)); direct(sample(2,1)); viaRenderer(2,1);
         focus(true); resetFocus(); openSurface(); gpu.state(true,true);
@@ -260,6 +286,7 @@ async function cockpitController(rendererFirst) {
     await cockpitController(false);
     await cockpitController(true);
     await nativeHandoff();
+    await blackWakeSurface();
     await legacy();
     console.log('Display handoff: native pending, acknowledgment, loss, popup, legacy and Cockpit dial fallback passed.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

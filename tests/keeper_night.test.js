@@ -1,0 +1,185 @@
+'use strict';
+
+// Simulate the independent BMW status and control channels, including the
+// different HUD enums on the read and write sides. No transport is loaded.
+const assert = require('assert');
+const { create } = require('../apps/cluster_light_keeper/night-control');
+const manifest = require('../apps/cluster_light_keeper/app.json').signals;
+const mode = 'ModeAmbientePanoramicRoofInteriorLighting';
+const bulb = 'DRIVER_2ND_TIER';
+const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+
+function fixture() {
+    const state = {
+        statusHUDSelection: { statusBacklightHUD3:'HUD_ANZEIGEBEREIT', statusBrightnessOffsetHUD3:'HELLIGKEITSSTUFE_3' },
+        statusAmbientLightInteriorColour: { ['status'+mode]:'EIN' },
+        ambientLightActive: true,
+        coneStatusList: [
+            {position:bulb,activeFunction:'READING_LIGHT'},
+            {position:'PASSENGER_2ND_TIER',activeFunction:'INTERIOR_LIGHT'}
+        ],
+        FondL: 'DISPLAY_ON', FondR: 'DISPLAY_OFF', displayState:'ON', normalModeReady:'AVAILABLE'
+    };
+    const f = {state, writes:[], invalid:[], reads:[], open:new Set(), saved:{}, missing:new Set(), ignore:new Set()};
+    const store = {load:()=>clone(f.saved), save:v=>{ if (f.readOnly) throw Error('Read only'); f.saved = clone(v); }};
+    const signals = {
+        async proxy(iface, id) {
+            const spec = manifest[iface];
+            if (!spec || ![].concat(spec._instances).includes(id)) f.invalid.push([iface,id]);
+            if (f.missing.has(iface.split('.').pop())) throw Error('Not installed');
+            const p = {
+                id, spec, async shutdown() { f.open.delete(p); },
+                async getValue(key) {
+                    if (!spec[key] || !spec[key].includes('r')) f.invalid.push(['read',key]);
+                    f.reads.push(key);
+                    if (f.beforeRead) f.beforeRead(key);
+                    if (key === 'statusMonitorReady') return 'MONITOR_READY';
+                    if (key === 'userMonitorControl') return state[id];
+                    if (key === 'statusPicture') return state[id] === 'DISPLAY_ON' ? 'PICTURE_IS_VISIBLE' : 'PICTURE_IS_NOT_VISIBLE';
+                    return clone(state[key]);
+                }
+            };
+            f.open.add(p);
+            return p;
+        },
+        async set(p,key,v) {
+            if (!p.spec[key] || !p.spec[key].includes('w')) f.invalid.push(['set',key]);
+            f.writes.push({key,id:p.id,v:clone(v),saved:clone(f.saved)});
+            if (f.ignore.has(key)) return;
+            if (key === 'hudSelection') {
+                const b = v.brightnessOffsetHUD3;
+                state.statusHUDSelection.statusBrightnessOffsetHUD3 = b.replace('_PLUS_', '_').replace('_MINUS_', '__MINUS_');
+            } else if (key === 'ambientLightInteriorColour') state.statusAmbientLightInteriorColour['status'+mode] = v['control'+mode];
+            else if (key === 'ambientLightActive' || key === 'displayState') state[key] = v;
+            else if (key === 'userMonitorControl') state[p.id] = v;
+            else f.invalid.push(key);
+        },
+        async call(p,key,v) {
+            if (key !== 'setReadingLight' || !p.spec._methods.includes(key)) f.invalid.push(['call',key]);
+            f.writes.push({key,id:p.id,v:clone(v),saved:clone(f.saved)});
+            const cone = state.coneStatusList.find(item=>item.position===v.position);
+            if (!cone) f.invalid.push(v);
+            else if (!f.ignore.has(key)) cone.activeFunction = v.enable ? 'READING_LIGHT' : 'OFF';
+        }
+    };
+    f.create = ()=>create({signals,log:{info(){},warn(){},error(){}}},{store,wait:async()=>{}});
+    f.check = ()=>{assert.deepStrictEqual(f.invalid,[]); assert.strictEqual(f.open.size,0,'leaked proxy');};
+    f.for = field => f.writes.filter(w=>w.key===field);
+    return f;
+}
+
+
+async function roundTrip() {
+    const f = fixture(), before = clone(f.state), night = f.create();
+    assert(!night.pending());
+    await night.start();
+    assert(night.pending());
+    assert.deepStrictEqual(f.saved,{hud:3,ambient:true,FondL:true,[bulb]:true});
+    assert.deepStrictEqual(night.report(),['HUD','Ambient','Reading lights','Rear display']);
+    assert.strictEqual(f.writes.length,4);
+    // Each original value must be durable before its corresponding write.
+    const hud = f.for('hudSelection')[0];
+    assert.strictEqual(hud.saved.hud,3);
+    assert.deepStrictEqual(hud.v,{
+        brightnessOffsetHUD3:'HELLIGKEITSSTUFE_MINUS_10',
+        standscreenHUD:'KEINE_AENDERUNG', heightAdjustmentHUD3:'KEINE_AENDERUNG',
+        operationSelectionRadiobuttonHUD:'KEINE_AENDERUNG', rotationAdjustmentHUD:'KEINE_AENDERUNG',
+        operationSelectionDisplayHUD3:0x7fffffff, operationSportDisplayHUD:'KEINE_AENDERUNG',
+        operationAdditionalDisplayHUD:'KEINE_AENDERUNG'
+    });
+    const ambient = f.for('ambientLightInteriorColour')[0];
+    assert.strictEqual(ambient.saved.ambient,true);
+    assert.strictEqual(ambient.v['control'+mode],'AUS');
+    assert.strictEqual(ambient.v.controlHueInteriorLighting,4095);
+    assert.strictEqual(ambient.v.controlBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting,255);
+    const rear = f.for('userMonitorControl')[0];
+    assert.strictEqual(rear.saved.FondL,true);
+    assert.deepStrictEqual([rear.id,rear.v],['FondL','DISPLAY_OFF']);
+    const lamp = f.for('setReadingLight')[0];
+    assert.strictEqual(lamp.saved[bulb],true);
+    assert.deepStrictEqual(lamp.v,{position:bulb,enable:false});
+    // Simulate process interruption. A new activation must not overwrite recovery.
+    const restarted = f.create();
+    assert(restarted.pending());
+    assert.strictEqual(await restarted.start(),false);
+    assert.strictEqual(f.writes.length,4);
+    assert(await restarted.restore());
+    assert.strictEqual(f.for('hudSelection')[1].v.brightnessOffsetHUD3,'HELLIGKEITSSTUFE_PLUS_3');
+    assert.deepStrictEqual(f.state,before);
+    assert.deepStrictEqual(f.saved,{});
+    assert(!restarted.pending());
+    assert(await restarted.restore());
+    assert.strictEqual(f.writes.length,8);
+    f.check();
+}
+
+async function manualAndUnconfirmed() {
+    const f = fixture(), night = f.create();
+    f.ignore.add('userMonitorControl');
+    await night.start();
+    assert.strictEqual(f.state.FondL,'DISPLAY_ON');
+    assert(!night.report().includes('Rear display'),'do not claim a rejected change');
+    assert.strictEqual(f.for('displayState').length,0,'a refused request must not use a fallback');
+    f.state.statusHUDSelection.statusBrightnessOffsetHUD3 = 'HELLIGKEITSSTUFE_6';
+    f.ignore.add('setReadingLight');
+    assert.strictEqual(await night.restore(),false);
+    assert.strictEqual(f.for('hudSelection').length,1,'must preserve manual brightness');
+    assert.strictEqual(f.for('userMonitorControl').length,1,'screen is already on');
+    assert.deepStrictEqual(f.saved,{[bulb]:true});
+    f.ignore.clear();
+    assert(await f.create().restore());
+    assert.strictEqual(f.state.coneStatusList[0].activeFunction,'READING_LIGHT');
+    assert.deepStrictEqual(f.saved,{});
+    f.check();
+}
+
+async function alternatives() {
+    const f = fixture(), night = f.create();
+    f.missing.add('ComfortFunctionIuK');
+    f.missing.add('Monitor');
+    f.state.statusHUDSelection = {statusBacklightHUD3:2,statusBrightnessOffsetHUD3:4};
+    await night.start();
+    assert.strictEqual(f.state.ambientLightActive,false);
+    assert.strictEqual(f.state.displayState,'OFF');
+    assert.strictEqual(f.saved.hud,-7);
+    assert(await night.restore());
+    assert.strictEqual(f.for('hudSelection')[1].v.brightnessOffsetHUD3,'HELLIGKEITSSTUFE_MINUS_7');
+    assert.strictEqual(f.state.ambientLightActive,true);
+    assert.strictEqual(f.state.displayState,'ON');
+    f.check();
+}
+
+async function skip() {
+    const f = fixture(), night = f.create();
+    assert.strictEqual(await night.start(()=>false),false);
+    assert.strictEqual(f.reads.length,0);
+    let allowed = true;
+    f.beforeRead = ()=>{allowed = false;};
+    await night.start(()=>allowed);
+    assert(!allowed);
+    assert(!night.pending());
+    f.beforeRead = null;
+    f.readOnly = true;
+    await night.start();
+    assert(!night.pending(),'must not write without a durable backup');
+    f.readOnly = false;
+    f.state.statusHUDSelection.statusBacklightHUD3 = 'OFF';
+    f.state.statusAmbientLightInteriorColour['status'+mode] = 'AUS';
+    f.state.FondL = 'DISPLAY_OFF';
+    f.state.coneStatusList[0].activeFunction = 'OFF';
+    await night.start();
+    assert(!night.pending());
+    f.missing = new Set(['KombiIF','Monitor','RSEDisplayControl','ComfortFunctionIuK','AmbientLight','FlexLight']);
+    await night.start();
+    assert(!night.pending());
+    assert.deepStrictEqual(f.writes,[]);
+    f.check();
+}
+
+(async()=>{
+    await roundTrip();
+    await manualAndUnconfirmed();
+    await alternatives();
+    await skip();
+    console.log('Night Panel: controls, restore, fallback and cancellation passed.');
+})().catch(err=>{console.error(err); process.exitCode = 1;});

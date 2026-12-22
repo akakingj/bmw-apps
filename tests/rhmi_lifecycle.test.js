@@ -22,7 +22,7 @@ function fixture(options) {
     const sdkLog = { warn() {}, error() {}, info() {}, debug() {} };
     const screen = new EventEmitter();
     screen.getId = () => 1;
-    let app, nextTimer = 0;
+    let app, nextTimer = 0, now = 100000;
     const rhmi = new EventEmitter();
     const canvas = { name: 'MAIN', kind: 'canvas' };
     const components = { MAIN: screen }, labels = {}, native = {};
@@ -52,6 +52,7 @@ function fixture(options) {
     rhmi.openEntryState = (uuid) => {
         opens.push(uuid);
         calls.push('open ' + uuid);
+        if (options.openGate) return options.openGate.promise;
         return options.openError ? Promise.reject(new Error(options.openError)) : Promise.resolve();
     };
     rhmi.updatePackage = options.batch || [];
@@ -87,6 +88,7 @@ function fixture(options) {
         registerActive() { calls.push('active'); return Promise.resolve(); }
         registerInactive() { calls.push('inactive'); return Promise.resolve(); }
         getLastExecutedEntryPointUuid() { return options.metadata; }
+        getLastExecutedEntryPointReason() { return options.entryReason; }
         async initialized() {
             calls.push('initialized');
             if (options.initGate) await options.initGate.promise;
@@ -133,17 +135,22 @@ function fixture(options) {
             return deps[id];
         },
         __dirname: '/test/source/javascript/kit',
+        Date: class extends Date { static now() { return now; } },
         setTimeout(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, delay }); return id; },
         clearTimeout(id) { timers.delete(id); },
     });
-    const running = moduleStub.exports.run({ async start() {
+    const bookmarks = [];
+    const running = moduleStub.exports.run({ async start(ctx) {
         calls.push('app setup');
         if (options.setupGate) await options.setupGate.promise;
+        if (options.bookmarks) ctx.onBookmark(() => bookmarks.push(ctx.ui.isVisible('MAIN')));
         calls.push('app setup done');
     } });
     return {
-        running, calls, logs, opens, labels, native,
-        tile(uuid) { app.emit('entryPointExecute', uuid, 'ENTRY_POINT', 'test'); },
+        running, calls, logs, opens, labels, native, bookmarks,
+        tile(uuid, reason = 'ENTRY_POINT') { app.emit('entryPointExecute', uuid, reason, 'test'); },
+        visibility(reason, visible = true) { app.emit('changeVisibility', { reason, visible, sourceUuid: 'bookmark-id' }); },
+        advance(ms) { now += ms; },
         shutdown() { app.emit('shutdown'); },
         runTimers(delay) {
             for (const [id, timer] of timers) {
@@ -194,7 +201,111 @@ async function nativeBar() {
     }, 'native fallback restores current controls, not default labels or visibility');
 }
 
+async function favorites() {
+    // Executed tile and visibility reasons use different enum numbers. In
+    // particular, a normal tile with visibilityReason=2 must never trigger it.
+    const live = fixture({ reason: 'ENTRY_POINT', metadata: MAIN, bookmarks: true });
+    const ctx = await live.running;
+    await tick();
+    live.visibility(2);
+    live.visibility('BOOKMARK', false);
+    live.tile('unregistered', 'BOOKMARK');
+    live.tile(MAIN, 'QUICK_ACCESS');
+    await tick();
+    assert.deepStrictEqual(live.bookmarks, []);
+    const count = live.opens.length;
+    live.tile(MAIN, 2);
+    live.visibility('BOOKMARK');
+    live.advance(699);
+    live.tile(MAIN, 'BOOKMARK');
+    assert.deepStrictEqual(live.bookmarks, [true]);
+    live.advance(1);
+    live.visibility(1);
+    assert.deepStrictEqual(live.bookmarks, [true, true]);
+    assert.strictEqual(live.opens.length, count, 'a visible screen is not reopened');
+    live.advance(900);
+    ctx.ui._setFocus('MAIN', false);
+    live.tile(MAIN, 'BOOKMARK');
+    assert.strictEqual(live.bookmarks.length, 2, 'popup keeps focus');
+    ctx.ui._setFocus('MAIN', true);
+    live.shutdown();
+    live.visibility(1);
+    live.tile(MAIN, 2);
+    assert.strictEqual(live.bookmarks.length, 2);
+
+    for (const metadata of [
+        { reason: 'BOOKMARK' },
+        { reason: 'BOOKMARK', metadata: MAIN },
+        { reason: 'ENTRY_POINT', metadata: MAIN, entryReason: 'BOOKMARK' },
+        { reason: 'ENTRY_POINT', metadata: MAIN, entryReason: '2' },
+    ]) {
+        const openGate = deferred();
+        const cold = fixture(Object.assign({bookmarks: true, openGate}, metadata));
+        await cold.running;
+        await tick();
+        assert.deepStrictEqual(cold.opens, [MAIN]);
+        assert.deepStrictEqual(cold.bookmarks, [], 'wait for successful RHMI open');
+        cold.visibility(1);
+        openGate.finish();
+        await tick();
+        assert.deepStrictEqual(cold.bookmarks, [true]);
+        assert.deepStrictEqual(cold.opens, [MAIN]);
+    }
+
+    for (const opt of [{reason: 'BOOKMARK'}, {reason: 'BOOKMARK', metadata: 'unregistered', bookmarks: true},
+        {reason: 'ENTRY_POINT', bookmarks: true, entryReason: 'BOOKMARK'}]) {
+        const absent = fixture(opt);
+        await absent.running;
+        if (!opt.bookmarks) absent.visibility('BOOKMARK');
+        await tick();
+        assert.deepStrictEqual(absent.opens, []);
+        assert.deepStrictEqual(absent.bookmarks, []);
+    }
+    for (const early of [f => f.tile(OTHER, 'BOOKMARK'), f => f.visibility('BOOKMARK')]) {
+        const setupGate = deferred();
+        const queued = fixture({reason: 'BACKGROUND', bookmarks: true, setupGate});
+        await tick();
+        early(queued);
+        setupGate.finish();
+        await queued.running;
+        await tick();
+        assert.deepStrictEqual(queued.bookmarks, [true]);
+        assert.strictEqual(queued.opens.length, 1);
+    }
+    const setupGate = deferred();
+    const superseded = fixture({reason: 'BOOKMARK', bookmarks: true, setupGate});
+    superseded.visibility('BOOKMARK');
+    superseded.tile(MAIN);
+    setupGate.finish();
+    await superseded.running;
+    await tick();
+    assert.deepStrictEqual(superseded.opens, [MAIN]);
+    assert.deepStrictEqual(superseded.bookmarks, []);
+    const fail = fixture({reason: 'BOOKMARK', bookmarks: true, openError: 'INVALID_MODELID'});
+    await fail.running;
+    await tick();
+    assert.deepStrictEqual(fail.bookmarks, []);
+    const retryOptions = {reason: 'BOOKMARK', bookmarks: true, openError: 'INVALID_STATE'};
+    const retry = fixture(retryOptions);
+    await retry.running;
+    await tick();
+    assert.deepStrictEqual(retry.bookmarks, []);
+    retryOptions.openError = null;
+    retry.runTimers(800);
+    await tick();
+    assert.deepStrictEqual(retry.bookmarks, [true]);
+    const openGate = deferred();
+    const stopped = fixture({reason: 'BOOKMARK', bookmarks: true, openGate});
+    await stopped.running;
+    await tick();
+    stopped.shutdown();
+    openGate.finish();
+    await tick();
+    assert.deepStrictEqual(stopped.bookmarks, []);
+}
+
 async function main() {
+    await favorites();
     await nativeBar();
     const config = fixture({ reason: 'CONFIG_STATE', headless: true });
     assert.strictEqual(await config.running, undefined);
@@ -291,7 +402,7 @@ async function main() {
     assert.deepStrictEqual(transient.opens, [MAIN]);
     transient.runTimers(200);
     assert(transient.calls.includes('exit 0'));
-    console.log('RHMI lifecycle: headless acknowledgement, startup tile queue, model diagnostics and clean shutdown verified');
+    console.log('RHMI lifecycle: favorite launches, headless acknowledgement, startup tile queue, model diagnostics and clean shutdown verified');
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; });

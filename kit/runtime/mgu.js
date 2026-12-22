@@ -637,6 +637,8 @@ async function runInner(impl) {
     let stopping = false;
     let retryTimer = null;
     let pendingEntry = null;
+    let pendingVisibilityBookmark = false;
+    let bookmarkHandler = null;
     let openAfterStartup = null;
     let entryUuids = [];
     try {
@@ -644,11 +646,29 @@ async function runInner(impl) {
         entryUuids = ((appDesc.application && appDesc.application.entryPoints) || []).map((e) => e.uuid);
     } catch (e) { log.warn('no rhmiData/application.json: ' + e); }
     const acceptsEntry = (uuid) => typeof uuid === 'string' && entryUuids.indexOf(uuid) >= 0;
+    // The two SDK events use different enums: ExecuteReason.BOOKMARK is 2,
+    // but VisibilityChangeReason.BOOKMARK is 1 (2 there is a normal tile).
+    const entryBookmark = reason => reason === 'BOOKMARK' || reason === 2 || reason === '2';
+    const routeEntry = (uuid, bookmark) => {
+        if (stopping || !acceptsEntry(uuid)) return;
+        if (openAfterStartup) openAfterStartup(uuid, 1, bookmark);
+        else {
+            pendingEntry = { uuid, bookmark };
+            pendingVisibilityBookmark = false;  // the latest explicit selection wins
+        }
+    };
     app.on('entryPointExecute', (uuid, reason, name) => {
         if (stopping || !acceptsEntry(uuid)) return;
         log.info('entry point ' + name + ' (' + reason + ')');
-        if (openAfterStartup) openAfterStartup(uuid);
-        else pendingEntry = uuid;
+        routeEntry(uuid, entryBookmark(reason));
+    });
+    app.on('changeVisibility', (event) => {
+        if (stopping || !event || event.visible !== true) return;
+        if (event.reason !== 'BOOKMARK' && event.reason !== 1 && event.reason !== '1') return;
+        // sourceUuid here identifies the bookmark, NOT a registered entry.
+        // Only apps opting in can open MAIN from a bookmark without a tile.
+        if (!openAfterStartup) pendingVisibilityBookmark = true;
+        else if (bookmarkHandler) routeEntry(entryUuids[0], true);
     });
 
     // registerActive sets the SDK status; initialized() sends it to MainApp.
@@ -665,6 +685,8 @@ async function runInner(impl) {
         if (stopping) return;
         stopping = true;
         pendingEntry = null;
+        pendingVisibilityBookmark = false;
+        bookmarkHandler = null;
         if (retryTimer !== null) clearTimeout(retryTimer);
         log.info('shutdown requested by MainApp');
         setTimeout(() => process.exit(0), 200);
@@ -726,6 +748,8 @@ async function runInner(impl) {
          * screen, fn(i, true) when that tap or press closed a sheet (Settings) over the page.
          */
         onTab(fn) { display.onTab = fn; },
+        /** Run once per BMW favorite launch after MAIN opens, including cold starts. */
+        onBookmark(fn) { bookmarkHandler = typeof fn === 'function' ? fn : null; },
         /** onTap(fn): fn(x, y) for a tap on the page (app drawing px), where the kit runs the screen. */
         onTap(fn) { display.onTap = fn; },
         /**
@@ -843,14 +867,32 @@ async function runInner(impl) {
         .then(() => { mapped[uuid] = true; log.info('mapped entry ' + uuid + ' -> ' + mainName); })
         .catch((e) => log.error('map entry state', e))));
     if (stopping) return;
-    let opening = null;
-    const openEntry = (uuid, tries) => {
+    let opening = null, openingBookmark = false, lastBookmarkAt = null;
+    const duplicateBookmark = () => {
+        const age = Date.now() - lastBookmarkAt;
+        return lastBookmarkAt !== null && age >= 0 && age < 700;
+    };
+    const notifyBookmark = () => {
+        if (stopping || !bookmarkHandler || !ui.isVisible(mainName) || !ui.hasFocus(mainName) || duplicateBookmark()) return;
+        lastBookmarkAt = Date.now();
+        try { Promise.resolve(bookmarkHandler()).catch((e) => log.error('bookmark', e)); }
+        catch (e) { log.error('bookmark', e); }
+    };
+    const openEntry = (uuid, tries, bookmark) => {
         if (stopping || !acceptsEntry(uuid)) return;
-        if (opening) return opening;   // MainApp can send the same tap twice
+        const notify = !!bookmarkHandler && bookmark === true;
+        if (notify && duplicateBookmark()) return;
+        if (opening) {
+            // An execute and a visibility event can describe the same press.
+            if (notify) openingBookmark = true;
+            return opening;
+        }
         if (retryTimer !== null) {
             clearTimeout(retryTimer);
             retryTimer = null;
         }
+        if (notify && ui.isVisible(mainName)) return notifyBookmark();
+        openingBookmark = notify;
         let again = false;
         const map = mapped[uuid] ? Promise.resolve() : ui.rhmi.mapEntryState(uuid, mainState).then(() => { mapped[uuid] = true; });
         opening = map
@@ -859,28 +901,29 @@ async function runInner(impl) {
             .then(() => (!stopping && mainKind !== 'canvas' && mainState && mainState.updateResources ?
                 mainState.updateResources().catch((e) => log.warn('entry resources: ' + e)) : null))
             .then(() => { if (!stopping) return ui.rhmi.openEntryState(uuid); })
-            .then(() => { if (!stopping) ui._setVisible(mainName, true); })
+            .then(() => {
+                if (stopping) return;
+                ui._setVisible(mainName, true);
+                if (openingBookmark) notifyBookmark();
+            })
             .catch((e) => {
                 const detail = String(e && e.message ? e.message : e);
                 if ((tries || 1) > 1 && /INVALID/.test(detail) && !/INVALID_MODELID/.test(detail)) again = true;
                 else log.error('open entry state', e);
             })
             .then(() => {
+                const retryBookmark = openingBookmark;
+                openingBookmark = false;
                 opening = null;
                 if (again && !stopping) retryTimer = setTimeout(() => {
                     retryTimer = null;
-                    openEntry(uuid, tries - 1);
+                    openEntry(uuid, tries - 1, retryBookmark);
                 }, 800);
             });
         return opening;
     };
     // Treat a home-screen widget tap like a tile tap, including during startup.
-    widget.onTap(() => {
-        if (!stopping && entryUuids[0]) {
-            if (openAfterStartup) openAfterStartup(entryUuids[0]);
-            else pendingEntry = entryUuids[0];
-        }
-    });
+    widget.onTap(() => routeEntry(entryUuids[0], false));
     // push every screen's rows to the HMI once (BMW apps do this via
     // updateResources before opening a state); until then the HMI has no rows
     // and lists render empty
@@ -912,8 +955,15 @@ async function runInner(impl) {
     const lastEntry = app.getLastExecutedEntryPointUuid && app.getLastExecutedEntryPointUuid();
     const queuedEntry = pendingEntry;
     pendingEntry = null;
-    const initialEntry = queuedEntry || (['ENTRY_POINT', 'BOOKMARK', 'LUM'].indexOf(String(app.startReason)) >= 0 ? lastEntry : null);
-    if (acceptsEntry(initialEntry)) openEntry(initialEntry, 6);
+    const fromTile = ['ENTRY_POINT', 'BOOKMARK', 'LUM'].indexOf(String(app.startReason)) >= 0;
+    const initialEntry = queuedEntry ? queuedEntry.uuid : fromTile ? lastEntry : null;
+    const visibilityBookmark = pendingVisibilityBookmark || (!queuedEntry && app.startReason === 'BOOKMARK');
+    const initialBookmark = visibilityBookmark || (queuedEntry ? queuedEntry.bookmark :
+        bookmarkHandler && fromTile && app.getLastExecutedEntryPointReason &&
+            entryBookmark(app.getLastExecutedEntryPointReason()));
+    pendingVisibilityBookmark = false;
+    if (acceptsEntry(initialEntry)) openEntry(initialEntry, 6, initialBookmark);
+    else if (!initialEntry && visibilityBookmark && bookmarkHandler) openEntry(entryUuids[0], 6, true);
     process.on('unhandledRejection', (e) => log.error('unhandled', e));
     return ctx;
 }
