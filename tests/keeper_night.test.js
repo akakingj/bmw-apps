@@ -49,6 +49,10 @@ function fixture() {
             if (key === 'hudSelection') {
                 const b = v.brightnessOffsetHUD3;
                 state.statusHUDSelection.statusBrightnessOffsetHUD3 = b.replace('_PLUS_', '_').replace('_MINUS_', '__MINUS_');
+            } else if (key === 'operationConfigKombi') {
+                state.statusConfigurationKombi5.statusBrightnessOffsetInstrumentPack2 = v.brightnessOffsetInstrumentPack2;
+            } else if (key === 'kombiSelection') {
+                state.statusKombiSelection.statusBrightnessOffsetInstrumentPack = v.brightnessOffsetInstrumentPack;
             } else if (key === 'ambientLightInteriorColour') state.statusAmbientLightInteriorColour['status'+mode] = v['control'+mode];
             else if (key === 'ambientLightActive' || key === 'displayState') state[key] = v;
             else if (key === 'userMonitorControl') state[p.id] = v;
@@ -149,6 +153,94 @@ async function alternatives() {
     f.check();
 }
 
+function bothClusters() {
+    const f = fixture();
+    f.state.statusConfigurationKombi5 = {
+        statusActivationInstrumentPackContent2:0x7fffffff,
+        statusBrightnessOffsetInstrumentPack2:'HELLIGKEITSSTUFE_PLUS_5'
+    };
+    f.state.statusKombiSelection = {
+        statusActivationInstrumentPackBC:0x7fffffff, statusActivationInstrumentPackContent:0xffff,
+        statusBrightnessOffsetInstrumentPack:7
+    };
+    return f;
+}
+
+async function clusterBrightness() {
+    const f = bothClusters(), night = f.create();
+    await night.start();
+    assert(!night.clusterSkipped());
+    assert(night.report().includes('Cluster'));
+    assert(night.report().includes('HUD'));
+    assert.strictEqual(f.for('operationConfigKombi')[0].saved.cluster,5);
+    assert.deepStrictEqual(f.for('operationConfigKombi')[0].v,{
+        operationActivationInstrumentPackContent2:0x7fffffff,
+        operationActivationPreselectInstrumentPack2:'KEINE_AENDERUNG',
+        operationNavigationDisplayType:'KEINE_AENDERUNG',
+        brightnessOffsetInstrumentPack2:'HELLIGKEITSSTUFE_MINUS_10',
+        operationEntertainmentSTGDisplay:'KEINE_AENDERUNG',
+        operationDZMorPowermeterDisplay:'KEINE_AENDERUNG'
+    });
+    assert(await f.create().restore());
+    assert.strictEqual(f.for('operationConfigKombi')[1].v.brightnessOffsetInstrumentPack2,'HELLIGKEITSSTUFE_PLUS_5');
+    assert.strictEqual(f.for('kombiSelection').length,0);
+    assert.strictEqual(f.state.statusHUDSelection.statusBrightnessOffsetHUD3,'HELLIGKEITSSTUFE_3');
+    f.check();
+
+    const g = bothClusters(), legacy = g.create();
+    g.state.statusConfigurationKombi5.statusBrightnessOffsetInstrumentPack2 = 'SIGNAL_UNBEFUELLT';
+    g.state.statusHUDSelection.statusBacklightHUD3 = 'OFF';
+    await legacy.start();
+    assert.strictEqual(g.for('kombiSelection')[0].saved.legacyCluster,-4);
+    assert.deepStrictEqual(g.for('kombiSelection')[0].v,{
+        operationActivationInstrumentPackBC:0x7fffffff, operationActivationInstrumentPackContent:0xffff,
+        operationActivationPreselectInstrumentPack:'KEINE_AENDERUNG',
+        brightnessOffsetInstrumentPack:'HELLIGKEITSSTUFE__MINUS_10'
+    });
+    delete g.state.statusConfigurationKombi5;
+    assert(await g.create().restore());
+    assert.strictEqual(g.for('kombiSelection')[1].v.brightnessOffsetInstrumentPack,'HELLIGKEITSSTUFE__MINUS_4');
+    assert.strictEqual(g.for('operationConfigKombi').length,0);
+    assert.strictEqual(g.for('hudSelection').length,0);
+    g.check();
+}
+
+async function clusterGuards() {
+    for (const [service,mask] of [
+        ['statusConfigurationKombi5','statusActivationInstrumentPackContent2'],
+        ['statusKombiSelection','statusActivationInstrumentPackBC'],
+        ['statusKombiSelection','statusActivationInstrumentPackContent']
+    ]) {
+        const f = bothClusters(), night = f.create();
+        if (service==='statusKombiSelection') delete f.state.statusConfigurationKombi5;
+        f.state[service][mask] = 0;
+        await night.start();
+        assert(night.clusterSkipped());
+        assert(!night.report().includes('Cluster'));
+        assert.strictEqual(f.for('operationConfigKombi').length+f.for('kombiSelection').length,0);
+        assert(await night.restore());
+        f.check();
+    }
+    const f = bothClusters(), night = f.create();
+    f.ignore.add('operationConfigKombi');
+    await night.start();
+    assert(!night.report().includes('Cluster'));
+    assert.strictEqual(f.for('kombiSelection').length,0,'do not retry a refused adjustment via legacy API');
+    assert(await night.restore());
+    f.ignore.clear();
+    await night.start();
+    const status = f.state.statusConfigurationKombi5;
+    delete status.statusActivationInstrumentPackContent2;
+    assert.strictEqual(await night.restore(),false);
+    assert(night.clusterSkipped());
+    assert.deepStrictEqual(f.saved,{cluster:5});
+    status.statusBrightnessOffsetInstrumentPack2 = 'HELLIGKEITSSTUFE_0';
+    assert(await night.restore(),'manual brightness takes priority even with a changed content mask');
+    assert.strictEqual(f.for('operationConfigKombi').length,2);
+    assert.deepStrictEqual(f.saved,{});
+    f.check();
+}
+
 async function skip() {
     const f = fixture(), night = f.create();
     assert.strictEqual(await night.start(()=>false),false);
@@ -180,6 +272,8 @@ async function skip() {
     await roundTrip();
     await manualAndUnconfirmed();
     await alternatives();
+    await clusterBrightness();
+    await clusterGuards();
     await skip();
     console.log('Night Panel: controls, restore, fallback and cancellation passed.');
 })().catch(err=>{console.error(err); process.exitCode = 1;});

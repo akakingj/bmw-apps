@@ -2,7 +2,7 @@
 
 // Use BMW's user settings, never ECU coding or diagnostic output controls.
 const path = require('path'), fs = require('fs');
-const HUD = 'de.bmw.infotainment.KombiIF';
+const KOMBI = 'de.bmw.infotainment.KombiIF';
 const COMFORT = 'de.bmw.infotainment.misc.ComfortFunctionIuK';
 const AMBIENT = 'de.bmw.body.interiorillumination.AmbientLight';
 const LAMP = 'de.bmw.body.interiorillumination.flexlight.FlexLight';
@@ -11,13 +11,15 @@ const RSE = 'de.bmw.infotainment.rsedisplaycontrol.RSEDisplayControl';
 const seats = ['DRIVER','PASSENGER','DRIVER_2ND_TIER','PASSENGER_2ND_TIER'];
 const offsets = Array.from({length:21}, (_,i)=>i-10);
 const suffix = n => n < 0 ? 'MINUS_' + (-n) : n > 0 ? 'PLUS_' + n : '0';
-function offset(v) {
-    if (!v || ![2,'HUD_ANZEIGEBEREIT'].includes(v.statusBacklightHUD3)) return null;
-    const value = v.statusBrightnessOffsetHUD3;
-    // The D83-era status enum and setter spell the same level differently.
-    const found = offsets.find(n => value === n + 11 ||
-        value === 'HELLIGKEITSSTUFE_' + (n<0 ? '_MINUS_'+(-n) : String(n)));
+const oldSuffix = n => n < 0 ? '_MINUS_' + (-n) : String(n);
+function level(value, spelling) {
+    const found = offsets.find(n => value === n + 11 || value === 'HELLIGKEITSSTUFE_' + spelling(n));
     return found == null ? null : found;
+}
+function hudOffset(v) {
+    if (!v || ![2,'HUD_ANZEIGEBEREIT'].includes(v.statusBacklightHUD3)) return null;
+    // The D83-era status enum and setter spell the same level differently.
+    return level(v.statusBrightnessOffsetHUD3,oldSuffix);
 }
 function hudRequest(n) {
     if (!offsets.includes(n)) throw Error('Invalid brightness offset');
@@ -27,6 +29,30 @@ function hudRequest(n) {
         operationSelectionRadiobuttonHUD:'KEINE_AENDERUNG', rotationAdjustmentHUD:'KEINE_AENDERUNG',
         operationSelectionDisplayHUD3:0x7fffffff, // ConfigHUDSelection2Wrapper default
         operationSportDisplayHUD:'KEINE_AENDERUNG', operationAdditionalDisplayHUD:'KEINE_AENDERUNG'
+    };
+}
+// Paired KombiIF status and operation wrappers use the same integer defaults.
+// The masks have no named no-change value. Never replay a live selection as
+// an operation, or send a default over a different/unknown current mask.
+const content32 = 0x7fffffff, content16 = 0xffff;
+function clusterRequest(n) {
+    if (!offsets.includes(n)) throw Error('Invalid brightness offset');
+    return {
+        operationActivationInstrumentPackContent2:content32,
+        operationActivationPreselectInstrumentPack2:'KEINE_AENDERUNG',
+        operationNavigationDisplayType:'KEINE_AENDERUNG',
+        brightnessOffsetInstrumentPack2:'HELLIGKEITSSTUFE_' + suffix(n),
+        operationEntertainmentSTGDisplay:'KEINE_AENDERUNG',
+        operationDZMorPowermeterDisplay:'KEINE_AENDERUNG'
+    };
+}
+function legacyClusterRequest(n) {
+    if (!offsets.includes(n)) throw Error('Invalid brightness offset');
+    return {
+        operationActivationInstrumentPackBC:content32,
+        operationActivationInstrumentPackContent:content16,
+        operationActivationPreselectInstrumentPack:'KEINE_AENDERUNG',
+        brightnessOffsetInstrumentPack:'HELLIGKEITSSTUFE_' + oldSuffix(n)
     };
 }
 function ambientRequest(on) {
@@ -66,11 +92,18 @@ function providers(signals) {
     function field(key, iface, name, decode, target, encode, property=name, id='1') {
         fields[key] = {
             target, get:()=>proxy(iface,id),
-            read:async p=>decode(await p.getValue(name,700)),
+            read:p=>p.getValue(name,700), decode,
             write:(p,v)=>signals.set(p,property,encode(v),900)
         };
     }
-    field('hud', HUD, 'statusHUDSelection', offset,-10,hudRequest,'hudSelection');
+    field('hud', KOMBI, 'statusHUDSelection', hudOffset,-10,hudRequest,'hudSelection');
+    field('cluster',KOMBI,'statusConfigurationKombi5',
+        v=>level(v && v.statusBrightnessOffsetInstrumentPack2,suffix),-10,clusterRequest,'operationConfigKombi');
+    fields.cluster.maskOK = v=>v.statusActivationInstrumentPackContent2===content32;
+    field('legacyCluster',KOMBI,'statusKombiSelection',
+        v=>level(v && v.statusBrightnessOffsetInstrumentPack,oldSuffix),-10,legacyClusterRequest,'kombiSelection');
+    fields.legacyCluster.maskOK = v=>v.statusActivationInstrumentPackBC===content32 &&
+        v.statusActivationInstrumentPackContent===content16;
     field('ambient',COMFORT,'statusAmbientLightInteriorColour',
         v=>flag(v && v.statusModeAmbientePanoramicRoofInteriorLighting,'EIN','AUS'),false,
         ambientRequest,'ambientLightInteriorColour');
@@ -87,8 +120,8 @@ function providers(signals) {
     seats.forEach((position,i)=>{
         fields[position]={
             target:false, get:()=>proxy(LAMP,'1'),
-            read:async p=>{
-                const list=await p.getValue('coneStatusList',700);
+            read:p=>p.getValue('coneStatusList',700),
+            decode:list=>{
                 const c=Array.isArray(list) && list.find(l=>l && (l.position===position || l.position===i+1));
                 // Never alter courtesy mode or substitute a roof light.
                 return c ? flag(c.activeFunction,'READING_LIGHT','OFF') : null;
@@ -123,9 +156,11 @@ function create(ctx, options={}) {
     const store=options.store || journal(ctx.dataDir), wait=options.wait || sleep;
     const saved={};
     const confirmed=new Set();
+    let skipped=false;
     function report() {
         const groups=[];
         if (confirmed.has('hud')) groups.push('HUD');
+        if (confirmed.has('cluster') || confirmed.has('legacyCluster')) groups.push('Cluster');
         if (confirmed.has('ambient') || confirmed.has('direct')) groups.push('Ambient');
         if (seats.some(k=>confirmed.has(k))) groups.push('Reading lights');
         if (['FondL','FondR','rse'].some(k=>confirmed.has(k))) groups.push('Rear display');
@@ -135,7 +170,8 @@ function create(ctx, options={}) {
     let valid=true;
     try {
         const values=store.load();
-        for(const k of Object.keys(fields)) if (k==='hud' ?
+        if (offsets.includes(values.cluster) && offsets.includes(values.legacyCluster)) throw Error('Ambiguous cluster backup');
+        for(const k of Object.keys(fields)) if (fields[k].target===-10 ?
             (offsets.includes(values[k]) && values[k]!==-10) : values[k]===true) saved[k]=values[k];
     } catch (_) { valid=false;log('restore file unreadable'); }
     const pending=()=>Object.keys(saved).length>0;
@@ -154,7 +190,8 @@ function create(ctx, options={}) {
         try {
             const p=await f.get();
             if (!allowed()) return true;
-            const now=await f.read(p);
+            const raw=await f.read(p);
+            const now=f.decode(raw);
             if (now == null) return false;
             known=true;
             const wanted=undo ? saved[k] : f.target;
@@ -165,12 +202,17 @@ function create(ctx, options={}) {
             }
             if (now===wanted || (!undo && f.visible && !await f.visible(p))) return true;
             if (!allowed()) return true;
+            if (f.maskOK && !f.maskOK(raw)) {
+                skipped=true;
+                log(k+' brightness skipped: display selection mask not neutral');
+                return true;
+            }
             if (!undo) remember(k,now);
             try { await f.write(p,wanted); }
             catch (_) { log(k+' request unconfirmed'); }
             for (const delay of [120,330]) {
                 await wait(delay);
-                if (await f.read(p)===wanted) {
+                if (f.decode(await f.read(p))===wanted) {
                     if (undo) remember(k,null);
                     else confirmed.add(k);
                     return true;
@@ -184,9 +226,14 @@ function create(ctx, options={}) {
     async function start(allowed=()=>true) {
         if (!valid || pending() || !allowed()) return false;
         confirmed.clear();
+        skipped=false;
         try {
             await Promise.all([
                 apply('hud',false,allowed),
+                (async()=>{
+                    if (!await apply('cluster',false,allowed) && allowed())
+                        await apply('legacyCluster',false,allowed);
+                })(),
                 (async()=>{
                     if (!await apply('ambient',false,allowed) && allowed())
                         await apply('direct',false,allowed);
@@ -206,6 +253,6 @@ function create(ctx, options={}) {
             return valid && !pending();
         } finally { close(); }
     }
-    return {start, restore, pending, report, valid:()=>valid};
+    return {start, restore, pending, report, clusterSkipped:()=>skipped, valid:()=>valid};
 }
 module.exports={create};

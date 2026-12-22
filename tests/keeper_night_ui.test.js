@@ -18,7 +18,7 @@ function load(name, deps) {
 
 async function exercise(own) {
     let tick,frame,onFocus,touch,bookmark,layout,release,started=0,restored=0;
-    const settings={}, buttons={}, labels={};
+    const settings={}, buttons={}, labels={}, writes=[];
     const ctx = {
         app:{on(){}},
         ui:{
@@ -33,9 +33,10 @@ async function exercise(own) {
     };
     const art = require('../kit/runtime/artwork');
     const page=load('night-page',{
+        './night-share':{publish:on=>writes.push(on)},
         './night-view':load('night-view',{'./kit/artwork':art}),
         './night-control':{create:()=>({
-            valid:()=>true,pending:()=>started>restored,report:()=>[],
+            valid:()=>true,pending:()=>started>restored,report:()=>[],clusterSkipped:()=>false,
             start:canWrite=>new Promise(resolve=>{
                 started++;
                 release=()=>{assert(!canWrite(),'wake cancels queued writes');resolve(true);};
@@ -56,6 +57,7 @@ async function exercise(own) {
     tick();
     bookmark();tick();
     assert.strictEqual(started,0,'favorite behavior requires opt-in');
+    assert.deepStrictEqual(writes,[]);
     hit('NIGHT','');
     hit('NIGHT:shortcut','_SHORTCUT');
     hit('NIGHT:favorite','_TOGGLE');
@@ -66,6 +68,7 @@ async function exercise(own) {
     for (const reason of ['bookmark','wake','blur']) {
         bookmark(); tick();
         layout(); tick();
+        assert.strictEqual(writes[writes.length-1],true);
         assert.strictEqual(started,restored+1);
         assert.strictEqual(!!frame.chrome.dark,own);
         if (!own) assert.strictEqual(labels.BTN_NIGHT_TOGGLE,'Wake');
@@ -75,6 +78,7 @@ async function exercise(own) {
         else buttons.BTN_NIGHT_TOGGLE();
         tick();
         assert(!frame.chrome.dark);
+        assert.strictEqual(writes[writes.length-1],false,'restore map before delayed cabin readback');
         assert.strictEqual(restored,started-1,'wait for in-flight changes');
         release();
         await new Promise(resolve=>setImmediate(resolve));

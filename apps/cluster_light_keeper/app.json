@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "Night Panel with a favorite shortcut, G12 rear controls, green-light gong, cluster and HUD alerts, battery monitor and parked shutdown.",
-  "version": "0.6.22",
+  "description": "Night Panel with cluster dimming, map hiding and a favorite shortcut, G12 rear controls, green-light gong, DPF alerts and vehicle power.",
+  "version": "0.6.23",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.22"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.23"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -82,7 +82,11 @@
       "_instances": "1",
       "statusHUDSelection": "r",
       "hudSelection": "w",
-      "_optional": "Night Panel: brightness offset of an already active HUD"
+      "statusConfigurationKombi5": "r",
+      "operationConfigKombi": "w",
+      "statusKombiSelection": "r",
+      "kombiSelection": "w",
+      "_optional": "Night Panel: cluster and active HUD brightness offsets"
     },
     "de.bmw.infotainment.lifecycle.monitor.Monitor": {
       "_instances": ["FondL", "FondR"],

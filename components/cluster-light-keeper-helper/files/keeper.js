@@ -356,11 +356,10 @@ function status(p,phase,version,pinned,details) {
     record(p,p.status,s,0o644);
     return s;
 }
-// /run is root-owned. Only the installed monitor may write the fixed
-// display slot. The privileged helper never consumes its contents.
-function batterySlot(pkg) {
-    const file = require('./battery-share').SLOT;
-    if (!pkg || !['0.6.19', '0.6.20', '0.6.21', '0.6.22'].includes(pkg.version)) {
+// /run is root-owned. Only the installed app may write its display slots.
+// The privileged helper never consumes their contents.
+function displaySlot(pkg, file, versions) {
+    if (!pkg || !versions.includes(pkg.version)) {
         if (inspect(file)) fs.unlinkSync(file);
         return;
     }
@@ -386,9 +385,11 @@ function run(p, ops) {
     if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
         try {
             const pkg = keeperPackage(p);
-            try { batterySlot(pkg); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23']); }
+            catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     let t;

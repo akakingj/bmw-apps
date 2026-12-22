@@ -2,6 +2,7 @@
 
 const view = require('./night-view');
 const control = require('./night-control');
+const share = require('./night-share');
 
 function createNightPage(ctx, visible, redraw, back) {
     const device = control.create(ctx);
@@ -16,6 +17,7 @@ function createNightPage(ctx, visible, redraw, back) {
         if (restoring || (!dark && !device.pending())) return work;
         const wasDark = dark;
         dark = setup = false;
+        if (wasDark) share.publish(false,Date.now());
         restoring = true;
         focus('activate');
         // Bring the UI back immediately. Wait for in-flight writes before
@@ -24,6 +26,7 @@ function createNightPage(ctx, visible, redraw, back) {
             restoring = false;
             const groups = device.report();
             result = !ok ? 'Some settings are still pending.' : !wasDark ? 'Restore complete.' :
+                device.clusterSkipped() ? 'Cluster dimming skipped to preserve layout.' :
                 groups.length ? 'Confirmed: ' + groups.join(' · ') : 'No cabin changes confirmed.';
             redraw();
         });
@@ -35,6 +38,7 @@ function createNightPage(ctx, visible, redraw, back) {
         result = '';
         setup = false;
         dark = true;
+        share.publish(true,Date.now());
         focus('wake');
         work = device.start(() => dark && visible()).catch(() => false);
         return work;
@@ -67,12 +71,15 @@ function createNightPage(ctx, visible, redraw, back) {
                 restoring ? ['Restoring previous settings…',''] :
                 device.pending() ? [result || 'Saved settings found.', 'Restore before activating again.'] :
                 result ? ['Night Panel off.', result] :
-                ['Darken screens and cabin lights.', 'Dim the active HUD to minimum.'];
+                ['Hide the map and cabin lights.', 'Dim the cluster and active HUD.'];
             view.draw(cv, {label:bar()[0], lines},toggle,shortcut,back);
         }
     }
     return {
         render, bar, shortcut, toggle,
+        tick() {
+            if (dark && visible()) share.publish(true,Date.now());
+        },
         primary:() => setup ? preference() : toggle(),
         touch(phase) {
             if (!dark) return false;

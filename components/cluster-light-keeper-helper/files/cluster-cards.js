@@ -20,6 +20,17 @@ function create(options) {
     const last = Object.create(null);
     let result = null, received = 0, shared = null, checkedAt = null;
     const readShared = opt.shared || require('./battery-share').read;
+    const readNight = opt.readNight || require('./night-share').active;
+    let dark = false, checkedNight;
+    function night() {
+        if (!layout()) return false;
+        const now = clock();
+        if (checkedNight === undefined || now < checkedNight || now - checkedNight >= 100) {
+            checkedNight = now;
+            dark = readNight(now);
+        }
+        return dark;
+    }
     let regen;
     function attachRegen(hud, diag, api, env, log) {
         regen = require('./regen-host').attach({hud, diag, api, env, log, clock, layout, running});
@@ -116,7 +127,7 @@ function create(options) {
             !busy && !due && !values ? 'Waiting for next reading' : 'Reading...';
         return { key: [key, values || msg], data: { keeperDraw: cv => draw(cv, key, values, msg) } };
     }
-    return { layout, pages, signals, stop, widget, attachRegen };
+    return { layout, pages, signals, stop, widget, attachRegen, night };
 }
 
 function value(n, decimals, unit, signed) {

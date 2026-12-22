@@ -31,6 +31,25 @@ function run(release) {
     const input = (name) => read(path.join(release, 'javascript', name));
     const stock = names.map(input);
     const changed = names.map((name, i) => patch.build(name, stock[i], pkg.version));
+    const quiet = changed[1].toString().match(/    function keeperQuiet\(\) \{[\s\S]*?\n    \}/);
+    assert(quiet);
+    const env = {
+        keeperExtras:{night:()=>true}, car:{data:()=>({})}, full:{}, hud:{},
+        camShows:()=>false,call:{busy:()=>false},
+        more:{left:()=>false,checkControl:()=>false,gearbox:()=>50,lowTyre:()=>[]},
+        HOT:{oil:130,coolant:110,gearbox:115}
+    };
+    const allow = new Function(...Object.keys(env),quiet[0]+';return keeperQuiet();');
+    const eligible = overrides=>allow(...Object.values(Object.assign({},env,overrides)));
+    assert(eligible({}));
+    for (const reason of [
+        {keeperExtras:null},{keeperExtras:{night:()=>false}},{camShows:()=>true},{call:{busy:()=>true}},
+        {full:{alert:true}},{hud:{goWant:{cluster:true}}},{hud:{cr:{quarantine:true}}},
+        {car:{data:()=>({oil:135})}},{car:{data:()=>({coolant:117})}},
+        ...['left','checkControl','gearbox','lowTyre'].map((k,i)=>({
+            more:Object.assign({},env.more,{[k]:()=>[true,true,130,['FL']][i]})
+        }))
+    ]) assert(!eligible(reason), 'night mode must yield: '+JSON.stringify(reason));
     const gong = input('green_light.js');
     const base = fs.realpathSync(os.tmpdir());
     const root = fs.realpathSync(fs.mkdtempSync(path.join(base, 'keeper-patch-')));
@@ -138,7 +157,19 @@ function run(release) {
         // A 0.6.20 install keeps its original backup across an in-place upgrade.
         // Recreate the prior app and check it against the known deployed hash.
         if (pkg.version === '0.10.3') {
-            const prior = Buffer.from(changed[1].toString().replace(/    let keeperRegen = null;[\s\S]+?(?=    let hudAt = 0, panelAt = 0;)/, '')
+            // Pin both historical transforms to the actual 0.6.22 output.
+            const helper = require.resolve('../components/cluster-light-keeper-helper/files/cluster-patch');
+            const old = new Function('module','require',read(helper).toString() +
+                '\nreturn [transformMap, raw=>withRegen(transformApp(raw))];')(
+                    {exports:{}},require('module').createRequire(helper));
+            const last = old.map((build,i)=>Buffer.from(build(stock[i].toString())));
+            assert.deepStrictEqual(last.map(patch.hash),[
+                '6d4c627cf62c5d846c0cc471d334c5b5ca4c011558dc376dbfda9106c7409f72',
+                'ac44d897f2183f7acd4c16103f0f6c63e097fd40d09df6c3af7a1e856a6d057f'
+            ]);
+            install(last);
+            expect('ready',changed);
+            const prior = Buffer.from(last[1].toString().replace(/    let keeperRegen = null;[\s\S]+?(?=    let hudAt = 0, panelAt = 0;)/, '')
                 .replace('        if (keeperRegen) keeperRegen.tick();\n', '')
                 .replace(' || !!(keeperRegen && keeperRegen.enabled())', ''));
             assert.strictEqual(patch.hash(prior), '9da4b734366e526d4e8ecfac5fb715899b88be20bce92e61ec8fa1fce486a00f');

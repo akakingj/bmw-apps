@@ -16,13 +16,13 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 | App | Package | Purpose |
 | --- | --- | --- |
-| [Cockpit Tools](apps/cluster_light_keeper) | `cluster_light_keeper` | [Night Panel and iDrive favorite](apps/cluster_light_keeper#night-panel), green-light colours and POC gong, cluster display settings, DPF alerts on the cluster and HUD, G12 rear controls and parked shutdown on the paired BMW. |
+| [Cockpit Tools](apps/cluster_light_keeper) | `cluster_light_keeper` | [Night Panel, cluster dimming and iDrive favorite](apps/cluster_light_keeper#night-panel), green-light colours and POC gong, cluster display settings, DPF alerts on the cluster and HUD, G12 rear controls and parked shutdown on the paired BMW. |
 | [DPF Monitor](apps/dpf_monitor) | `dpf_monitor` | Read-only Sport dashboard with soot and exhaust temperature gauges, regeneration progress, estimated distance and driving time, pressure and history. |
 | Rear Comfort | `rear_comfort` | Standalone G12 rear climate, seats, massage, shades and entertainment. Also available in Cockpit Tools under **Rear control**. |
 
 ### DPF Monitor Sport and alerts
 
-Install **DPF Monitor 0.5.0** for the Sport dashboard in iDrive. For **Requested**, **Active** and **Complete** notifications plus an orange filter icon during active regeneration, update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.22**. [Set up the cluster and HUD](apps/cluster_light_keeper#dpf-alerts) in Cockpit Tools. Alerts require a supported Cluster Functions build and a D83BX7C0 engine controller. DPF Monitor can stay closed.
+Install **DPF Monitor 0.5.0** for the Sport dashboard in iDrive. For **Requested**, **Active** and **Complete** notifications plus an orange filter icon during active regeneration, update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.23**. [Set up the cluster and HUD](apps/cluster_light_keeper#dpf-alerts) in Cockpit Tools. Alerts require a supported Cluster Functions build and a D83BX7C0 engine controller. DPF Monitor can stay closed.
 
 ## Archived apps
 

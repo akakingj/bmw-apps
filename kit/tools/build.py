@@ -427,7 +427,7 @@ def build(app_id, language='en'):
             print('  %s (committed)' % f)
     # The cluster card and Vehicle power must use the same IBS/PCU decoder.
     if app_id == 'cluster_light_keeper':
-        for shared in ('batteries.js', 'battery-share.js'):
+        for shared in ('batteries.js', 'battery-share.js', 'night-share.js'):
             shutil.copy(os.path.join(ROOT, 'components', 'cluster-light-keeper-helper',
                                      'files', shared), os.path.join(src, 'javascript'))
     # kit runtime

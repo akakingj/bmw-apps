@@ -302,6 +302,7 @@ mgu.run({start(ctx) {
         }
         if (message && !testing && Date.now() >= until) { message = ''; dirty = true; }
         if (page === 'power') power.tick();
+        if (page === 'night') night.tick();
         if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);

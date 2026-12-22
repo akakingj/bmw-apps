@@ -43,7 +43,9 @@ function run(file) {
         '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
         '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2'
     ].includes(createHash('sha256').update(source).digest('hex')));
-    const patched = transform(source);
+    const version = require(path.resolve(path.dirname(file),'../package.json')).version;
+    const patched = require('../components/cluster-light-keeper-helper/files/cluster-patch')
+        .build('full_map.js',Buffer.from(source),version).toString();
     assert.throws(() => transform(patched));
     assert.throws(() => transform(source.replace('glowCells(from, extra)', 'changed()')));
     const mod = { exports: {} };
@@ -62,6 +64,42 @@ function run(file) {
     assert.deepStrictEqual(cr.layers.get(stockFont), stock.speedFonts().fill);
     assert.strictEqual(layer('speednum').text, '140');
     const stockShade = Buffer.from(fm.layers.speedshade.px);
+    // Exercise the real compositing code and its cache, including interrupted
+    // night mode. The normal speed and assistance layers must remain usable.
+    cr.hostLayers = cr.hostHide = true;
+    const night = {keeperNight:true,assist:{wheel:true},oil:91, coolant:88, soc:50};
+    update({},night);
+    assert.strictEqual(lastHost().hide,true);
+    assert.strictEqual(lastHost().shown,false);
+    assert.strictEqual(layer('speednum').text,'140');
+    assert(fm.layers.assist && fm.layers.cover);
+    for (const id of ['widget','timeline','wshade','tbar','corner','soc']) assert(!fm.layers[id],id);
+    const count = cr.hosts.length;
+    update({},Object.assign({},night,{speed:85,page:'power'}));
+    assert.strictEqual(cr.hosts.length,count);
+    assert.strictEqual(layer('speednum').text,'85');
+    assert(!fm.layers.pbar0);
+    update({},Object.assign({},night,{cam:true}));
+    assert.strictEqual(fm.hosted,'cam');
+    assert(!lastHost().hide);
+    update({},night);
+    update({},Object.assign({},night,{checkControl:true}));
+    assert.deepStrictEqual(lastHost(),stockHost);
+    assert.deepStrictEqual(cr.window,stock.CCM_WINDOW);
+    update({},night);
+    update({},Object.assign({},night,{alert:{title:'Low tyre pressure',severity:'red'}}));
+    assert.deepStrictEqual(lastHost(),stockHost);
+    assert(fm.layers.widget);
+    update({},night);
+    cr.hostHide=false;
+    cr.emit('ready');
+    assert.deepStrictEqual(lastHost(),stockHost,'no hide capability on reconnect');
+    cr.hostHide=true;
+    update({},night);
+    update();
+    assert.deepStrictEqual(lastHost(),stockHost);
+    assert(fm.layers.widget && fm.layers.timeline && fm.layers.wshade);
+    const hostsBeforeMovement = cr.hosts.length;
     for (const [page, parts] of [['media', ['widget', 'timeline', 'tbar']], ['power', ['widget', 'pvals', 'pbar0', 'pbar1']]]) {
         update({}, { page });
         const base = parts.map(layer);
@@ -80,7 +118,7 @@ function run(file) {
             });
         }
     }
-    assert.strictEqual(cr.hosts.length, 1, 'widget movement must not rehost the map');
+    assert.strictEqual(cr.hosts.length, hostsBeforeMovement, 'widget movement must not rehost the map');
     const edge = (width) => {
         update({ feather: width });
         assert.deepStrictEqual(lastHost(), Object.assign({}, stockHost, { feather: width }));
