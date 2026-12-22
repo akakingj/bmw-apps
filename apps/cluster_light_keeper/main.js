@@ -77,6 +77,8 @@ function displayState(status, cfg) {
     if (d.phase === 'error') return ['Check failed', T.amber, 'The background check will try again shortly.'];
     if (d.phase === 'retry') return ['Checking again', T.amber, 'Waiting for Cluster Functions to finish updating.'];
     if (status.phase === 'not_installed') return ['Not installed', T.amber, 'Install Cluster Functions from the Store.'];
+    if (!cfg.enabled && d.phase === 'ready' && d.night)
+        return ['Night only', T.dim, 'Cluster cards are off. Night Panel is separate.'];
     if (!cfg.enabled && (!d.phase || d.phase === 'off'))
         return ['Off', T.dim, 'Turn on to apply your display settings.'];
     if (cfg.enabled && d.phase === 'ready' && matches)
@@ -197,7 +199,7 @@ mgu.run({start(ctx) {
         if (page === 'night') night.reset();
         if (next === 'night' && !night) {
             night = require('./night-page').createNightPage(ctx,
-                () => page === 'night' && visible(), () => { dirty = true; }, () => selectPage('status'));
+                () => page === 'night' && visible(), () => { dirty = true; }, () => selectPage('status'), readStatus);
         }
         if (next === 'rear' && !rear) {
             rear = require('./rear-page').createRearPage(ctx,
@@ -249,7 +251,7 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_REAR', () => selectPage(page === 'rear' ? 'status' : 'rear'));
     ui.onClick('BTN_CABIN', () => page === 'rear' && rear.native('back'));
     ui.onClick('BTN_STOP', () => page === 'rear' && rear.native('stop'));
-    ui.onClick('BTN_NIGHT', () => selectPage(page === 'night' ? 'status' : 'night'));
+    ui.onClick('BTN_NIGHT', () => page === 'night' ? night.exit() : selectPage('night'));
     ui.onClick('BTN_NIGHT_TOGGLE', () => page === 'night' && night.primary());
     ui.onClick('BTN_NIGHT_SHORTCUT', () => page === 'night' && night.shortcut());
     ctx.onTouch((phase,x,y) => page === 'night' ? night.touch(phase) : page === 'rear' && rear.onTouch(phase,x,y));
@@ -318,8 +320,8 @@ mgu.run({start(ctx) {
             // bar is hidden. The runtime defers those writes until handoff.
             ui.visible('BTN_TEST', page === 'status');
             ui.visible('BTN_NIGHT_TOGGLE', isNight);
-            ui.visible('BTN_NIGHT_SHORTCUT', isNight && labels[0] !== 'Wake');
-            ui.text('BTN_NIGHT', isNight ? 'Green light' : 'Night Panel');
+            ui.visible('BTN_NIGHT_SHORTCUT', isNight && !['Wake','Cancel','Restoring…'].includes(labels[0]));
+            ui.text('BTN_NIGHT', isNight ? labels[2] : 'Night Panel');
             if (isNight) {
                 ui.text('BTN_NIGHT_TOGGLE', labels[0]);
                 ui.text('BTN_NIGHT_SHORTCUT', labels[1]);

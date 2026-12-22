@@ -20,16 +20,28 @@ function create(options) {
     const last = Object.create(null);
     let result = null, received = 0, shared = null, checkedAt = null;
     const readShared = opt.shared || require('./battery-share').read;
-    const readNight = opt.readNight || require('./night-share').active;
-    let dark = false, checkedNight;
+    // Night Panel has its own short-lived opt-in. The layout preference still
+    // gates all optional pages and diagnostic sampling, including DPF alerts.
+    const share = require('./night-share');
+    const readNight = opt.readNight || share.read, ackNight = opt.ackNight || share.ack;
+    let lease = 0, checkedNight, reportedAt, reportedLease;
     function night() {
-        if (!layout()) return false;
         const now = clock();
         if (checkedNight === undefined || now < checkedNight || now - checkedNight >= 100) {
             checkedNight = now;
-            dark = readNight(now);
+            try { lease = readNight(now); } catch (_) { lease = 0; }
         }
-        return dark;
+        return Number.isSafeInteger(lease) && lease > 0;
+    }
+    // Driven by the existing panel tick. A failed feedback write cannot hold
+    // a map hidden or interrupt a redraw during a warning.
+    function nightFeedback(state) {
+        if (!night()) return;
+        const now = clock();
+        if (lease === reportedLease && now >= reportedAt && now - reportedAt < 400) return;
+        reportedAt = now;
+        reportedLease = lease;
+        try { ackNight('cluster', lease, state, now); } catch (_) {}
     }
     let regen;
     function attachRegen(hud, diag, api, env, log) {
@@ -127,7 +139,7 @@ function create(options) {
             !busy && !due && !values ? 'Waiting for next reading' : 'Reading...';
         return { key: [key, values || msg], data: { keeperDraw: cv => draw(cv, key, values, msg) } };
     }
-    return { layout, pages, signals, stop, widget, attachRegen, night };
+    return { layout, pages, signals, stop, widget, attachRegen, night, nightFeedback };
 }
 
 function value(n, decimals, unit, signed) {

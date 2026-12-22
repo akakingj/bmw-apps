@@ -303,9 +303,12 @@ function displayCheck(p, t, stable) {
     try {
         const settings = displaySettings(p);
         const choice = settings && settings.value.keeperExtras;
-        if (!choice || typeof choice.enabled !== 'boolean') return { phase: 'off' };
+        const night = !!settings && settings.value.nightCluster === true;
+        if (!night && (!choice || typeof choice.enabled !== 'boolean') &&
+            (!settings || settings.value.nightCluster !== false)) return { phase: 'off' };
         const config = require('./cluster-preferences').config(choice);
-        const report = phase => ({ phase, config });
+        const wanted = config.enabled || night;
+        const report = phase => ({ phase, config, night });
         const unsupported = reason => ({ phase: 'unsupported', reason, config });
         const patch = require('./cluster-patch');
         const hashes = patch.hashesFor(t.version);
@@ -320,7 +323,7 @@ function displayCheck(p, t, stable) {
             if (process.platform !== 'win32' &&
                 ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid))) return unsupported('permissions');
             const stock = patch.hash(current.raw) === hashes[name];
-            if (stock && !config.enabled) continue;
+            if (stock && !wanted) continue;
             const backup = path.join(p.tool, 'original-' + name + '.json');
             const saved = json(backup, true);
             if (saved && process.platform !== 'win32' && saved.st.uid !== 0) return report('error');
@@ -330,20 +333,20 @@ function displayCheck(p, t, stable) {
             const patched = patch.build(name, original, t.version);
             const upgrade = !stock && !current.raw.equals(patched);
             if (upgrade && !patch.isPrevious(name, original, current.raw)) return unsupported('files');
-            if (upgrade || stock === config.enabled) plan.push({file, read, current, backup, original,
-                next: config.enabled ? patched : original});
+            if (upgrade || stock === wanted) plan.push({file, read, current, backup, original,
+                next: wanted ? patched : original});
         }
         // Both originals validated before any edits. Map first, app last;
         // shutdown reverses that order. A half-applied pair is inert and retryable.
         const safe = () => stable() && same(settings, displaySettings(p));
-        if (!config.enabled) plan.reverse();
+        if (!wanted) plan.reverse();
         if (plan.length && !safe()) return report('retry');
-        if (config.enabled) plan.forEach(item => record(p, item.backup,
+        if (wanted) plan.forEach(item => record(p, item.backup,
             {gzip:zip.gzipSync(item.original).toString('base64')}, 0o600));
         for (const item of plan) {
             if (!replaceFile(p, t.uid, item.file, item.current, item.next, safe, item.read)) return report('retry');
         }
-        return report(config.enabled ? 'ready' : 'off');
+        return report(wanted ? 'ready' : 'off');
     } catch (e) {
         console.error('Cluster Light Keeper: display check failed: ' + (e.code || e.message));
         return { phase:'error' };
@@ -375,6 +378,60 @@ function displaySlot(pkg, file, versions) {
         if ((st.mode & 0o7777) !== 0o644) fs.fchmodSync(fd, 0o644);
     } finally { fs.closeSync(fd); }
 }
+// Opt-in Night support for the exact Ambient Config build. No donor code
+// runs in this service. Verify its scene engine too, not just the edited file.
+function ambientCheck(p) {
+    const patch = require('./ambient-patch');
+    const share = require('./night-share');
+    const name = 'control.js', id = 'ambient_config2';
+    const slot = pkg => {
+        if (p.tool === '/var/opt/mgu-cluster-light-keeper')
+            displaySlot(pkg, share.replies.ambient, pkg ? [pkg.version] : []);
+    };
+    try {
+        const settings = displaySettings(p);
+        if (!settings || typeof settings.value.nightCluster !== 'boolean') return {phase:'off'};
+        const enabled = settings.value.nightCluster;
+        const registry = path.join(path.dirname(p.registry), id+'.json');
+        const reg = json(registry, true);
+        if (!reg) { slot(null); return {phase:'not_installed'}; }
+        const uid = Number(reg.value.userId);
+        if (!Number.isInteger(uid) || uid < 12203 || uid > 12450) throw Error('Bad Ambient Config owner');
+        const source = path.join(p.oap, 'oap_'+uid, 'source');
+        const pkg = json(path.join(source, 'package.json'));
+        const version = pkg.value.version;
+        if (pkg.value.name !== id || !patch.hashesFor(version)) return {phase:'unsupported',reason:'version'};
+        const read = file => {
+            const snap = fileSnapshot(path.join(source,'javascript',file), 128*1024);
+            if (process.platform !== 'win32' && ((snap.st.mode & 0o7002) ||
+                ![0,12201,uid].includes(snap.st.uid))) throw Error('Invalid Ambient Config file');
+            return snap;
+        };
+        const deps = patch.dependencyHashesFor(version);
+        const intact = () => Object.keys(deps).every(f=>patch.hash(read(f).raw)===deps[f]);
+        if (!intact()) return {phase:'unsupported',reason:'files'};
+        const current = read(name);
+        const stock = patch.hash(current.raw) === patch.hashesFor(version)[name];
+        let original;
+        try { original = stock ? current.raw : patch.restore(name,current.raw,version); }
+        catch (_) { return {phase:'unsupported',reason:'files'}; }
+        const stable = () => !inspect(p.deployLock) && same(reg,json(registry,true)) &&
+            same(pkg,json(path.join(source,'package.json'),true)) && same(settings,displaySettings(p)) && intact();
+        if (stock === enabled) {
+            if (!stable()) return {phase:'retry'};
+            if (enabled) record(p,path.join(p.tool,'original-ambient.json'),
+                {version,original:original.toString('base64')},0o600);
+            const next = enabled ? patch.build(name,original,version) : original;
+            if (!replaceFile(p,uid,path.join(source,'javascript',name),current,next,stable,()=>read(name)))
+                return {phase:'retry'};
+        }
+        slot(enabled ? {uid,version} : null);
+        return {phase:enabled ? 'ready' : 'off',version};
+    } catch (e) {
+        console.error('Ambient Config Night check failed: '+(e.code||e.message));
+        return {phase:'error'};
+    }
+}
 function run(p, ops) {
     const apply=ops&&ops.replace || replaceSetting;
     const tool=requireReal(p.tool,'isDirectory');
@@ -385,17 +442,18 @@ function run(p, ops) {
     if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
         try {
             const pkg = keeperPackage(p);
-            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23']); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23']); }
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24']); }
             catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
+    const ambient=ambientCheck(p);
     let t;
     try { t=target(p); }
-    catch (_) { return status(p,'waiting_install',null,false); }
-    if(!t)return status(p,'not_installed',null,false);
+    catch (_) { return status(p,'waiting_install',null,false,{ambient}); }
+    if(!t)return status(p,'not_installed',null,false,{ambient});
     const pinFile=json(p.pin,true), pin=pinFile&&pinFile.value;
     if(pinFile && (pin.schema!==1 || pin.profile!==PROFILE || pin.app!==APP ||
         (process.platform!=='win32'&&pinFile.st.uid!==0)))throw new Error('Invalid saved profile');
@@ -411,6 +469,12 @@ function run(p, ops) {
         p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeSocket(t.uid, MINI_SOCKET));
     const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong,mini);
     const display=displayCheck(p,t,()=>stableInstall(false));
+    if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
+        try {
+            const live = display.phase==='ready' && stableInstall(false);
+            displaySlot(live ? t : null,require('./night-share').replies.cluster,[t.version]);
+        } catch (_) { display.feedback = false; }
+    }
     let clips;
     if (p.tool === '/var/opt/mgu-cluster-light-keeper' && stableInstall(false)) {
         try {
@@ -422,7 +486,7 @@ function run(p, ops) {
         catch (_) { /* A missing sound bank must not block native playback or profile protection. */ }
     }
     const report=(phase,pinned,details)=>{
-        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,display,clips},details));
+        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,display,ambient,clips},details));
         return gong.patched?Object.assign({gongPatched:true},s):s;
     };
     if(!t.compatible)return report('unsupported',pin);

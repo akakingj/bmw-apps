@@ -50,6 +50,21 @@ function draw(cv, model, activate, shortcut, back) {
     const primary = button(cv,70,330,390,model.label || 'Activate','activate',model.focus === 'activate');
     const secondary = button(cv,70,424,back ? 200 : 390,'Shortcut','shortcut',model.focus === 'shortcut');
     const previous = back && button(cv,292,424,168,'Back','back',model.focus === 'back');
+    if (model.values) {
+        const height=92+model.values.length*54, top=(520-height)/2;
+        cv.roundRect(666,top,877,height,9,'#06101ef5');
+        cv.fillRect(666,top+7,4,height-14,'#72b7fd');
+        cv.text(model.heading,704,top+51,35,BLUE);
+        model.values.forEach(([label,value],i)=>{
+            const y=top+105+i*54;
+            cv.line(704,y-39,1506,y-39,1,'#24394d');
+            cv.text(label,704,y,30,WHITE);
+            const ok=['Ready','Minimum','Scene at zero','Map hidden','Off'].includes(value);
+            const dim=['Checking…','Via Ambient Config','At minimum','Already off','BMW colours'].includes(value);
+            const px=Math.min(30,Math.floor(455*30/Math.max(1,cv.textWidth(value,30))));
+            cv.text(value,1505,y,px,ok ? '#83dfc8' : dim ? '#b5cce4' : '#f5bc77',{align:'right'});
+        });
+    }
     if (cv.own) {
         if (activate) cv.target(...primary,activate,'NIGHT:activate',2);
         if (shortcut) cv.target(...secondary,shortcut,'NIGHT:shortcut',2);
@@ -57,7 +72,7 @@ function draw(cv, model, activate, shortcut, back) {
     }
 }
 
-function drawShortcut(cv, opted, toggle, back) {
+function drawShortcut(cv, opted, toggle, back, disconnect) {
     cv.fillRect(0,0,1600,520,BG);
     art(cv,'driver',640,0);
     cv.rampRect(640,0,960,520,0,[BG,'#060d18b0','#060d1840']);
@@ -88,9 +103,11 @@ function drawShortcut(cv, opted, toggle, back) {
     cv.roundRect(388,426,73,38,19,opted ? '#85c5ff' : '#68798b');
     cv.circle(opted ? 441 : 408,445,14,opted ? BG : WHITE);
     const previous = button(cv,520,409,175,'Back','back',false);
+    if (disconnect) button(cv,1030,409,454,'Disconnect apps','shortcut',true);
     if (cv.own) {
         if (toggle) cv.target(70,404,420,82,toggle,'NIGHT:favorite',2);
         if (back) cv.target(...previous,back,'NIGHT:back',2);
+        if (disconnect) cv.target(1030,409,454,72,disconnect,'NIGHT:disconnect',2);
     }
 }
 

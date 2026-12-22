@@ -6,6 +6,8 @@ const assert = require('assert');
 const { create } = require('../apps/cluster_light_keeper/night-control');
 const manifest = require('../apps/cluster_light_keeper/app.json').signals;
 const mode = 'ModeAmbientePanoramicRoofInteriorLighting';
+const menu = 'MenuAmbientePanoramicRoofInteriorLighting';
+const colour = 'statusAmbientLightInteriorColour';
 const bulb = 'DRIVER_2ND_TIER';
 const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
 
@@ -27,12 +29,17 @@ function fixture() {
             const spec = manifest[iface];
             if (!spec || ![].concat(spec._instances).includes(id)) f.invalid.push([iface,id]);
             if (f.missing.has(iface.split('.').pop())) throw Error('Not installed');
+            const listeners={};
             const p = {
+                listeners,
+                isAvailable:()=>!f.offline,
+                setValue:(key,v)=>write(p,key,v),
+                callMethod:(key,v)=>call(p,key,v),
                 id, spec, async shutdown() { f.open.delete(p); },
                 async getValue(key) {
                     if (!spec[key] || !spec[key].includes('r')) f.invalid.push(['read',key]);
                     f.reads.push(key);
-                    if (f.beforeRead) f.beforeRead(key);
+                    if (f.beforeRead) f.beforeRead(key,p);
                     if (key === 'statusMonitorReady') return 'MONITOR_READY';
                     if (key === 'userMonitorControl') return state[id];
                     if (key === 'statusPicture') return state[id] === 'DISPLAY_ON' ? 'PICTURE_IS_VISIBLE' : 'PICTURE_IS_NOT_VISIBLE';
@@ -42,7 +49,18 @@ function fixture() {
             f.open.add(p);
             return p;
         },
+        async onAvailable(p,fn) { fn(p.isAvailable()); },
+        async on(p,key,fn) {
+            if (!p.spec[key] || !p.spec[key].includes('s')) f.invalid.push(['subscribe',key]);
+            p.listeners[key]=fn;
+        },
         async set(p,key,v) {
+            if (f.beforeDispatch) f.beforeDispatch(key);
+            return p.setValue(key,v);
+        },
+        async call(p,key,v) {return p.callMethod(key,v);}
+    };
+    async function write(p,key,v) {
             if (!p.spec[key] || !p.spec[key].includes('w')) f.invalid.push(['set',key]);
             f.writes.push({key,id:p.id,v:clone(v),saved:clone(f.saved)});
             if (f.ignore.has(key)) return;
@@ -53,20 +71,23 @@ function fixture() {
                 state.statusConfigurationKombi5.statusBrightnessOffsetInstrumentPack2 = v.brightnessOffsetInstrumentPack2;
             } else if (key === 'kombiSelection') {
                 state.statusKombiSelection.statusBrightnessOffsetInstrumentPack = v.brightnessOffsetInstrumentPack;
-            } else if (key === 'ambientLightInteriorColour') state.statusAmbientLightInteriorColour['status'+mode] = v['control'+mode];
+            } else if (key === 'ambientLightInteriorColour') {
+                for (const field of [mode,menu]) if (v['control'+field]!=='SIGNAL_UNBEFUELLT')
+                    state[colour]['status'+field] = v['control'+field];
+                if (f.notify && p.listeners[colour]) p.listeners[colour](clone(state[colour]));
+            }
             else if (key === 'ambientLightActive' || key === 'displayState') state[key] = v;
             else if (key === 'userMonitorControl') state[p.id] = v;
             else f.invalid.push(key);
-        },
-        async call(p,key,v) {
+    }
+    async function call(p,key,v) {
             if (key !== 'setReadingLight' || !p.spec._methods.includes(key)) f.invalid.push(['call',key]);
             f.writes.push({key,id:p.id,v:clone(v),saved:clone(f.saved)});
             const cone = state.coneStatusList.find(item=>item.position===v.position);
             if (!cone) f.invalid.push(v);
             else if (!f.ignore.has(key)) cone.activeFunction = v.enable ? 'READING_LIGHT' : 'OFF';
-        }
-    };
-    f.create = ()=>create({signals,log:{info(){},warn(){},error(){}}},{store,wait:async()=>{}});
+    }
+    f.create = ()=>create({signals,log:{info(){},warn(){},error(){}}},{store,wait:async ms=>{if(f.wait) f.wait(ms);}});
     f.check = ()=>{assert.deepStrictEqual(f.invalid,[]); assert.strictEqual(f.open.size,0,'leaked proxy');};
     f.for = field => f.writes.filter(w=>w.key===field);
     return f;
@@ -216,6 +237,7 @@ async function clusterGuards() {
         f.state[service][mask] = 0;
         await night.start();
         assert(night.clusterSkipped());
+        assert.strictEqual(night.status().cluster,'Layout protected');
         assert(!night.report().includes('Cluster'));
         assert.strictEqual(f.for('operationConfigKombi').length+f.for('kombiSelection').length,0);
         assert(await night.restore());
@@ -239,6 +261,89 @@ async function clusterGuards() {
     assert.strictEqual(f.for('operationConfigKombi').length,2);
     assert.deepStrictEqual(f.saved,{});
     f.check();
+}
+
+async function ambientSlots() {
+    for (let slot=1;slot<=14;slot++) {
+        const f=fixture(),night=f.create();
+        const expected=slot===14 ? 'KOPPLUNG_AN_FES' : slot===13 ? 'INDIVIDUALMODUS' : 'FARBAUSWAHL_'+slot;
+        const light=f.state[colour]={['status'+menu]:slot%2 ? slot : expected,
+            ['status'+mode]:slot%3 ? 'SIGNAL_UNBEFUELLT' : 'EIN'};
+        await night.start();
+        const off=f.for('ambientLightInteriorColour')[0];
+        assert.strictEqual(off.saved.menu,slot);
+        assert.strictEqual(off.v['control'+mode],'SIGNAL_UNBEFUELLT');
+        assert.strictEqual(light['status'+menu],'AMBIENTEBELEUCHTUNG_AUS');
+        assert.strictEqual(night.status().ambient,'Off');
+        assert(night.applied().includes('ambient'));
+        assert(await f.create().restore());
+        assert.strictEqual(light['status'+menu],expected);
+        assert.strictEqual(f.for('ambientLightActive').length,0);
+        f.check();
+    }
+    const f=fixture(),night=f.create();
+    f.state[colour]={['status'+menu]:4,['status'+mode]:'AUS'};
+    await night.start();
+    assert.strictEqual(night.status().ambient,'Already off');
+    assert(!night.applied().includes('ambient'));
+    assert.strictEqual(f.for('ambientLightInteriorColour').length,0);
+    assert(await night.restore());
+    f.state[colour]={['status'+menu]:'FARBAUSWAHL_6'};
+    await night.start();
+    f.state[colour]['status'+menu]='FARBAUSWAHL_9';
+    assert(await night.restore());
+    assert.strictEqual(f.for('ambientLightInteriorColour').length,1,'user choice survives Wake');
+    f.saved={menu:15};
+    assert(!f.create().valid(),'never send an invalid saved menu');
+    f.check();
+}
+
+async function delayedStatus() {
+    const f=bothClusters(),night=f.create();
+    f.offline=true;
+    f.wait=ms=>{if(ms===160) f.offline=false;};
+    f.notify=true;
+    f.state[colour]={['status'+menu]:12};
+    let attempts=0;
+    f.beforeRead=(name,p)=>{
+        if (name!==colour) return;
+        if (++attempts>=2) p.listeners[name](clone(f.state[name]));
+        throw Error('Getter timeout');
+    };
+    await night.start();
+    assert.strictEqual(attempts,2,'a fresh setter notification confirms without another poll');
+    assert.strictEqual(f.for('ambientLightInteriorColour').length,1);
+    assert.deepStrictEqual(night.applied(),['hud','cluster','ambient','reading','rear']);
+    assert.strictEqual(night.status().cluster,'Minimum');
+    assert.strictEqual(night.status().ambient,'Off');
+    f.notify=false;
+    f.ignore.add('ambientLightInteriorColour');
+    assert.strictEqual(await night.restore(),false,'a stale notification cannot confirm restore');
+    assert.deepStrictEqual(f.saved,{menu:12});
+    f.ignore.clear();
+    assert(await f.create().restore());
+    assert.strictEqual(f.state[colour]['status'+menu],'FARBAUSWAHL_12');
+    f.check();
+}
+
+async function cancellation() {
+    const f=fixture(),night=f.create();
+    let allowed=true;
+    f.beforeDispatch=key=>{if(key==='ambientLightInteriorColour') allowed=false;};
+    await night.start(()=>allowed);
+    assert.strictEqual(f.for('ambientLightInteriorColour').length,0,'Wake cancels native queue');
+    assert(!night.applied().includes('ambient'));
+    assert(await night.restore());
+    f.check();
+    const g=fixture(),ignored=g.create();
+    g.ignore.add('ambientLightInteriorColour');
+    g.state[colour]={['status'+menu]:4};
+    await ignored.start();
+    assert.strictEqual(ignored.status().ambient,'No readback');
+    assert(!ignored.applied().includes('ambient'));
+    assert.strictEqual(g.for('ambientLightActive').length,0,'do not override a refused menu write');
+    assert(await ignored.restore());
+    g.check();
 }
 
 async function skip() {
@@ -274,6 +379,9 @@ async function skip() {
     await alternatives();
     await clusterBrightness();
     await clusterGuards();
+    await ambientSlots();
+    await delayedStatus();
+    await cancellation();
     await skip();
     console.log('Night Panel: controls, restore, fallback and cancellation passed.');
 })().catch(err=>{console.error(err); process.exitCode = 1;});

@@ -59,14 +59,18 @@ function transformApp(text) {
         "rpm: screenShown || has('rpm') || power || guess || auto || fullPage('keeperHealth') || fullPage('keeperDpf'),");
 }
 
-// Keep the exact pre-alert transform for upgrading installations in place.
+// Recognize exact pre-alert, alert and 0.6.23 builds for in-place upgrades.
 // The caller authenticates the saved original against the release pair first.
 function isPrevious(name, original, current) {
     const source = original.toString('utf8');
-    if (name === 'full_map.js') return current.equals(Buffer.from(transformMap(source)));
+    if (name === 'full_map.js') {
+        const map = transformMap(source);
+        return current.equals(Buffer.from(map)) || current.equals(Buffer.from(nightMap(map)));
+    }
     if (name !== 'app.js') return false;
-    const beforeAlerts = transformApp(source);
-    return current.equals(Buffer.from(beforeAlerts)) || current.equals(Buffer.from(withRegen(beforeAlerts)));
+    const beforeAlerts = transformApp(source), alerts = withRegen(beforeAlerts);
+    return current.equals(Buffer.from(beforeAlerts)) || current.equals(Buffer.from(alerts)) ||
+        current.equals(Buffer.from(nightApp(alerts)));
 }
 
 function withRegen(text) {
@@ -142,12 +146,68 @@ function nightMap(text) {
         "this.geom.src, this.geom.shape, hostMode === 'night' ? {shown:false,hide:true} : {}));");
 }
 
+// A hidden phone feed can stop reporting "showing". Keep the existing info
+// bar's speed, warning and regen paths alive on the same panel while hosted.
+function withNightFeedback(text) {
+    text = once(text, "ctl.renderStatus.state === 'showing') || barAlone());",
+        "(ctl.renderStatus.state === 'showing' || (full.map && full.map.hosted === 'night'))) || barAlone());");
+    text = once(text, 'x.warn || x.hot || x.kind === "tyrewarn"',
+        'x.warn || x.hot || x.kind === "tyrewarn" || x.label === "KM/H" || x.label === "MPH"');
+    // The donor's slow tick can skip a second when there is no active map.
+    // Check an active lease on the regular 200 ms tick in that case as well.
+    text = once(text, '&& !full.map && !(panelOn() && panelKinds().some(',
+        '&& !full.map && !(keeperExtras && keeperExtras.night && keeperExtras.night()) && !(panelOn() && panelKinds().some(');
+    const panel = '    const toPanel = () => {\n        toFull();';
+    return once(text, panel, [
+        panel,
+        '        if (keeperExtras && keeperExtras.nightFeedback && keeperExtras.night()) {',
+        '            const m = full.map;',
+        "            keeperExtras.nightFeedback(!keeperQuiet() || (m && m.cr.quarantine) ? 'warning' :",
+        "                !m || !m.cr.ready ? 'waiting' :",
+        "                !m.cr.hostLayers || !m.cr.hostHide || m.keeperHideRefused ? 'unsupported' :",
+        "                m.hosted === 'night' && m.keeperMapHidden ? 'map' : 'quiet');",
+        '        }'
+    ].join('\n'));
+}
+
+// A host request can be refused, or lose priority to another app. Only the
+// renderer's host event confirms that the producer has been hidden. Never
+// cover the panel or hide a different client's graphics to force a result.
+function withHostFeedback(text) {
+    text = once(text, "        this.cr.on('ready', () => this._draw());", [
+        "        this.cr.on('host', (target, ev) => {",
+        "            if (target === 'map') this.keeperMapHidden = this.hosted === 'night' &&",
+        "                ev.into === 'panel' && (ev.shown === 0 || ev.shown === false);",
+        '        });',
+        "        this.cr.on('refused', op => {",
+        "            if (op === 'host' && this.hosted === 'night') this.keeperHideRefused = true;",
+        '        });',
+        "        this.cr.on('disconnected', () => { this.keeperMapHidden = false; });",
+        "        this.cr.on('ready', () => {",
+        '            if (this.keeperHideRefused) this.hosted = null;',
+        '            this.keeperHideRefused = false;',
+        '            this._draw();',
+        '        });'
+    ].join('\n'));
+    // Restore the ordinary host after a refusal instead of caching an
+    // imaginary hidden host until the end of the session.
+    text = once(text, "        const hostMode = cam ? 'cam' : quiet && this.cr.ready",
+        "        if (!w.keeperNight) this.keeperHideRefused = false;\n" +
+        "        const hostMode = cam ? 'cam' : quiet && !this.keeperHideRefused && this.cr.ready");
+    text = once(text, '            this.hosted = hostMode;',
+        "            if (hostMode !== 'night') this.keeperMapHidden = false;\n            this.hosted = hostMode;");
+    text = once(text, "            this.cr.host('panel',", "            const accepted = this.cr.host('panel',");
+    const end = "hostMode === 'night' ? {shown:false,hide:true} : {}));";
+    return once(text, end, end + "\n            if (hostMode === 'night' && accepted === false) this.keeperHideRefused = true;");
+}
+
 function hash(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function build(name, original, version) {
     const hashes = hashesFor(version);
     if (!hashes || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
     const text = original.toString('utf8');
-    const next = name === 'app.js' ? nightApp(withRegen(transformApp(text))) : nightMap(transformMap(text));
+    const next = name === 'app.js' ? withNightFeedback(nightApp(withRegen(transformApp(text)))) :
+        withHostFeedback(nightMap(transformMap(text)));
     new vm.Script(next, { filename: name });
     return Buffer.from(next, 'utf8');
 }

@@ -1,7 +1,7 @@
 'use strict';
 
 // Offline, using actual Cluster Functions archives. Pass unpacked release
-// directories if they are not under work/. No application code is executed.
+// directories if they are not under work/. Only isolated hook functions run.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -50,6 +50,32 @@ function run(release) {
             more:Object.assign({},env.more,{[k]:()=>[true,true,130,['FL']][i]})
         }))
     ]) assert(!eligible(reason), 'night mode must yield: '+JSON.stringify(reason));
+    const panel = changed[1].toString().match(/    const toPanel = \(\) => \{[\s\S]*?\n    \};/);
+    assert(panel);
+    const frame = (map, opts = {}) => {
+        let feedback, shown;
+        const scope = Object.assign({}, env, {
+            keeperExtras:{night:()=>true,nightFeedback:s=>{feedback=s;}},
+            full:{map}, toFull:()=>{}, panelOn:()=>true, barAlone:()=>false,
+            hud:{panel:items=>{shown=items;}},
+            panelWarn:()=>[],
+            panelItems:()=>[{label:'TIME'},{label:'KM/H'},{label:'MPH'},{hot:true},{warn:true},{kind:'tyrewarn'}]
+        },opts);
+        new Function(...Object.keys(scope),quiet[0]+'\n'+panel[0]+'\ntoPanel();')(...Object.values(scope));
+        return {feedback,shown};
+    };
+    const map = {hosted:'night',cr:{ready:true,hostLayers:true,hostHide:true}};
+    assert.strictEqual(frame(null,{panelOn:()=>false}).feedback,'waiting');
+    assert.strictEqual(frame(map).feedback,'quiet');
+    map.keeperMapHidden = true;
+    assert.strictEqual(frame(map).feedback,'map');
+    assert.deepStrictEqual(frame(map).shown,[{label:'KM/H'},{label:'MPH'},{hot:true},{warn:true},{kind:'tyrewarn'}]);
+    assert.strictEqual(frame({cr:{ready:true,hostLayers:true}}).feedback,'unsupported');
+    assert.strictEqual(frame({...map,keeperHideRefused:true}).feedback,'unsupported');
+    assert.strictEqual(frame(map,{camShows:()=>true}).feedback,'warning');
+    assert.deepStrictEqual(frame(map,{panelWarn:()=>[{warn:true}]}).shown,[{warn:true}]);
+    const day = frame(map,{keeperExtras:{night:()=>false,nightFeedback:()=>assert.fail()}});
+    assert.strictEqual(day.shown[0].label,'TIME');
     const gong = input('green_light.js');
     const base = fs.realpathSync(os.tmpdir());
     const root = fs.realpathSync(fs.mkdtempSync(path.join(base, 'keeper-patch-')));
@@ -159,6 +185,16 @@ function run(release) {
         if (pkg.version === '0.10.3') {
             // Pin both historical transforms to the actual 0.6.22 output.
             const helper = require.resolve('../components/cluster-light-keeper-helper/files/cluster-patch');
+            const prev = new Function('module','require',read(helper).toString() +
+                '\nreturn [raw=>nightMap(transformMap(raw)), raw=>nightApp(withRegen(transformApp(raw)))];')(
+                    {exports:{}},require('module').createRequire(helper));
+            const installed = prev.map((build,i)=>Buffer.from(build(stock[i].toString())));
+            assert.deepStrictEqual(installed.map(patch.hash),[
+                '9ae8a038a025e65e2a50228ad750c408ceb205c82733c2cb51d5bec0464400f0',
+                '41f08177bb89712f0161261b160c5a95f0a1bcbbc41a094fdcfbed48b9b4c0f2'
+            ]);
+            install(installed);
+            expect('ready',changed);
             const old = new Function('module','require',read(helper).toString() +
                 '\nreturn [transformMap, raw=>withRegen(transformApp(raw))];')(
                     {exports:{}},require('module').createRequire(helper));
@@ -211,6 +247,17 @@ function run(release) {
         finally { fs.renameSync = rename; }
         assert.deepStrictEqual(order, ['app.js', 'full_map.js']);
         expect('off', stock);
+
+        // A Night-only install must leave card selection and diagnostic
+        // sampling off. Switching the display option off must not remove it.
+        put(settings,{nightCluster:true});
+        const onlyNight = expect('ready',changed).display;
+        assert.strictEqual(onlyNight.night,true);
+        assert.strictEqual(onlyNight.config.enabled,false);
+        put(settings,{nightCluster:true,keeperExtras:{enabled:false}});
+        expect('ready',changed);
+        put(settings,{nightCluster:false,keeperExtras:{enabled:false}});
+        expect('off',stock);
 
         // A Store reinstall resets both the original sources and profile.
         choose(pref);

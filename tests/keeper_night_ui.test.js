@@ -6,10 +6,10 @@ const path = require('path');
 const vm = require('vm');
 const {Recorder} = require('../kit/runtime/record');
 const dir = path.join(__dirname,'../apps/cluster_light_keeper');
-function load(name, deps) {
+function load(name, deps, clock=Date) {
     const mod = {exports:{}};
     const source = fs.readFileSync(path.join(dir,name+'.js'),'utf8');
-    vm.runInNewContext(source,{module:mod,__dirname:dir, require:id => {
+    vm.runInNewContext(source,{module:mod,Date:clock,__dirname:dir, require:id => {
         if (!(id in deps)) throw new Error('Unexpected dependency '+id);
         return deps[id];
     }});
@@ -33,11 +33,13 @@ async function exercise(own) {
     };
     const art = require('../kit/runtime/artwork');
     const page=load('night-page',{
-        './night-share':{publish:on=>writes.push(on)},
+        './night-share':{publish:on=>{writes.push(on);return true;},feedback:k=>k==='cluster'?'map':'dim'},
         './night-view':load('night-view',{'./kit/artwork':art}),
         './night-control':{create:()=>({
             valid:()=>true,pending:()=>started>restored,report:()=>[],clusterSkipped:()=>false,
-            start:canWrite=>new Promise(resolve=>{
+            applied:()=>[],status:()=>({}),
+            start:(canWrite,custom)=>new Promise(resolve=>{
+                assert(custom,'let Ambient Config handle the scene');
                 started++;
                 release=()=>{assert(!canWrite(),'wake cancels queued writes');resolve(true);};
             }),
@@ -45,7 +47,9 @@ async function exercise(own) {
         })}
     });
     load('main',{
-        fs:{statSync(){throw Error('offline');}},'./kit/mgu':{run:app=>app.start(ctx)},
+        fs:{statSync:()=>({size:100}),readFileSync:()=>JSON.stringify({
+            display:{phase:'ready',night:!!settings.nightCluster},ambient:{phase:'ready'}})},
+        './kit/mgu':{run:app=>app.start(ctx)},
         './interface':require(path.join(dir,'interface')), './mini-preview':{},
         './g12':art.open(dir,'g12',0x435a000), './night-page':page
     });
@@ -59,6 +63,11 @@ async function exercise(own) {
     assert.strictEqual(started,0,'favorite behavior requires opt-in');
     assert.deepStrictEqual(writes,[]);
     hit('NIGHT','');
+    assert.strictEqual(labels.BTN_NIGHT_TOGGLE,'Connect apps');
+    hit('NIGHT:activate','_TOGGLE');
+    assert.strictEqual(settings.nightCluster,true);
+    assert.strictEqual(settings.keeperExtras,undefined,'must not opt the driver into DPF cards');
+    assert.strictEqual(started,0,'setup does not blank or write');
     hit('NIGHT:shortcut','_SHORTCUT');
     hit('NIGHT:favorite','_TOGGLE');
     assert.strictEqual(settings.nightFavorite,true);
@@ -86,6 +95,49 @@ async function exercise(own) {
         onFocus('MAIN',true);tick();
         assert.strictEqual(labels.BTN_NIGHT_TOGGLE,'Activate');
     }
+    hit('NIGHT:shortcut','_SHORTCUT');
+    hit('NIGHT:disconnect','');
+    assert.strictEqual(settings.nightCluster,false);
+    assert.strictEqual(labels.BTN_NIGHT_TOGGLE,'Connect apps');
 }
-exercise(true).then(()=>exercise(false)).then(()=>console.log('Night Panel: favorite opt-in, wake, focus loss and fallback passed.'))
+async function checkFeedback() {
+    let now=1800000000000;
+    for (const [map,scene,applied,expected] of [
+        ['','',['hud','rear'],false],['quiet','stock',[],false],
+        ['warning','error',['ambient'],false],['waiting','dim',[],true],
+        ['map','',[],true],['','',['cluster'],true],['','stock',['ambient'],true]
+    ]) {
+        let sent=false,restores=0,model,drop=false;
+        const page=load('night-page',{
+            './night-share':{publish:on=>{sent=on;return true;},feedback:k=>drop?'':k==='cluster'?map:scene},
+            './night-control':{create:()=>({
+                valid:()=>true,pending:()=>false,applied:()=>applied,status:()=>({cluster:'Layout protected'}),
+                start:async()=>true,restore:async()=>{restores++;return true;}
+            })},
+            './night-view':{draw:(cv,m)=>{model=m;}}
+        },{now:()=>now}).createNightPage({settings:{get:()=>true}},()=>true,()=>{},()=>{},
+            ()=>({ambient:{phase:'ready'},display:{phase:'ready',night:true}}));
+        page.toggle();
+        assert.strictEqual(page.bar()[0],'Cancel','never start by hiding the CID');
+        now+=1250;page.tick();
+        await new Promise(resolve=>setImmediate(resolve));
+        now+=3500;page.tick();
+        assert.strictEqual(sent,expected);
+        assert.strictEqual(page.bar()[0]==='Wake',expected);
+        if (expected) {
+            if (scene==='dim'||map==='map') {
+                drop=true;
+                now+=2600;page.tick();
+                assert(!sent,'stale host acknowledgements cannot sustain a black CID');
+            } else page.toggle();
+        }
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.strictEqual(restores,1);
+        page.render({});
+        assert.strictEqual(model.heading,'Last activation');
+        if (!expected) assert.strictEqual(model.lines[0],'Night Panel stopped.');
+        assert(model.values.some(x=>x[1]==='Layout protected'));
+    }
+}
+exercise(true).then(()=>exercise(false)).then(checkFeedback).then(()=>console.log('Night Panel: opt-in, wake, fallback, confirmation gate and failed activation recovery passed.'))
     .catch(e=>{ console.error(e);process.exitCode=1; });

@@ -55,7 +55,21 @@ function legacyClusterRequest(n) {
         brightnessOffsetInstrumentPack:'HELLIGKEITSSTUFE_' + oldSuffix(n)
     };
 }
-function ambientRequest(on) {
+const menuNames=['AMBIENTEBELEUCHTUNG_AUS',
+    ...Array.from({length:12},(_,i)=>'FARBAUSWAHL_'+(i+1)), 'INDIVIDUALMODUS', 'KOPPLUNG_AN_FES'];
+function menuSlot(raw) {
+    const value=raw && raw.statusMenuAmbientePanoramicRoofInteriorLighting;
+    const n=Number.isInteger(value) ? value : menuNames.indexOf(value);
+    return n>=0 && n<menuNames.length ? n : null;
+}
+function ambientMode(raw) {
+    return flag(raw && raw.statusModeAmbientePanoramicRoofInteriorLighting,'EIN','AUS');
+}
+// Ambient Config selects a menu entry while leaving mode, hue and all
+// brightness fields untouched. Mode-only firmware uses the older on/off bit.
+function ambientRequest(value) {
+    const menu=typeof value!=='boolean';
+    if (menu && (!Number.isInteger(value) || !menuNames[value])) throw Error('Invalid ambient menu');
     return {
         controlDynamicInteriorLighting:'SIGNAL_UNBEFUELLT',
         controlDynamicAmbienteInteriorLighting:'SIGNAL_UNBEFUELLT',
@@ -64,36 +78,90 @@ function ambientRequest(on) {
         controlHueValueLayer1IndividualGroup:255,
         controlHueValueLayer2IndividualGroup:255,
         controlHueValueLayer3IndividualGroup:255,
-        controlMenuAmbientePanoramicRoofInteriorLighting:'SIGNAL_UNBEFUELLT',
-        controlModeAmbientePanoramicRoofInteriorLighting:on ? 'EIN' : 'AUS'
+        controlMenuAmbientePanoramicRoofInteriorLighting:menu ? menuNames[value] : 'SIGNAL_UNBEFUELLT',
+        controlModeAmbientePanoramicRoofInteriorLighting:menu ? 'SIGNAL_UNBEFUELLT' : value ? 'EIN' : 'AUS'
     };
 }
 const flag = (v, on, off) => v===on || v===1 ? true : v===off || v===0 ? false : null;
 const sleep = n=>new Promise(resolve=>setTimeout(resolve,n));
 
-function providers(signals) {
-    const proxies = new Map(), fields = {};
-    async function proxy(iface, id) {
+function bounded(task,ms) {
+    return new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error('Timeout')),ms);
+        Promise.resolve(task).then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});
+    });
+}
+function providers(signals,wait,log) {
+    const proxies = new Map(), fields = {}, channels=new Map();
+    // One availability subscription per provider. Keep status events as
+    // well as getters: a few firmwares notify while the getter times out.
+    async function proxy(iface,id,allowed) {
         const key = iface + '#' + id;
         if (!proxies.has(key)) {
-            const opened = signals.proxy(iface,id).then(async p => {
-                if (signals.onAvailable && p.isAvailable && !p.isAvailable()) {
-                    await new Promise(resolve=>{
-                        const timer=setTimeout(resolve,450);
-                        signals.onAvailable(p,on=>{if(on){clearTimeout(timer);resolve();}}).catch(resolve);
-                    });
+            const opened = signals.proxy(iface,id).catch(async e=>{
+                if (!allowed()) throw e;
+                await wait(180);
+                if (!allowed()) throw e;
+                return signals.proxy(iface,id);
+            }).then(async p=>{
+                const state={p,epoch:0};
+                let offered;
+                state.ready=()=>p.isAvailable ? p.isAvailable() : offered!==false;
+                if (signals.onAvailable) {
+                    try {
+                        await bounded(signals.onAvailable(p,on=>{
+                            if (!on) state.epoch++;
+                            offered=on;
+                        }),800);
+                    } catch (_) { /* p.isAvailable() is sufficient on older units. */ }
                 }
-                return p;
+                for (let i=0; allowed() && !state.ready() && i<10; i++) await wait(160);
+                return state;
             });
             proxies.set(key,opened);
         }
-        return proxies.get(key);
+        const state=await bounded(proxies.get(key),3600);
+        if (!state.ready()) throw Error('Not offered');
+        return state;
     }
-    function field(key, iface, name, decode, target, encode, property=name, id='1') {
+    async function channel(iface,id,name,allowed) {
+        const key=iface+'#'+id+'.'+name;
+        if (!channels.has(key)) channels.set(key,proxy(iface,id,allowed).then(async state=>{
+            const {p}=state;
+            let last,version=0,inflight;
+            if (allowed() && signals.on && iface!==MONITOR) {
+                try {
+                    await bounded(signals.on(p,name,value=>{
+                        last={value,epoch:state.epoch};
+                        version++;
+                    }),900);
+                } catch (_) { log(name+' using getter only'); }
+            }
+            return {
+                p,version:()=>version,ready:state.ready,latest:()=>last && last.value,
+                async read(after) {
+                    if (!state.ready()) throw Error('Not offered');
+                    const fresh=()=>version>after && last && last.epoch===state.epoch;
+                    if (fresh()) return last.value;
+                    const epoch=state.epoch;
+                    // Four lamps share the same list. Do not send four concurrent reads.
+                    if (!inflight) inflight=bounded(p.getValue(name,1800),2000)
+                        .then(v=>{inflight=null;return v;},e=>{inflight=null;throw e;});
+                    let raw;
+                    try { raw=await inflight; }
+                    catch (e) { if (!fresh()) throw e; }
+                    if (fresh()) return last.value;
+                    if (epoch!==state.epoch || !state.ready()) throw Error('Provider changed');
+                    return raw;
+                }
+            };
+        }));
+        return channels.get(key);
+    }
+    function field(key,iface,name,decode,target,encode,property=name,id='1') {
         fields[key] = {
-            target, get:()=>proxy(iface,id),
-            read:p=>p.getValue(name,700), decode,
-            write:(p,v)=>signals.set(p,property,encode(v),900)
+            target, get:allowed=>channel(iface,id,name,allowed), decode,
+            write:(p,v)=>signals.set(p,property,encode(v),2000)
         };
     }
     field('hud', KOMBI, 'statusHUDSelection', hudOffset,-10,hudRequest,'hudSelection');
@@ -104,9 +172,8 @@ function providers(signals) {
         v=>level(v && v.statusBrightnessOffsetInstrumentPack,oldSuffix),-10,legacyClusterRequest,'kombiSelection');
     fields.legacyCluster.maskOK = v=>v.statusActivationInstrumentPackBC===content32 &&
         v.statusActivationInstrumentPackContent===content16;
-    field('ambient',COMFORT,'statusAmbientLightInteriorColour',
-        v=>flag(v && v.statusModeAmbientePanoramicRoofInteriorLighting,'EIN','AUS'),false,
-        ambientRequest,'ambientLightInteriorColour');
+    field('ambient',COMFORT,'statusAmbientLightInteriorColour',ambientMode,false,ambientRequest,'ambientLightInteriorColour');
+    field('menu',COMFORT,'statusAmbientLightInteriorColour',menuSlot,0,ambientRequest,'ambientLightInteriorColour');
     field('direct', AMBIENT,'ambientLightActive',v=>typeof v==='boolean'?v:null,false,v=>v);
     for (const id of ['FondL','FondR']) {
         field(id,MONITOR,'userMonitorControl',v=>flag(v,'DISPLAY_ON','DISPLAY_OFF'),false,
@@ -119,18 +186,18 @@ function providers(signals) {
     fields.rse.visible=async p=>[1,'AVAILABLE'].includes(await p.getValue('normalModeReady',650));
     seats.forEach((position,i)=>{
         fields[position]={
-            target:false, get:()=>proxy(LAMP,'1'),
-            read:p=>p.getValue('coneStatusList',700),
+            target:false, get:allowed=>channel(LAMP,'1','coneStatusList',allowed),
             decode:list=>{
                 const c=Array.isArray(list) && list.find(l=>l && (l.position===position || l.position===i+1));
                 // Never alter courtesy mode or substitute a roof light.
                 return c ? flag(c.activeFunction,'READING_LIGHT','OFF') : null;
             },
-            write:(p,enable)=>signals.call(p,'setReadingLight',{position,enable},900)
+            write:(p,enable)=>signals.call(p,'setReadingLight',{position,enable},2000)
         };
     });
     function close() {
-        for (const task of proxies.values()) task.then(p=>p.shutdown && p.shutdown()).catch(()=>{});
+        for (const task of proxies.values()) task.then(({p})=>p.shutdown && p.shutdown()).catch(()=>{});
+        channels.clear();
         proxies.clear();
     }
     return {fields,close};
@@ -152,27 +219,34 @@ function journal(dir) {
     };
 }
 function create(ctx, options={}) {
-    const {fields,close}=providers(ctx.signals);
     const store=options.store || journal(ctx.dataDir), wait=options.wait || sleep;
-    const saved={};
-    const confirmed=new Set();
-    let skipped=false;
-    function report() {
-        const groups=[];
-        if (confirmed.has('hud')) groups.push('HUD');
-        if (confirmed.has('cluster') || confirmed.has('legacyCluster')) groups.push('Cluster');
-        if (confirmed.has('ambient') || confirmed.has('direct')) groups.push('Ambient');
-        if (seats.some(k=>confirmed.has(k))) groups.push('Reading lights');
-        if (['FondL','FondR','rse'].some(k=>confirmed.has(k))) groups.push('Rear display');
-        return groups;
-    }
     const log=s=>ctx.log && ctx.log.warn('Night Panel: '+s);
+    const {fields,close}=providers(ctx.signals,wait,log);
+    const saved={};
+    const names={hud:'HUD',cluster:'Cluster',ambient:'Ambient',reading:'Reading lights',rear:'Rear display'};
+    const group=k=>seats.includes(k) ? 'reading' : ['FondL','FondR','rse'].includes(k) ? 'rear' :
+        k==='legacyCluster' ? 'cluster' : ['menu','direct'].includes(k) ? 'ambient' : k;
+    const confirmed=new Set();
+    const applied=()=>Object.keys(names).filter(k=>confirmed.has(k));
+    const report=()=>applied().map(k=>names[k]);
+    let skipped=false,results={};
+    function note(k,text) {
+        const key=group(k);
+        // Prefer actionable failures to an already-off sibling on shared rows.
+        if (!confirmed.has(key) && (!results[key] || ['No signal','Unavailable','Already off'].includes(results[key])))
+            results[key]=text;
+    }
     let valid=true;
     try {
         const values=store.load();
         if (offsets.includes(values.cluster) && offsets.includes(values.legacyCluster)) throw Error('Ambiguous cluster backup');
-        for(const k of Object.keys(fields)) if (fields[k].target===-10 ?
-            (offsets.includes(values[k]) && values[k]!==-10) : values[k]===true) saved[k]=values[k];
+        if (values.menu!==undefined) {
+            if (!Number.isInteger(values.menu) || values.menu<1 || values.menu>14 ||
+                values.ambient===true || values.direct===true) throw Error('Invalid menu backup');
+            saved.menu=values.menu;
+        }
+        for(const k of Object.keys(fields)) if (k!=='menu' && (fields[k].target===-10 ?
+            (offsets.includes(values[k]) && values[k]!==-10) : values[k]===true)) saved[k]=values[k];
     } catch (_) { valid=false;log('restore file unreadable'); }
     const pending=()=>Object.keys(saved).length>0;
     function remember(k,v) {
@@ -182,17 +256,39 @@ function create(ctx, options={}) {
         if (v==null) delete saved[k]; else saved[k]=v;
     }
 
+    // Sample fresh statuses only. A timeout is not an off/zero value; retry
+    // reads, never writes. Notifications received during the setter count.
+    async function sample(channel,accept,allowed,after=0,delays=[0,220]) {
+        for (const delay of delays) {
+            if (!allowed()) break;
+            if (delay) await wait(delay);
+            if (!allowed()) break;
+            try {
+                const raw=await channel.read(after);
+                if (allowed() && accept(raw)) return raw;
+            } catch (_) { /* a notification or the next getter may still answer */ }
+            after=channel.version();
+        }
+        return null;
+    }
+
     // Return true for a recognised value, even if the request was refused.
     // Alternate APIs must never override a known off state or an interlock.
     async function apply(k, undo, allowed) {
-        const f=fields[k];
+        let f=fields[k];
         let known=false;
         try {
-            const p=await f.get();
-            if (!allowed()) return true;
-            const raw=await f.read(p);
+            const channel=await f.get(allowed);
+            const raw=await sample(channel,v=>f.decode(v)!=null ||
+                (!undo && k==='ambient' && menuSlot(v)!=null),allowed);
+            if (!allowed()) { note(k,'Cancelled'); return true; }
+            if (raw==null) { note(k,'No signal'); return false; }
+            // Some variants retain the last colour even while switched off.
+            // Never undo a driver's off state. Use the actual slot when known.
+            if (!undo && k==='ambient' && ambientMode(raw)!==false && menuSlot(raw)!=null) {
+                k='menu'; f=fields[k];
+            }
             const now=f.decode(raw);
-            if (now == null) return false;
             known=true;
             const wanted=undo ? saved[k] : f.target;
             if (undo && now!==f.target) {
@@ -200,32 +296,63 @@ function create(ctx, options={}) {
                 remember(k,null);
                 return true;
             }
-            if (now===wanted || (!undo && f.visible && !await f.visible(p))) return true;
-            if (!allowed()) return true;
+            if (now===wanted) { note(k,wanted===-10 ? 'At minimum' : 'Already off'); return true; }
+            if (!undo && f.visible && !await f.visible(channel.p)) { note(k,'Unavailable'); return true; }
+            if (!allowed()) { note(k,'Cancelled'); return true; }
             if (f.maskOK && !f.maskOK(raw)) {
                 skipped=true;
+                note(k,'Layout protected');
                 log(k+' brightness skipped: display selection mask not neutral');
                 return true;
             }
-            if (!undo) remember(k,now);
-            try { await f.write(p,wanted); }
-            catch (_) { log(k+' request unconfirmed'); }
-            for (const delay of [120,330]) {
-                await wait(delay);
-                if (f.decode(await f.read(p))===wanted) {
-                    if (undo) remember(k,null);
-                    else confirmed.add(k);
-                    return true;
-                }
+            if (!undo) {
+                try { remember(k,now); }
+                catch (_) { note(k,'Save failed'); log(k+' backup failed'); return true; }
             }
+            // The kit serializes native calls. Check again at dispatch in
+            // case Wake or a newer user choice arrived while this was queued.
+            const p=channel.p;
+            let version=channel.version(),queued=true,dispatched=false;
+            const guarded = method=>(...args)=>{
+                const latest=channel.latest();
+                if (!queued || !allowed() || !channel.ready() || (channel.version()!==version &&
+                    (f.decode(latest)!==now || (f.maskOK && !f.maskOK(latest)) ||
+                    (k==='menu' && !undo && ambientMode(latest)===false))))
+                    throw Error('Request superseded');
+                version=channel.version();
+                dispatched=true;
+                return p[method](...args);
+            };
+            const target=p.setValue || p.callMethod ?
+                {setValue:guarded('setValue'),callMethod:guarded('callMethod')} : p;
+            try { await bounded(f.write(target,wanted),4500); }
+            catch (e) { log(k+' request unconfirmed: '+e.message); }
+            queued=false;
+            if (target!==p && !dispatched) {
+                if (!undo) remember(k,null);
+                note(k,'Cancelled');
+                return true;
+            }
+            const seen=await sample(channel,v=>f.decode(v)===wanted,allowed,version,[140,350]);
+            if (!allowed()) { note(k,'Cancelled'); return true; }
+            if (seen!==null) {
+                if (undo) remember(k,null);
+                else {
+                    confirmed.add(group(k));
+                    results[group(k)]=wanted===-10 ? 'Minimum' : 'Off';
+                }
+                return true;
+            }
+            note(k,'No readback');
             log(k+' readback pending');
-        } catch (_) { log(k+' unavailable'); }
+        } catch (e) { note(k,'No signal'); log(k+' unavailable: '+e.message); }
         return known;
     }
 
-    async function start(allowed=()=>true) {
+    async function start(allowed=()=>true,customScene=false) {
         if (!valid || pending() || !allowed()) return false;
         confirmed.clear();
+        results={};
         skipped=false;
         try {
             await Promise.all([
@@ -235,6 +362,7 @@ function create(ctx, options={}) {
                         await apply('legacyCluster',false,allowed);
                 })(),
                 (async()=>{
+                    if (customScene) return;
                     if (!await apply('ambient',false,allowed) && allowed())
                         await apply('direct',false,allowed);
                 })(),
@@ -253,6 +381,7 @@ function create(ctx, options={}) {
             return valid && !pending();
         } finally { close(); }
     }
-    return {start, restore, pending, report, clusterSkipped:()=>skipped, valid:()=>valid};
+    return {start,restore,pending,report,applied,status:()=>Object.assign({},results),
+        clusterSkipped:()=>skipped,valid:()=>valid};
 }
 module.exports={create};

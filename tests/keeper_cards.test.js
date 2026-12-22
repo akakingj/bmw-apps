@@ -3,7 +3,33 @@ const assert = require('assert');
 const cards = require('../components/cluster-light-keeper-helper/files/cluster-cards');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const H = 'keeperHealth', D = 'keeperDpf';
+function nightOnly() {
+    let now = 1800000000000, lease = now, failed = false;
+    const calls = [];
+    const c = cards.create({
+        clock: () => now, settings: () => ({enabled:false, health:true, dpf:true}),
+        readNight: () => { if (failed) throw Error('unreadable'); return lease; },
+        ackNight: (...args) => { calls.push(args); if (args[2] === 'warning') throw Error('read only'); }
+    });
+    assert.strictEqual(c.night(),true);
+    assert.strictEqual(c.layout(),null);
+    assert.deepStrictEqual(c.pages(),[]);
+    assert.strictEqual(c.widget(D,{},()=>true),null);
+    c.nightFeedback('waiting');
+    assert.deepStrictEqual(calls,[['cluster',lease,'waiting',now]]);
+    now += 200; c.nightFeedback('waiting');
+    assert.strictEqual(calls.length,1);
+    now += 200; c.nightFeedback('map');
+    assert.deepStrictEqual(calls[1],['cluster',lease,'map',now]);
+    now += 100; lease = now; c.nightFeedback('warning');
+    assert.deepStrictEqual(calls[2],['cluster',lease,'warning',now]);
+    now += 700; failed = true; c.nightFeedback('map');
+    assert.strictEqual(c.night(),false);
+    now -= 500; failed = false; lease = 0; c.nightFeedback('quiet');
+    assert.strictEqual(calls.length,3,'no feedback after loss or cancellation');
+}
 async function run() {
+    nightOnly();
     let now = 0, shown = true, rpm, forwarded = 0, release, active;
     const diag = {available: true}, calls = [];
     const cfg = {enabled: true, health: true, dpf: true};

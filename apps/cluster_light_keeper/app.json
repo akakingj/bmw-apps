@@ -1,11 +1,11 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "Night Panel with cluster dimming, map hiding and a favorite shortcut, G12 rear controls, green-light gong, DPF alerts and vehicle power.",
-  "version": "0.6.23",
+  "description": "Night Panel with cluster and ambient lighting feedback, G12 rear controls, green-light gong, DPF alerts and vehicle power.",
+  "version": "0.6.24",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.23"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.24"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -41,7 +41,7 @@
     },
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
       "_instances": "1",
-      "statusAmbientLightInteriorColour": "r",
+      "statusAmbientLightInteriorColour": "rs",
       "ambientLightInteriorColour": "w",
       "seatAdjustmentPS": "w",
       "seatAdjustmentDRR": "w",
@@ -80,11 +80,11 @@
     },
     "de.bmw.infotainment.KombiIF": {
       "_instances": "1",
-      "statusHUDSelection": "r",
+      "statusHUDSelection": "rs",
       "hudSelection": "w",
-      "statusConfigurationKombi5": "r",
+      "statusConfigurationKombi5": "rs",
       "operationConfigKombi": "w",
-      "statusKombiSelection": "r",
+      "statusKombiSelection": "rs",
       "kombiSelection": "w",
       "_optional": "Night Panel: cluster and active HUD brightness offsets"
     },
@@ -97,7 +97,7 @@
     },
     "de.bmw.body.interiorillumination.AmbientLight": {
       "_instances": "1",
-      "ambientLightActive": "rw",
+      "ambientLightActive": "rws",
       "_optional": "Night Panel: alternative ambient lighting provider"
     },
     "de.bmw.body.interiorillumination.flexlight.FlexLight": {

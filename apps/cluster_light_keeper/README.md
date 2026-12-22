@@ -1,24 +1,24 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.23** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.24** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.23** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.24** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
 
 ## Night Panel
 
-**Night Panel – cluster update**
+**Night Panel – one-time setup**
 
-1. Update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.23**. In **Cockpit Tools → Display**, set **Cluster display** to **On**. Wait for **Ready**, then restart **Cluster Functions** once to load the updated display code, even if it was already enabled.
-2. In Cluster Functions, enable **Fullscreen map**. In BMW's instrument cluster settings choose **Central display area → Map view**. Start with the phone map showing on the cluster. Leave your preferred speed units enabled.
-3. Open **Cockpit Tools → Night Panel → Activate** or press your saved favorite. Press again or tap the black screen to return. Your existing shortcut setting is retained.
+1. Update both packages. Open **Cockpit Tools → Night Panel → Connect apps**. This opts in to reversible changes to the matching Cluster Functions and Ambient Config files. It does not enable display cards. Wait up to 40 seconds for **Ready** for each installed app.
+2. **Restart Cluster Functions and Ambient Config once after Ready** so their running code picks up the changes. Ready is a file check only. If the check stays pending, verify that the Store installed the matching background check.
+3. For map hiding, turn on **Fullscreen map** in Cluster Functions, select **Central display area → Map view** in BMW’s cluster settings and start a phone map. Keep speed visible. For a first check while parked, have the custom lighting scene and the phone map visible.
+4. Choose **Activate** or press the saved favorite. The center screen goes black only after at least one of the following: the renderer reports the map hidden, the BMW cluster brightness setting reads back minimum, Ambient Config acknowledges a zero-brightness scene, or BMW confirms switching off the original lighting. The HUD or rear displays alone cannot trigger blackout.
+5. Tap the black screen, press the dial or use the favorite again to return. **Last activation** reports the results separately. A failure also brings back the results automatically and requests restoration. On the fallback bar choose **Wake**. Leaving the app or losing focus also requests restoration.
 
-On supported renderers this hides the hosted phone map. It also removes normal media, trip and power cards, route summary, corner readings and the optional info bar. The HUD stays independent. Cameras, Check Control, high temperatures, low tyres and green-light alerts take priority. BMW's own dials, telltales and bottom strip remain visible. There is no black overlay across the factory panel. A missing or older renderer may leave the map visible, and the app cannot blank BMW's own navigation map.
+- **Cluster Functions**: Map hidden refers to the hosted phone map only. An idle feed, a call or a protected view may leave it visible. Camera views, Check Control, high temperatures, low tyres, speed and green-light alerts take priority. BMW dials, telltales and BMW navigation are not covered. The separate −10 brightness request is skipped if the existing display layout cannot be preserved (**Layout protected**).
+- **Ambient Config 2.8.24** (`ambient_config2`): its own dimmer temporarily sets custom scenes to zero, while keeping warning effects and BMW-controlled lamps separate. **Scene at zero** is feedback from the app, not an optical reading. Original BMW colours use the vehicle settings with readback, saving the previous selection. If the integration is waiting for a restart, start Ambient Config again. Unknown or modified donor builds are skipped.
+- **Disconnect**: Night Panel → Shortcut → Disconnect apps, wait for the background check, then restart both apps. The exact original Ambient Config control file is restored. The optional Display settings are independent; if enabled, they retain the Cluster Functions integration.
 
-The app requests the minimum **−10** cluster offset only if it can read the original setting and preserve the display configuration. Look for **Cluster** in the confirmation after wake. If the screen says dimming was skipped, the configuration was not changed. Brightness and map hiding are independent. If interrupted, the graphics signal times out; use **Restore** for any outstanding brightness or cabin changes.
-
-Tested offline with Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 and 0.10.3. Physical brightness and actual renderer behavior still need an in-car check.
-
-You can also press the iDrive dial to return. On the native fallback bar, select **Wake**. Leaving the app or losing focus also requests restoration.
+Offline tests cover Ambient Config 2.8.24 and Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 and 0.10.3. Physical brightness and actual renderer behavior still need an in-car check.
 
 **Physical shortcut (optional, off by default)**
 
@@ -157,11 +157,11 @@ The G12 main battery reading uses negative current for charging and positive for
 
 The DPF page uses the engine's regeneration status when fresh D83 readings are available from the alert monitor. Otherwise it can infer activity from high temperature and falling measured soot. The next distance and driving time are estimates based on previous intervals and driving data.
 
-**Restore before uninstalling:** turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing Cockpit Tools settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
+**Restore before uninstalling:** disconnect Night Panel as described above, then turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing Cockpit Tools settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
 
 ### DPF alerts
 
-1. Update both Cockpit Tools packages to **0.6.23**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both Cockpit Tools packages to **0.6.24**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **Cockpit Tools → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Cockpit Tools and DPF Monitor.
 
