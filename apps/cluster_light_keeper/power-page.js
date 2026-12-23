@@ -39,13 +39,39 @@ function parkedCar(cv) {
     if (!g12(cv,'park',1028,222)) sedan(cv,1068,245);
 }
 
+function serviceResults(cv,report) {
+    const labels = require('./dns-client').labels;
+    function section(y,title,port,s) {
+        cv.text(title,994,y+44,36,T.text);
+        cv.text('TCP '+port,1558,y+42,26,T.dim,UI.RIGHT);
+        UI.rule(cv,994,y+58,564);
+        function line(name,code,offset) {
+            cv.text(name,994,y+offset,28,T.dim);
+            const ok = code === 'ok';
+            const value = ok && name === 'Server' ? 'Reachable' : labels[code];
+            UI.fit(cv,value,1558,y+offset,29,342,ok ? T.green : code==='skipped' ? T.dim : T.amber,UI.RIGHT);
+        }
+        line('BMW DNS',s.remote,93);
+        line('Local DNS',s.loopback,132);
+        line('iDrive lookup',s.system,171);
+        line('Server',s.tcp,210);
+    }
+    section(0,'Weather',5590,report.weather);
+    section(234,'RTTI',5560,report.rtti);
+    UI.rule(cv,994,463,564);
+    UI.fit(cv,'Connection test only. Live data not verified.',994,500,25,564,T.dim);
+}
+
 // The landing screen is a choice, not a pre-flight checklist. It makes no
 // reads; only an explicit selection starts monitoring or the parked check.
 function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns) {
-    parkedCar(cv);
-    cv.text(expired ? 'Check expired' : 'Before shutdown', 1002, 65, 40, expired ? T.amber : T.text);
-    UI.lines(cv, 'Select Park, apply the parking brake and switch off the engine.', 1002, 121, 33, 555, T.text);
-    cv.text('You will be asked to confirm.',1002,211,30,T.dim);
+    if (dns.report) serviceResults(cv,dns.report);
+    else {
+        parkedCar(cv);
+        cv.text(expired ? 'Check expired' : 'Before shutdown', 1002, 65, 40, expired ? T.amber : T.text);
+        UI.lines(cv, 'Select Park, apply the parking brake and switch off the engine.', 1002, 121, 33, 555, T.text);
+        cv.text('You will be asked to confirm.',1002,211,30,T.dim);
+    }
 
     cv.gradientRect(346,0,609,520,[[0,'#1c1e22'],[0.55,'#1b1e22'],[1,T.bg]]);
     function choice(y, title, caption, key, run) {
@@ -68,7 +94,7 @@ function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns) 
     choice(130,'Prepare shutdown','Check the parked vehicle','CHECK',check);
     if (dns.busy || enabled) {
         cv.text('ConnectedDrive',378,315,34,T.text);
-        const progress = dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking BMW DNS…';
+        const progress = dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking Weather and RTTI…';
         UI.fit(cv,dns.busy ? progress : dns.message || 'Weather and real-time traffic',
             378,358,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
         if (!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,378,394,27,546,T.dim);
@@ -217,7 +243,7 @@ function createPowerPage(ctx, visible, redraw) {
 
     const dns = { busy:null };
     function clearDns() {
-        Object.assign(dns, {issue:null, message:'', mobile:'', ok:false});
+        Object.assign(dns, {issue:null, message:'', mobile:'', ok:false, report:null});
     }
     async function runDns(action) {
         const ticket = session, issue = dns.issue;
@@ -226,15 +252,20 @@ function createPowerPage(ctx, visible, redraw) {
         update();
         try {
             const client = require('./dns-client');
-            const [result, mobile] = await Promise.all([
+            const [reply, mobile] = await Promise.all([
                 client.request(action, action === 'fix' ? issue : null), client.mobile(ctx.signals)
             ]);
             if (ticket !== session || !visible()) return;
+            const report = typeof reply === 'object' ? reply : null;
+            const result = report ? report.result : reply;
+            dns.report = report;
             if (action === 'check' && client.repairable(result)) dns.issue = result;
             dns.mobile = mobile;
-            dns.message = client.results[result];
-            dns.ok = result === 'fixed' || result === 'healthy';
-            log.info('ConnectedDrive DNS ' + action + ': ' + result + '; ' + mobile);
+            dns.message = report ? client.summary(report) : client.results[result];
+            dns.ok = report ? [report.weather,report.rtti].every(s=>
+                s.remote==='ok' && s.loopback==='ok' && s.system==='ok' && s.tcp==='ok') && result==='healthy' :
+                result === 'fixed' || result === 'healthy';
+            log.info('ConnectedDrive DNS ' + action + ': ' + (report ? JSON.stringify(report) : result) + '; ' + mobile);
         } catch (_) {
             if (ticket === session && visible())
                 dns.message = action === 'check' ? 'DNS check unavailable.' : 'Repair not verified. Check again.';

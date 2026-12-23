@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.24** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.25** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.24** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.25** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
 
 ## Night Panel
 
@@ -67,18 +67,18 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 
 ### Weather and traffic
 
-1. Choose **Vehicle power → Check DNS**. The check reports the DNS result and BMW mobile data status without changing settings.
-2. **Fix DNS** appears only for a recognized AdGuard override, a missing BMW DNS server or both. Select it to recheck and repair the reported problem for this session. If the problem has changed, run **Check DNS** again.
+Choose **Vehicle power → Check DNS**. The right panel shows separate results for Weather and RTTI. A check takes up to about 11 seconds and does not change settings. The mobile connection shown in the middle comes from the BMW modem. LTE alone does not confirm service access.
 
-After updating both packages, restart iDrive if the Store asks. Allow about a minute for the background check to connect.
+![Weather timeout with RTTI reachable, simulated](../../docs/cockpit-0625/power-dns-services.png)
 
-![Example DNS findings before a repair, simulated](../../docs/cockpit-0620/power-dns-problems.png)
+- **BMW DNS** asks the modem-side resolver directly. A missing link, unexpected modem IP, DNS refusal, timeout, unreachable server and missing answer are reported separately.
+- **Local DNS** checks the iDrive resolver. A cached answer can still work when BMW DNS fails. Both DNS checks retry once if either fails.
+- **iDrive lookup** checks whether the system can resolve the hostname. **Server** then attempts one IPv4 TCP connection to that address on the provisioned port (Weather 5590, RTTI 5560). No application data is sent. **Reachable** does not verify login, subscriptions or fresh data. A timeout can reflect local routing or filtering as well as a remote issue.
+- **Not tested** means the prerequisite was missing. The system lookup and connection are skipped on unrecognized DNS configurations or a known override. Failed lookups skip the corresponding connection. Each tap logs the results without resolved addresses.
 
-- **BMW DNS works**: the BMW service name resolved. No change was made.
-- **BMW DNS restored**: the head unit resolved the BMW service name after a temporary repair. Reopen Weather and Traffic info to check for fresh data. DNS alone cannot verify either service.
-- **Local DNS works. BMW path unverified**: iDrive can resolve the service name, but the direct check did not succeed. No change was made.
-- A missing link, unexpected modem address, refusal, unreachable server, timeout or no address stops the repair. A failed check is retried once. The result describes the final attempt.
-- **BMW mobile data** reports the BMW device status at the time of the check. If iDrive only reports a customer device or the signal is missing, it says **unknown**. This readout is independent of the DNS check.
+**Fix DNS** is a separate action. It appears only for the existing verified repair cases: the known AdGuard override, an empty BMW resolver list or both. It rechecks the issue first. A failed connection alone never offers a repair. After a repair, tap **Check DNS** again and check for fresh Weather and traffic data in iDrive.
+
+Update both packages. Restart iDrive if the Store asks and allow about a minute for the background check to connect.
 
 This G12 repair checks the observed BMW telematics interface and server. It can supply the known BMW upstream when the runtime resolver list is empty, or temporarily cover the specific two-server AdGuard override with the BMW loopback setting. It never remounts the system partition writable, edits home router settings or restarts services. A reboot or lease update can end the repair. If verification fails it attempts to roll back only its own changes.
 
@@ -161,7 +161,7 @@ The DPF page uses the engine's regeneration status when fresh D83 readings are a
 
 ### DPF alerts
 
-1. Update both Cockpit Tools packages to **0.6.24**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both Cockpit Tools packages to **0.6.25**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **Cockpit Tools → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Cockpit Tools and DPF Monitor.
 

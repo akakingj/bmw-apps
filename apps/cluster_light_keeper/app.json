@@ -2,10 +2,10 @@
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
   "description": "Night Panel with cluster and ambient lighting feedback, G12 rear controls, green-light gong, DPF alerts and vehicle power.",
-  "version": "0.6.24",
+  "version": "0.6.25",
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.24"},
+  "requires": {"mgu-cluster-light-keeper": "0.6.25"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",

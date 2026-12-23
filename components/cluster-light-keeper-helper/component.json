@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.6.24",
+  "version": "0.6.25",
   "title": "Cockpit Tools background check",
   "description": "Night Panel support for Cluster Functions and Ambient Config, camera colours, POC cue, instrument cards and DPF alerts",
   "mguHmi": ["ID7"],

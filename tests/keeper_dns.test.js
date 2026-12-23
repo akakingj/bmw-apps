@@ -28,6 +28,17 @@ async function replay(system,lease,options={}) {
     const files = { [SYS]:system, [LEASE]:lease };
     let overlay=false, original, changes=0, checks=0;
     const mocks = {
+        net:{isIPv4:require('net').isIPv4,createConnection({host,port}){
+            const socket=new EventEmitter();
+            socket.destroy=()=>{socket.closed=true;};
+            options.connections.push({host,port,socket});
+            setImmediate(()=>{
+                const code=options.tcp && options.tcp[port];
+                if (code) socket.emit('error',{code});
+                else socket.emit('connect');
+            });
+            return socket;
+        }},
         './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.24',uid:42})},
         fs:{
             constants:fs.constants,
@@ -59,6 +70,7 @@ async function replay(system,lease,options={}) {
             resolve4(host,cb) {
                 checks++;
                 if (this.server==='160.48.199.226') {
+                    if(options.weatherOnly && host!=='cdp.prod.cd-emea.bmw') return cb(null,['192.0.2.8']);
                     const code = options.transient && checks===1 ? 'ETIMEOUT' : options.down;
                     return cb(code ? {code} : null,['192.0.2.7']);
                 }
@@ -67,7 +79,11 @@ async function replay(system,lease,options={}) {
                 cb({code:'EREFUSED'});
             }
         }},
-        child_process:{execFileSync(tool,args) {
+        child_process:{execFile(exe,args,opts,cb) {
+            const weather=args[2]==='cdp.prod.cd-emea.bmw';
+            if (!weather) assert.strictEqual(args[2],'rtti.prod.cd-emea.bmw.cloud');
+            cb(null,weather ? options.weatherIP || '192.0.2.7' : options.rttiIP || '192.0.2.8');
+        },execFileSync(tool,args) {
             assert.strictEqual(args[args.length-1],SYS);
             if(tool==='/bin/mount') {
                 assert.deepStrictEqual(Array.from(args.slice(0,2)),['-o','bind']);
@@ -100,7 +116,7 @@ async function replay(system,lease,options={}) {
     return [result,files[SYS],files[LEASE],changes,checks];
 }
 
-async function client(issue) {
+async function client(issue,report) {
     const socket=new EventEmitter();
     let sent;
     socket.destroy=()=>{};
@@ -113,8 +129,14 @@ async function client(issue) {
     assert.strictEqual(await mod.exports.request('fix','refused'),'failed');
     const reply=issue ? mod.exports.request('fix',issue) : mod.exports.request();
     socket.emit('connect');
-    assert(sent.startsWith(issue ? 'fix '+issue+' ' : 'check '));
+    assert(sent.startsWith(issue ? 'fix '+issue+' ' : 'services '));
     assert(validRequest(sent,Date.now()));
+    if (report) {
+        const text=JSON.stringify(report);
+        socket.emit('data',text.slice(0,40));
+        socket.emit('data',text.slice(40)+'\n');
+        return reply;
+    }
     socket.emit('data','off');
     socket.emit('data','line\n');
     assert.strictEqual(await reply,'offline');
@@ -122,6 +144,46 @@ async function client(issue) {
 
 (async()=>{
     await client();
+    assert(!validRequest('services '+now+'\
+',now,'0.6.24'));
+    assert(!validRequest('services 1.2.3.4 '+now+'\
+',now));
+    async function check(options={},system=LOCAL,lease=BMW) {
+        const connections=[];
+        const [result,conf,upstream,changes]=await replay(system,lease,
+            Object.assign({version:'0.6.25',command:'services',connections},options));
+        assert.deepStrictEqual([conf,upstream,changes],[system,lease,0]);
+        const report=JSON.parse(result);
+        assert(!result.includes('192.0.2.'));
+        assert(connections.every(c=>c.socket.closed));
+        assert.strictEqual(JSON.stringify(await client(null,report)),result);
+        return {report,connections:connections.map(c=>[c.host,c.port]).sort()};
+    }
+    const mixed=await check({down:'EREFUSED',weatherOnly:true,tcp:{5590:'ETIMEDOUT'}});
+    assert.deepStrictEqual(mixed.connections,[['192.0.2.7',5590],['192.0.2.8',5560]]);
+    assert.deepStrictEqual(mixed.report.weather,{remote:'refused',loopback:'ok',system:'ok',tcp:'timeout'});
+    assert.deepStrictEqual(mixed.report.rtti,{remote:'ok',loopback:'ok',system:'ok',tcp:'ok'});
+    assert.strictEqual(mixed.report.result,'localonly');
+    const one=await check({rttiIP:'EAI_AGAIN',tcp:{5590:'ECONNREFUSED'}});
+    assert.deepStrictEqual(one.connections,[['192.0.2.7',5590]]);
+    assert.strictEqual(one.report.rtti.system,'temporary');
+    assert.strictEqual(one.report.rtti.tcp,'skipped');
+    assert.strictEqual(one.report.weather.tcp,'connrefused');
+    assert.strictEqual(await client(null,{weather:{},result:'override'}),'failed');
+    const bad=await check({},BAD,'\
+');
+    assert.strictEqual(bad.report.result,'both');
+    assert.deepStrictEqual(bad.connections,[]);
+    const restricted=await check({weatherIP:'127.0.0.1',rttiIP:'192.168.1.1'});
+    assert.deepStrictEqual(restricted.connections,[]);
+    for (const [options,code] of [[{noLink:true},'nolink'],[{address:'192.0.2.2'},'address'],
+        [{down:'ETIMEOUT'},'timeout'],[{down:'EHOSTUNREACH'},'unreachable'],[{down:'ESERVFAIL'},'servfail'],
+        [{down:'ENODATA'},'noanswer'],[{down:'ECONNREFUSED'},'connrefused']]) {
+        const {report}=await check(options);
+        assert.strictEqual(report.weather.remote,code);
+        assert.strictEqual(report.rtti.remote,code);
+        assert.strictEqual(report.weather.tcp,'ok');
+    }
     for (const issue of ['override','missing','both']) await client(issue);
     const {mobile,modemLabel}=require('../apps/cluster_light_keeper/dns-client');
     let closed=false;
@@ -165,5 +227,5 @@ async function client(issue) {
     assert.deepStrictEqual(await replay(LOCAL,other),['local',LOCAL,other,0,4]);
     assert.deepStrictEqual(await replay(LOCAL,'\n',{command:'fix missing',race:true}),['uncertain',LOCAL,other,1,7]);
     assert.strictEqual(await repair({busy:()=>true}),'busy');
-    console.log('ConnectedDrive: client, healthy, override, empty lease, offline, rollback and concurrent changes passed.');
+    console.log('ConnectedDrive: separate Weather/RTTI DNS and TCP, protocol, offline, repairs and rollback passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

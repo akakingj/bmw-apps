@@ -69,7 +69,11 @@ async function simulate(own) {
             image(id, cv) { frame = cv; }
         },
         loop(id, fps, fn) { tick = fn; },
-        canvas(w, h) { const cv = new Recorder(w, h); cv.own = renderer; return cv; }
+        canvas(w, h) { const cv = new Recorder(w, h);
+            cv.own = renderer;
+            cv.labels=[];
+            cv.text=(...args)=>{cv.labels.push(args[0]);return Recorder.prototype.text.apply(cv,args);};
+            return cv; }
     };
     const mocks = Object.assign({}, imports, {
         fs: {statSync() { throw Error('Cluster Functions not installed'); }},
@@ -161,6 +165,18 @@ async function simulate(own) {
         assert.strictEqual(shown.BTN_DNS_FIX,canFix);
     }
     preview('dns-failure');
+    const reportIndex=requests.length;
+    const runReport=click('DNS');
+    requests[reportIndex].resolve({result:'localonly',
+        weather:{remote:'refused',loopback:'ok',system:'ok',tcp:'timeout'},
+        rtti:{remote:'ok',loopback:'ok',system:'ok',tcp:'ok'}});
+    await runReport;
+    const words=frame.labels.join(' ');
+    assert(words.includes('Weather: Timed out. RTTI reachable.'));
+    for (const word of ['Weather','RTTI','DNS refused','Timed out','Reachable','connected','TCP 5590','TCP 5560'])
+        assert(words.includes(word),word);
+    assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX);
+    preview('dns-services');
     const stale = requests.length;
     const checking = click('DNS');
     events.focus('MAIN',false);
