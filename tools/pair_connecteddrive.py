@@ -25,7 +25,7 @@ if (action==='remove') {
 }
 const keeper=require(home+'/current/keeper.js');
 const pkg=keeper.keeperPackage(keeper.locations('/var/opt'));
-if (!pkg || pkg.version!=='0.6.26' || !fs.existsSync(home+'/current/network-history.js'))
+if (!pkg || pkg.version!=='0.7.0' || !fs.existsSync(home+'/current/network-history.js'))
     throw Error('Update both Cockpit Tools packages first');
 if (action==='check') process.exit(0);
 if (action!=='install') process.exit(1);

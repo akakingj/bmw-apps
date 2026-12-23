@@ -20,6 +20,7 @@ async function exercise(own) {
     let tick,frame,onFocus,touch,bookmark,layout,release,started=0,restored=0;
     const settings={}, buttons={}, labels={}, writes=[];
     const ctx = {
+        spec:{config:{nightPanel:true}}, // Exercise the dormant module without enabling it in production.
         app:{on(){}},
         ui:{
             isVisible:()=>true, hasFocus:()=>true, onVisible(){}, onFocus(fn){onFocus=fn;},
@@ -51,7 +52,7 @@ async function exercise(own) {
             display:{phase:'ready',night:!!settings.nightCluster},ambient:{phase:'ready'}})},
         './kit/mgu':{run:app=>app.start(ctx)},
         './interface':require(path.join(dir,'interface')), './mini-preview':{},
-        './g12':art.open(dir,'g12',0x435a000), './night-page':page
+        ...require('./keeper_home_fixture'), './night-page':page
     });
     const hit=(key,button)=>{
         if (own) frame.targets.find(t=>t.key===key).run();
@@ -62,7 +63,7 @@ async function exercise(own) {
     bookmark();tick();
     assert.strictEqual(started,0,'favorite behavior requires opt-in');
     assert.deepStrictEqual(writes,[]);
-    hit('NIGHT','');
+    buttons.BTN_NIGHT();tick();
     assert.strictEqual(labels.BTN_NIGHT_TOGGLE,'Connect apps');
     hit('NIGHT:activate','_TOGGLE');
     assert.strictEqual(settings.nightCluster,true);

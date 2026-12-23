@@ -82,7 +82,7 @@ function heat(cv,x,y,ink) {
     cv.line(x-24,y+22,x+24,y+22,3,ink);
 }
 
-function createRearPage(ctx, visible, redraw) {
+function createRearPage(ctx, visible, redraw, home) {
     let page = 0, selected = 0, part = 0, side = 'right';
     let actions = [], holds = [], hold = null, active = false;
     let message = '', error = false, hint = '', generation = 0;
@@ -134,7 +134,10 @@ function createRearPage(ctx, visible, redraw) {
         hold = null;
         return run('Seat stop', () => rear.stopSeatMovement());
     }
+    let direct=false;
+    function open(index){direct=index>0;if(direct)navigate(index);}
     function navigate(index) {
+        if (index===0 && direct && home && usable()) return home();
         if (!usable() || index < 0 || index >= pages.length) return;
         if (page === 2) rear.stopSeatMovement().catch(report);
         if (page === 7) rear.cancelLighting();
@@ -566,7 +569,7 @@ function createRearPage(ctx, visible, redraw) {
             }
             if(i) cv.fillRect(x,15,1,44,'#70757d83');
             else UI.arrow(cv,31,37,'left',T.text);
-            cv.text(name,x+width/2+(i?0:12),48,i?31:34,i?T.text:T.orange,MID);
+            cv.text(i===0 && direct && home?'Cockpit Tools':name,x+width/2+(i?0:12),48,i?31:34,i?T.text:T.orange,MID);
             if (cv.own) target(cv,'page'+i,x,0,width,74,()=>navigate(i));
         });
         [overview,climate,seats,massage,seatClimate,shades,screens,lighting][page](cv,rear.state);
@@ -589,7 +592,7 @@ function createRearPage(ctx, visible, redraw) {
             redraw();
         }
     }
-    return {render, native, onTouch, setActive, reset, section:()=>page};
+    return {render, native, onTouch, setActive, reset, open, section:()=>page};
 }
 
 module.exports={createRearPage};

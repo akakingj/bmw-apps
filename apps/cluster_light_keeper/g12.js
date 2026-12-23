@@ -1,4 +1,6 @@
 'use strict';
 
 // One shared cache and renderer ID range for all Cockpit Tools pages.
-module.exports = require('./kit/artwork').open(__dirname, 'g12', 0x435a000);
+const art = require('./kit/artwork');
+module.exports = art.open(__dirname, 'g12', 0x435a000);
+module.exports.tour = art.open(__dirname, 'tour', 0x435b000);

@@ -71,7 +71,7 @@ async function simulate(own) {
         async setActive(on) {live=on;}
     }
     const imports = {
-        './g12': require('../kit/runtime/artwork').open(root,'g12',0x435a000),
+        ...require('./keeper_home_fixture'),
         './kit/mgu':{run:app=>app.start(ctx)}, './interface':require(root+'/interface'),
         './kit/canvas':require('../kit/runtime/canvas'),
         './kit/pack':require('../kit/runtime/pack'), './kit/record':require('../kit/runtime/record'),
@@ -113,6 +113,16 @@ async function simulate(own) {
     const loungeCalls=()=>calls.filter(([cmd])=>cmd==='loungeMode'||cmd==='forgetLounge');
     draw();
     assert(!client, 'rear services opened before navigation');
+    if(own){
+        for(const [route,title] of [['climate','Rear blower'],['seats','Lounge on'],['shades','Window shades'],['screens','Power on']]){
+            await click('HOME:'+route);
+            assert(labels.some(label=>label.includes(title)),route+' '+labels.join(','));
+            assert(!calls.length,'opening a shortcut must not move anything');
+            await click('REAR:page0');
+            assert(!live);
+        }
+        await click('HOME:gong');
+    }
     await click('REAR','overview');
     assert(live && !calls.length);
     if(!own){

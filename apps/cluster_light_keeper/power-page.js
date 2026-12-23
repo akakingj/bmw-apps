@@ -134,7 +134,60 @@ function conditions(cv, s) {
 }
 
 // Constructed once, on first visit. The single-send latch survives every page switch.
-function createPowerPage(ctx, visible, redraw) {
+// Home shortcuts are destinations, never implicit commands. Keep upload,
+// repair and shutdown behind separate, explicit buttons on the next page.
+function shortcut(cv, section, expired, dns, enabled, invoke) {
+    UI.panel(cv,346,0,609,520);
+    UI.divider(cv,955,0,520);
+    const logs=section==='logs', shutdown=section==='shutdown';
+    const title=shutdown?'Shut down':logs?'Upload logs':'Weather & traffic';
+    cv.text(title,380,67,42,T.text);
+    UI.rule(cv,377,88,544);
+    function button(x,y,w,label,key,action) {
+        UI.keyFace(cv,x,y,w,91,false);
+        UI.fit(cv,label,x+w/2,y+57,34,w-28,enabled[action]?T.orange:T.dim,UI.MID);
+        if(cv.own && enabled[action])cv.target(x,y,w,91,()=>invoke(action),key,2);
+    }
+    if(shutdown){
+        parkedCar(cv);
+        cv.text(expired?'Check expired':'Before shutdown',1002,65,39,expired?T.amber:T.text);
+        UI.lines(cv,'Select Park, apply the parking brake and switch off the engine.',380,148,34,539,T.text);
+        // The next screen places Confirm at y=424. Keep this hit area clear of it.
+        button(378,268,543,'Check parked vehicle','CHECK','check');
+        UI.lines(cv,'You will be asked to confirm.',380,436,30,539,T.dim);
+        return;
+    }
+    if(dns.report) serviceResults(cv,dns.report);
+    else {
+        parkedCar(cv);
+        cv.text('ConnectedDrive',1002,65,39,T.text);
+        UI.lines(cv,logs?'Only saved connection checks are shared. No VIN, location or raw system logs.':
+            'Checks BMW and local DNS. Live Weather and RTTI data cannot be verified here.',1002,116,29,548,T.dim);
+    }
+    const progress=dns.busy==='upload'?'Saving and uploading logs…':dns.busy==='fix'?'Checking the repair…':'Checking Weather and traffic…';
+    UI.lines(cv,dns.busy?progress:dns.message || (logs?'Send connection history to your private GitHub repository?':
+        'Check the connection used by BMW Weather and real-time traffic.'),380,147,32,534,
+        !dns.busy && dns.message ? dns.ok?T.green:T.amber : T.text);
+    if(!dns.busy && dns.mobile)UI.fit(cv,dns.mobile,380,290,29,535,T.dim);
+    if(logs){
+        button(378,375,543,'Upload to private GitHub','UPLOAD','upload');
+    }else{
+        button(378,375,262,'Check DNS','DNS','dns');
+        if(dns.issue || dns.busy==='fix')button(659,375,262,'Fix DNS','DNS_FIX','fixDns');
+    }
+}
+
+function createPowerPage(ctx, visible, redraw, home) {
+    let section='overview';
+    function open(id){
+        section=id;
+        nativeMask='';
+        if(id==='batteries'){
+            batteries();
+            if(!showing)section='overview';
+        }
+        redraw();
+    }
     const { ui, log } = ctx;
     function createLink() {
         const link = new Diag(ctx.signals, log);
@@ -205,7 +258,7 @@ function createPowerPage(ctx, visible, redraw) {
     }
     function batteries() {
         if (!visible()) return;
-        if (showing) return invalidateView();
+        if (showing) return section==='batteries' && home?home():invalidateView();
         if (!allowed(controller.state()).check) return;
         if (!monitor) {
             const cabin=require('./power-cabin').createCabin(ctx.signals);
@@ -310,9 +363,10 @@ function createPowerPage(ctx, visible, redraw) {
         syncPhase(s.phase);
         if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, fixDns: false, check: false, cancel: false, confirm: false };
         return {
-            dns: s.phase === 'idle', upload: s.phase === 'idle',
-            fixDns: s.phase === 'idle' && !!dns.issue,
-            check: s.phase === 'idle' || s.phase === 'blocked',
+            dns: (section==='overview'||section==='weather') && s.phase === 'idle',
+            upload:(section==='overview'||section==='logs') && s.phase === 'idle',
+            fixDns: (section==='overview'||section==='weather') && s.phase === 'idle' && !!dns.issue,
+            check: (section==='overview'||section==='shutdown'||section==='batteries') && (s.phase === 'idle' || s.phase === 'blocked'),
             cancel: s.phase === 'checking' || s.phase === 'ready' || s.phase === 'rechecking',
             confirm: s.phase === 'ready' && s.seconds > 0 && readyAt !== null && Date.now() - readyAt >= MIN_CONFIRM_DELAY_MS
         };
@@ -321,6 +375,7 @@ function createPowerPage(ctx, visible, redraw) {
     function invoke(action) {
         const enabled = allowed(controller.state());
         if (!enabled[action]) return;
+        if (action==='check' && section==='batteries') return;
         if (action === 'upload') return runDns('upload');
         if (action === 'dns') return runDns('check');
         if (action === 'fixDns') return runDns('fix');
@@ -339,6 +394,7 @@ function createPowerPage(ctx, visible, redraw) {
 
     function invalidateView() {
         if (showing) log.info('Battery monitor: closed');
+        if (section==='batteries') section='overview';
         clearDns();
         session++;
         showing=false;
@@ -357,7 +413,7 @@ function createPowerPage(ctx, visible, redraw) {
         if (mask !== nativeMask) {
             nativeMask = mask;
             ui.enabled('BTN_BATTERIES', showing || enabled.check);
-            ui.text('BTN_BATTERIES', showing ? 'Back to vehicle power' : 'Battery monitor');
+            ui.text('BTN_BATTERIES', showing ? section==='batteries'?'Cockpit Tools':'Back to vehicle power' : 'Battery monitor');
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
             ui.enabled('BTN_UPLOAD', !!enabled.upload);
@@ -369,11 +425,15 @@ function createPowerPage(ctx, visible, redraw) {
         }
 
         if (showing) {
-            require('./power-view').render(cv, monitorState, batteries);
+            require('./power-view').render(cv, monitorState, batteries,section==='batteries');
             return;
         }
         lastSeconds = s.seconds;
         if (s.phase === 'idle') {
+            if(section!=='overview' && section!=='batteries'){
+                shortcut(cv,section,s.message.includes('expired'),dns,enabled,invoke);
+                return;
+            }
             landing(cv, s.message.includes('expired'), enabled.check, batteries, () => invoke('check'), dns,
                 () => invoke('dns'), () => invoke('fixDns'), () => invoke('upload'));
             return;
@@ -422,7 +482,7 @@ function createPowerPage(ctx, visible, redraw) {
         return phase === 'ready' && lastSeconds !== controller.state().seconds;
     }
 
-    return { render, invoke, invalidate: invalidateView, countdownChanged, batteries, tick, monitoring:()=>showing };
+    return { render, open, section:()=>section, invoke, invalidate: invalidateView, countdownChanged, batteries, tick, monitoring:()=>showing };
 }
 
 module.exports = { createPowerPage };

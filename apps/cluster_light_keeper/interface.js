@@ -7,15 +7,17 @@ const T = {
 };
 const MID = {align:'center'}, RIGHT = {align:'right'};
 const tabs = [
+    ['home', 'Cockpit Tools', 'HOME'],
     ['status', 'Green light', 'STATUS'],
     ['display', 'Display', 'DISPLAY'],
-    ['night', 'Night Panel', 'NIGHT'],
     ['rear', 'Rear control', 'REAR'],
     ['power', 'Vehicle power', 'POWER']
 ];
 
 function tabIcon(cv, id, x, y, ink) {
-    if (id === 'status') {
+    if (id === 'home') {
+        arrow(cv,x,y,'left',T.orange,15);
+    } else if (id === 'status') {
         cv.strokeRoundRect(x-13, y-24, 26, 48, 7, 3, ink);
         [-13,0,13].forEach(d => cv.circle(x, y+d, 4, ink));
     } else if (id === 'display') {

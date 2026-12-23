@@ -48,7 +48,7 @@ function screen(own, saved, savedLevel) {
         },
     };
     const imports = {
-        './g12': require('../kit/runtime/artwork').open(path.resolve(__dirname,app),'g12',0x435a000),
+        ...require('./keeper_home_fixture'),
         fs: {statSync: () => ({size: 250}), readFileSync: () => JSON.stringify(status)},
         './kit/mgu': {run: app => app.start(ctx)},
         './interface': require(app + 'interface'),
@@ -102,11 +102,15 @@ for (const own of [false, true]) {
     if (!own) continue;
     const knob = (n,press=0) => d._ccu({frontRotaryEncoderOperation:n,
         frontRotaryEncoderPushButton:press, frontRotaryEncoderDeflection:0});
+    routed.ctx.display=d;
+    routed.refresh();
+    assert.strictEqual(d.focusKey,'tgt:HOME:layout');
+    assert.strictEqual(d.pageTargets.length,12);
     knob(0);
     knob(1);
-    assert.strictEqual(d.focusKey,'tgt:STATUS');
-    knob(2);
-    knob(2,1);
+    assert.strictEqual(d.focusKey,'tgt:HOME:pages');
+    knob(0);
+    knob(0,1);
     routed.refresh();
     assert(routed.shows('Map edge blend'));
     d.pageTargets = routed.frame.targets;
@@ -130,12 +134,16 @@ for (const own of [false, true]) {
 }
 
 const pending = screen(true);
+pending.press('HOME:gong');
 Object.assign(pending.status,{phase:'waiting_confirmation',pinned:false,gong:'unsupported'});
 pending.refresh();
 assert(!pending.shows('Profile protected') && pending.shows('Gong unavailable'));
 pending.preview('keeper-waiting');
 
 const ui = screen(true);
+assert(!ui.shows('Night Panel') && !ui.shown.BTN_NIGHT);
+ui.preview('home-driver');
+ui.press('HOME:gong');
 assert(ui.shows('Profile protected') && ui.shows('BMW gong') && ui.shows('Green 2, red 0'));
 ui.preview('keeper-status');
 assert(ui.shows('Test gong') && !ui.shows('Park'));
@@ -198,12 +206,19 @@ assert(ui.tests[0].cancelled());
 
 const native = screen(false, {enabled: 'true', x: 300, feather: 999, speed: 'huge'});
 const parked = screen(false, defaults, 0);
+parked.press('BTN_NEXT');
+parked.press('BTN_NEXT');
+parked.press('BTN_CHANGE');
 parked.press('BTN_TEST');
 parked.press('BTN_TEST');
 assert.strictEqual(parked.tests.length,1);
 assert.deepStrictEqual(parked.levels,[]);
 assert.strictEqual(parked.enabled.BTN_TEST, false);
-assert.strictEqual(native.enabled.BTN_CHANGE, false);
+assert.strictEqual(native.enabled.BTN_CHANGE,true);
+assert(!native.shown.BTN_TEST && !native.shown.BTN_NIGHT);
+native.press('BTN_NEXT');
+native.press('BTN_NEXT');
+native.press('BTN_CHANGE');
 assert(native.shown.BTN_TEST && !native.shown.BTN_CHECK);
 native.press('BTN_VIEW');
 assert(!native.shown.BTN_TEST && native.shown.BTN_CHANGE);

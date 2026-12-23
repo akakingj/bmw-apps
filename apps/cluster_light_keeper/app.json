@@ -1,12 +1,12 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "Night Panel with cluster and ambient lighting feedback, G12 rear controls, green-light gong, DPF alerts and vehicle power.",
-  "version": "0.6.26",
+  "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, ConnectedDrive logs and parked shutdown.",
+  "version": "0.7.0",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.6.26"},
+  "requires": {"mgu-cluster-light-keeper": "0.7.0"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -176,6 +176,7 @@
       "name": "MAIN", "kind": "canvas", "title": "Cockpit Tools", "settingsTab": false,
       "fullCanvas": true, "nativeBarRows": true, "preferKitRenderer": true, "accent": "#ff733c",
       "buttons": [
+        ["BTN_HOME", "Cockpit Tools"],
         ["BTN_VIEW", "Display settings"],
         ["BTN_REAR", "Rear control"],
         ["BTN_POWER", "Vehicle power"],

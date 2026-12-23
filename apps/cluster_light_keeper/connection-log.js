@@ -54,7 +54,7 @@ function payload(dir,root=ROOT) {
         .map(row=>Object.assign({at:row.at},status(row)));
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     if (!checks.length) throw Error('empty');
-    const data={schema:1,version:'0.6.26',timeUnit:'UTC seconds',history,checks};
+    const data={schema:1,version:'0.7.0',timeUnit:'UTC seconds',history,checks};
     const title='ConnectedDrive '+new Date().toISOString();
     return {title,body:'~~~json\n'+JSON.stringify(data)+'\n~~~'};
 }

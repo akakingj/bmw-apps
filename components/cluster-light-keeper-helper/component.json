@@ -1,9 +1,9 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.6.26",
+  "version": "0.7.0",
   "title": "Cockpit Tools background check",
-  "description": "Night Panel support for Cluster Functions and Ambient Config, camera colours, POC cue, instrument cards and DPF alerts",
+  "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and ConnectedDrive history for Cockpit Tools",
   "mguHmi": ["ID7"],
   "requires": {"mgu-deploy": "0.8.39"},
   "uninstallable": true,

@@ -28,6 +28,16 @@ const rearTemperature = (value) => {
     const celsius = raw / 2;
     return celsius >= 16 && celsius <= 32 ? celsius : null;
 };
+function temperatures(v, modern) {
+    if (!modern) return {
+        left: displayTemperature(v.statusDisplayTemperatureLeftHandAirConditioningRearCompartment),
+        right: displayTemperature(v.statusDisplayTemperatureRightHandAirConditioningRearCompartment)
+    };
+    const left = rearTemperature(v.statusTemperatureTarget2TierDR);
+    const right = rearTemperature(v.statusTemperatureTarget2TierPS);
+    const shared = rearTemperature(v.statusTemperatureTarget3Tier);
+    return {left:left === null ? shared : left, right:right === null ? shared : right};
+}
 // A4A uses different position enums for the front SOS blind and the rear fabric.
 // SHD is the glass, so never use its position as shade feedback.
 function roofPosition(front, position, error) {
@@ -176,19 +186,14 @@ class RearControl {
         await this.watch(generation, 'climate', 'de.bmw.infotainment.climate.Climate', '1', {
             statusClimateFond: (v) => {
                 if (this.haveACFond2) return;
-                this.state.climate.left = displayTemperature(v.statusDisplayTemperatureLeftHandAirConditioningRearCompartment);
-                this.state.climate.right = displayTemperature(v.statusDisplayTemperatureRightHandAirConditioningRearCompartment);
+                Object.assign(this.state.climate, temperatures(v,false));
                 this.state.climate.blower = blowerStage(v.statusDisplayBlowerSettingAirConditioningRearCompartment);
                 this.state.climate.auto = String(v.statusDisplayModeAirConditioningRearCompartment) === 'AUTOMATIK'; this.touch();
             },
             statusACFond2: (v) => {
                 this.haveACFond2 = true;
                 const tier3 = active(v.statusOn3Tier) || active(v.statusModeAirConditioning3Tier);
-                const left = rearTemperature(v.statusTemperatureTarget2TierDR);
-                const right = rearTemperature(v.statusTemperatureTarget2TierPS);
-                const shared = rearTemperature(v.statusTemperatureTarget3Tier);
-                this.state.climate.left = left === null ? shared : left;
-                this.state.climate.right = right === null ? shared : right;
+                Object.assign(this.state.climate, temperatures(v,true));
                 this.state.climate.on = tier3 || active(v.statusOn2Tier) || active(v.statusModeAirConditioning2Tier);
                 this.state.climate.lock = active(tier3 ? v.statusLock3Tier : v.statusLock2Tier);
                 this.state.climate.auto = active(tier3 ? v.statusModeAirConditioning3Tier : v.statusModeAirConditioning2Tier);
@@ -680,4 +685,4 @@ class RearControl {
     }
 }
 
-module.exports = { RearControl, stage, blowerStage, active, rearTemperature };
+module.exports = { RearControl, temperatures, stage, blowerStage, active, rearTemperature };

@@ -1,36 +1,19 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.26** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**0.7.0** opens on your 740Ld with twelve direct controls. Update both **Cockpit Tools background check** and **Cockpit Tools** to **0.7.0** from AlexP50 BMW Apps. The app ID and existing settings are unchanged. For the Sport dashboard in iDrive, also install DPF Monitor 0.5.0.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.26** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
+![Rear climate selected, simulated temperatures](../../docs/cockpit-070/rear.png)
 
-## Night Panel
+- **Driver:** Cluster layout, Cluster pages, Green light gong and DPF alerts.
+- **Rear passengers:** Rear climate, Seats & massage, Shades & lights and Rear screens.
+- **Bottom row:** Battery monitor, Weather & traffic, Upload logs and Shut down.
 
-**Night Panel – one-time setup**
+Turn the dial to preview a function and press to open it. Tap a row to go directly there. Select the Cockpit Tools back arrow to return. The full-screen renderer rotates the car when you change groups. On the fallback display, use Previous, Next and Select to move between still views.
 
-1. Update both packages. Open **Cockpit Tools → Night Panel → Connect apps**. This opts in to reversible changes to the matching Cluster Functions and Ambient Config files. It does not enable display cards. Wait up to 40 seconds for **Ready** for each installed app.
-2. **Restart Cluster Functions and Ambient Config once after Ready** so their running code picks up the changes. Ready is a file check only. If the check stays pending, verify that the Store installed the matching background check.
-3. For map hiding, turn on **Fullscreen map** in Cluster Functions, select **Central display area → Map view** in BMW’s cluster settings and start a phone map. Keep speed visible. For a first check while parked, have the custom lighting scene and the phone map visible.
-4. Choose **Activate** or press the saved favorite. The center screen goes black only after at least one of the following: the renderer reports the map hidden, the BMW cluster brightness setting reads back minimum, Ambient Config acknowledges a zero-brightness scene, or BMW confirms switching off the original lighting. The HUD or rear displays alone cannot trigger blackout.
-5. Tap the black screen, press the dial or use the favorite again to return. **Last activation** reports the results separately. A failure also brings back the results automatically and requests restoration. On the fallback bar choose **Wake**. Leaving the app or losing focus also requests restoration.
+Highlighting Rear climate briefly reads the two rear settings; unavailable temperatures show a dash. The home screen does not open a diagnostic session or send commands. Night Panel and its bookmark activation are hidden for now.
 
-- **Cluster Functions**: Map hidden refers to the hosted phone map only. An idle feed, a call or a protected view may leave it visible. Camera views, Check Control, high temperatures, low tyres, speed and green-light alerts take priority. BMW dials, telltales and BMW navigation are not covered. The separate −10 brightness request is skipped if the existing display layout cannot be preserved (**Layout protected**).
-- **Ambient Config 2.8.24** (`ambient_config2`): its own dimmer temporarily sets custom scenes to zero, while keeping warning effects and BMW-controlled lamps separate. **Scene at zero** is feedback from the app, not an optical reading. Original BMW colours use the vehicle settings with readback, saving the previous selection. If the integration is waiting for a restart, start Ambient Config again. Unknown or modified donor builds are skipped.
-- **Disconnect**: Night Panel → Shortcut → Disconnect apps, wait for the background check, then restart both apps. The exact original Ambient Config control file is restored. The optional Display settings are independent; if enabled, they retain the Cluster Functions integration.
-
-Offline tests cover Ambient Config 2.8.24 and Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 and 0.10.3. Physical brightness and actual renderer behavior still need an in-car check.
-
-**Physical shortcut (optional, off by default)**
-
-1. In **Night Panel → Shortcut**, switch **Shortcut** on.
-2. In **Apps → Installed apps**, highlight **Cockpit Tools** without opening it. Hold an unused programmable favorite button (1–8, where available) until iDrive confirms. The app cannot assign a number for you.
-3. Press the favorite to activate and press it again to wake. All favorites that launch Cockpit Tools share this behavior. A normal tile launch never activates Night Panel. Switch **Shortcut** off to return to regular favorite behavior.
-
-This depends on iDrive accepting the tile as a favorite and sending a bookmark event. If it refuses the assignment or opens the normal page, use **Activate** instead.
-
-Night Panel requests minimum brightness offset (−10) only for an active HUD, and switches off supported ambient lighting, active reading lights and visible rear displays. On return it lists confirmed changes. A control that cannot be read is skipped. After an interruption use **Restore** to retry any pending settings. If you changed a setting yourself, the app leaves that choice alone.
-
-This is a black foreground view, not a physical backlight switch. The factory instrument cluster, warning indicators, button illumination and courtesy lights remain under BMW control. Availability of individual controls varies by vehicle. Tested offline; vehicle behavior is not yet verified.
+![Driver settings](../../docs/cockpit-070/driver.png)
+![Battery shortcut](../../docs/cockpit-070/vehicle.png)
 
 ## iDrive controller
 
@@ -38,7 +21,7 @@ Turn the dial to highlight a control and press to select it. With the full-scree
 
 ## Rear control
 
-Open **Rear control** for G12 rear climate, seat adjustments, massage, shades, lights and entertainment. The available controls depend on the car's equipment. If you only want these features, **Rear Comfort** remains available separately.
+Use the rear passenger shortcuts for G12 rear climate, seat adjustments, massage, shades, lights and entertainment. The available controls depend on the car's equipment. If you only want these features, **Rear Comfort** remains available separately.
 
 Tap a seat on the overview to open its controls. Tap an orange marker or choose a seat part in the list. Selecting a marker does not move the seat. Hold a direction to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
 
@@ -52,7 +35,7 @@ On **Climate**, the large numbers show the rear settings. **Set 22°C** is a sho
 
 ### Executive Lounge
 
-1. Park with the front passenger seat empty and the travel path clear. Open **Rear control → Seats → Right rear → Lounge on**.
+1. Park with the front passenger seat empty and the travel path clear. Open **Seats & massage → Right rear → Lounge on**.
 2. Select a supported **front passenger** preset. **Overwrite M# and start** replaces that preset with the current passenger position. Choose **Start without saving** for the original sequence with no passenger recall.
 3. With memory selected, Lounge waits for BMW to confirm the save before moving the front seat forward, extending the footrest and requesting the right rear preset. A missing confirmation stops the sequence; the preset may still have been written.
 4. **Lounge off (M#)** requests footrest retraction and the rear reset. After BMW confirms that reset, the app requests the same passenger preset. It reports a return only after BMW confirms the position was reached.
@@ -61,13 +44,13 @@ Keep the car stationary for the memory sequence. If BMW cannot confirm a step, c
 
 ## Vehicle power
 
-The battery monitor and shutdown rows follow the iDrive controller's focus. Neither row is highlighted by default.
+Battery monitor and Shut down are separate shortcuts. Selecting Shut down opens the prerequisites without sending a command.
 
-On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Select **Vehicle power → Prepare shutdown**. When the checks pass, press **Confirm shutdown** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
+On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Select **Shut down → Check parked vehicle**. When the checks pass, press **Confirm shutdown** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
 
 ### Weather and traffic
 
-Choose **Vehicle power → Check DNS** for separate BMW DNS, local DNS and iDrive lookup results for Weather and RTTI. A local cached answer can still work when the modem's resolver refuses a request. The system lookup is skipped for an unknown configuration or known override. LTE and working DNS cannot establish whether the two apps received fresh data. The old direct TCP checks were removed because they could time out even with both services working.
+Choose **Weather & traffic → Check DNS** for separate BMW DNS, local DNS and iDrive lookup results for Weather and RTTI. A local cached answer can still work when the modem's resolver refuses a request. The system lookup is skipped for an unknown configuration or known override. LTE and working DNS cannot establish whether the two apps received fresh data. The old direct TCP checks were removed because they could time out even with both services working.
 
 ![Simulated connection check and manual upload](../../docs/cockpit-0626/power-dns-services.png)
 
@@ -77,7 +60,7 @@ Choose **Vehicle power → Check DNS** for separate BMW DNS, local DNS and iDriv
 
 After both updates, restart iDrive if prompted and allow a minute for the helper. While iDrive is awake, the existing background check records changes in resolver configuration and Weather cache size category / write time. It keeps up to 160 snapshots with a 15-minute checkpoint if unchanged. File age is not the age of the forecast. There is no verified RTTI feed timestamp. No background DNS probes, vehicle commands or uploads are scheduled.
 
-The app keeps the latest 48 manual checks, repairs and upload samples locally. Tap **Vehicle power → Upload logs** to capture the six DNS results and BMW mobile status, save the sample and send the history through the custom Internet uplink. A successful upload shows a private GitHub issue number. No location, VIN, forecast contents, raw system logs, resolved addresses or credentials are included. If offline, the log stays on the MGU; tap again later. Reports remain in the private repository until removed separately.
+The app keeps the latest 48 manual checks, repairs and upload samples locally. Tap **Upload logs → Upload to private GitHub** to capture the six DNS results and BMW mobile status, save the sample and send the history through the custom Internet uplink. A successful upload shows a private GitHub issue number. No location, VIN, forecast contents, raw system logs, resolved addresses or credentials are included. If offline, the log stays on the MGU; tap again later. Reports remain in the private repository until removed separately.
 
 **One-time pairing at home (owner only)**
 
@@ -93,7 +76,7 @@ The app keeps the latest 48 manual checks, repairs and upload samples locally. T
 
 ### Battery monitor
 
-Open **Vehicle power → Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Prepare shutdown** and **Confirm shutdown** are unavailable in this view.
+Open **Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Prepare shutdown** and **Confirm shutdown** are unavailable in this view.
 
 When both renderers are installed, Cockpit Tools connects to the iDrive 7 kit renderer first. It falls back to the Store renderer if needed. A change between the full-screen renderer and iDrive's built-in display keeps an open battery monitor running while the page has focus. It also preserves BMW stop warnings. Leaving the screen or losing focus still ends monitoring.
 
@@ -108,7 +91,7 @@ After a missed refresh the last reading is labelled with its age for up to 30 se
 
 These previews use simulated values.
 
-![Vehicle power menu](../../docs/cockpit-0620/power-idle.png)
+![Parked vehicle checks](../../docs/cockpit-070/power-shortcut-shutdown.png)
 ![Battery monitor and consumer status](../../docs/cockpit-067/discharge.png)
 ![Charging and LTO layout](../../docs/cockpit-067/charge.png)
 
@@ -136,7 +119,7 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 
 ## Green light
 
-Keep Cluster Functions connected to its original Store source. Install Cockpit Tools while the correct colours still work. After the next full iDrive boot, open **Green light** and look for **Profile protected**.
+Keep Cluster Functions connected to its original Store source. Install Cockpit Tools while the correct colours still work. After the next full iDrive boot, open **Green light gong** and look for **Profile protected**.
 
 On first use the helper saves profile B only if Cluster Functions already has it set and its saved camera learning agrees (green 2, red 0). While the head unit is awake the helper checks about every 40 seconds, skipping Store deployments in progress. If a compatible update resets the profile, it restores that single setting and preserves all other settings. If the installed version no longer describes B as green 2, red 0, or learned values contradict the profile, the tool leaves it alone.
 
@@ -146,7 +129,7 @@ A ready gong means the fix is on disk. It takes effect the next time Cluster Fun
 
 ## BMW gong
 
-**Green light → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. Cockpit Tools ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
+**Green light gong → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. Cockpit Tools ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
 
 Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require a fresh low-speed reading. If Cockpit Tools cannot submit a cue, Cluster Functions can still use its existing gong.
 
@@ -158,7 +141,7 @@ Keep the existing Cluster Functions, map and renderer installed. The display opt
 
 **On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for a Cockpit Tools update. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
-1. Open **Display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
+1. Open **Cluster layout**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.
 3. Use **BC** on the full-screen map to select the battery or DPF page. Each can be switched off separately. The pages need a running engine and live readings. Pausing briefly on a page starts its first read; the battery page normally refreshes every five seconds and DPF every ten seconds. Missing readings show dashes.
 
@@ -171,7 +154,7 @@ The DPF page uses the engine's regeneration status when fresh D83 readings are a
 ### DPF alerts
 
 1. Update both Cockpit Tools packages to **0.6.26**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
-2. In **Cockpit Tools → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
+2. In **Cockpit Tools → Cluster layout**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Cockpit Tools and DPF Monitor.
 
 With the engine running, a supported D83BX7C0 DDE can trigger three silent banners, each shown for up to six seconds:

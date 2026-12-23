@@ -12,14 +12,9 @@ const { bench, verifier } = require('./vehicle_power_down.test');
 const root = '../apps/cluster_light_keeper/';
 const spec = require(root + 'app.json');
 const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
-const page = {exports: {}};
-const requests = [];
 const imports = {
     './connection-log':{save(){},async upload(){return 42;}},
-    './g12': require('../kit/runtime/artwork').open(path.resolve(__dirname,root),'g12',0x435a000),
-    './dns-client': Object.assign({}, require(root+'dns-client'), {
-        mobile:async()=>'BMW mobile data: connected  /  LTE',
-        request:(action,issue)=>new Promise(resolve=>requests.push({action,issue,resolve})) }),
+    ...require('./keeper_home_fixture'),
     './kit/diag': require('../kit/runtime/diag'),
     './interface': require(root + 'interface'),
     './sedan': require(root + 'sedan'),
@@ -31,13 +26,21 @@ const imports = {
     './battery-share': {publish(){return true;}},
     './batteries': require('../components/cluster-light-keeper-helper/files/batteries'),
 };
-vm.runInNewContext(read('power-page.js'), {
-    require: key => imports[key], module: page, setTimeout, clearTimeout
-});
+function loadPower(requests) {
+    const page={exports:{}};
+    const deps=Object.assign({},imports,{'./dns-client':Object.assign({},require(root+'dns-client'),{
+        mobile:async()=>'BMW mobile data: connected  /  LTE',
+        request:(action,issue)=>new Promise(resolve=>requests.push({action,issue,resolve}))
+    })});
+    vm.runInNewContext(read('power-page.js'), {require:key=>deps[key],module:page,setTimeout,clearTimeout});
+    return page.exports;
+}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function simulate(own) {
     const b = await bench();
+    const requests=[];
+    let directCheck;
     const shown = {}, warnings = [];
     const enabled = {}, buttons = {}, events = {};
     let vehicleSpeed = 0, binds = 0, tick, frame;
@@ -79,7 +82,7 @@ async function simulate(own) {
     const mocks = Object.assign({}, imports, {
         fs: {statSync() { throw Error('Cluster Functions not installed'); }},
         './kit/mgu': {run: app => app.start(ctx)},
-        './power-page': page.exports, './mini-preview': {}
+        './power-page': loadPower(requests), './mini-preview': {}
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
@@ -112,6 +115,19 @@ async function simulate(own) {
     };
     const back = own ? 'STATUS' : 'POWER';
     buttons.BTN_POWER_DOWN();
+    if(own){
+        const initial=requests.length;
+        for(const [route,key] of [['weather','DNS'],['logs','UPLOAD'],['shutdown','CHECK']]){
+            await click('HOME:'+route);
+            assert(frame.targets.some(t=>t.key===key),route);
+            if(route==='shutdown')directCheck=frame.targets.find(t=>t.key==='CHECK');
+            assert(!enabled.BTN_POWER_DOWN);
+            preview('shortcut-'+route);
+            await click('HOME');
+        }
+        assert.strictEqual(requests.length,initial,'no automatic upload or check');
+        await click('HOME:gong');
+    }
     await click('POWER');
     preview('idle');
     if (own) {
@@ -264,6 +280,7 @@ async function simulate(own) {
     assert(!enabled.BTN_BATTERIES && enabled.BTN_POWER_DOWN,'monitor cannot start during confirmation');
     if (own) {
         const confirm = frame.targets.find(t => t.key === 'POWER_DOWN');
+        assert(directCheck.y+directCheck.h<=confirm.y,'shortcut tap cannot confirm shutdown');
         assert(check.y + check.h <= confirm.y || check.y >= confirm.y + confirm.h,
             'a repeated Check tap must never land on Power down');
     }
@@ -313,7 +330,7 @@ async function delayedStartup(leave, failOnce=false) {
             return 'NO_ERROR';
         }
     };
-    const pg=page.exports.createPowerPage({signals,spec:{},ui:{enabled(){},visible(){},text(){}},
+    const pg=loadPower([]).createPowerPage({signals,spec:{},ui:{enabled(){},visible(){},text(){}},
         log:{info:msg=>messages.push(msg),warn:msg=>messages.push(msg)}},()=>true,()=>{});
     pg.batteries();
     if (failOnce) {

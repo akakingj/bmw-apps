@@ -188,7 +188,7 @@ function consumers(cv,s,historical) {
 
 function message(cv,reason,retry) {
     const title=reason || (retry?'Waiting for the car':'Reading batteries…');
-    const detail=reason ? 'To check again, go back to Vehicle power and reopen Battery monitor.' :
+    const detail=reason ? 'To check again, reopen Battery monitor.' :
         retry ? 'Battery readings unavailable. Trying again automatically.' :
             'Checking both batteries and vehicle systems.';
     UI.panel(cv,0,73,1600,447);
@@ -197,11 +197,11 @@ function message(cv,reason,retry) {
     UI.lines(cv,detail,199,289,32,1040,T.dim);
 }
 
-function render(cv,state,back) {
+function render(cv,state,back,direct) {
     const {sample:s,age,reason,busy,retry,historical,issue}=state;
     UI.keyFace(cv,0,0,317,73,false);
     UI.arrow(cv,32,36,'left');
-    cv.text('Vehicle power',65,48,33,T.orange);
+    cv.text(direct?'Cockpit Tools':'Vehicle power',65,48,33,T.orange);
     if(cv.own) cv.target(0,0,317,73,back,'BATTERIES',2);
     if(historical) cv.text('Last reading '+age+' s ago',350,48,31,T.amber);
     const status=reason?'Paused':retry?'Retry in '+retry+' s':historical?'Refreshing…':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';
