@@ -15,6 +15,7 @@ async function mock(options) {
     const mod={};
     const io=Object.assign({},fs,{
         lstatSync(file){
+            if (file.startsWith(dir)) return fs.lstatSync(file);
             if (file.endsWith('network-history.json')) throw Error('missing');
             return {size:100,isFile:()=>true,uid:23,mode:0o600,nlink:1};
         },
@@ -92,7 +93,7 @@ async function run(){
     console.log('Report: bounded history, redaction, private target, permissions and confirmed issue passed');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;}).then(()=>{
-    for(const n of ['network-history.json','connecteddrive.json']) {
+    for(const n of ['network-history.json','connecteddrive.json','report-delivery.json','report-mode.json','report-upload.lock']) {
         const file=path.join(dir,n); if(fs.existsSync(file)) fs.unlinkSync(file);
     }
     fs.rmdirSync(dir);

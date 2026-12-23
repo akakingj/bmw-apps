@@ -1,0 +1,12 @@
+[Unit]
+Description=Check for pending Cockpit Tools reports while iDrive is awake
+
+[Timer]
+OnBootSec=110s
+OnUnitInactiveSec=3min
+AccuracySec=15s
+WakeSystem=no
+Persistent=no
+
+[Install]
+WantedBy=timers.target

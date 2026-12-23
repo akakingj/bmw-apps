@@ -1,15 +1,19 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "title": "Cockpit Tools background check",
-  "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and ConnectedDrive history for Cockpit Tools",
+  "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Cockpit Tools",
   "mguHmi": ["ID7"],
   "requires": {"mgu-deploy": "0.8.39"},
   "uninstallable": true,
   "files": [
     {"path": "keeper.js", "mode": "0644"},
     {"path": "network-history.js", "mode": "0644"},
+    {"path": "app-logs.js", "mode": "0644"},
+    {"path": "send-reports.js", "mode": "0644"},
+    {"path": "connection-log.js", "from": "../../apps/cluster_light_keeper/connection-log.js", "mode": "0644"},
+    {"path": "dns-client.js", "from": "../../apps/cluster_light_keeper/dns-client.js", "mode": "0644"},
     {"path": "dns-repair.js", "mode": "0644"},
     {"path": "mini-client.js", "mode": "0644"},
     {"path": "mini-server.js", "mode": "0644"},
@@ -33,6 +37,8 @@
   "units": [
     {"name": "mgu-cluster-light-keeper.service"},
     {"name": "mgu-cluster-light-keeper.timer"},
+    {"name": "mgu-cluster-light-keeper-reports.service"},
+    {"name": "mgu-cluster-light-keeper-reports.timer"},
     {"name": "mgu-cluster-light-keeper-dns.socket"},
     {"name": "mgu-cluster-light-keeper-dns@.service"},
     {"name": "mgu-cluster-light-keeper-mini.socket"},
@@ -40,6 +46,7 @@
   ],
   "enable": [
     {"unit": "mgu-cluster-light-keeper.timer", "target": "timers.target"},
+    {"unit": "mgu-cluster-light-keeper-reports.timer", "target": "timers.target"},
     {"unit": "mgu-cluster-light-keeper-dns.socket", "target": "sockets.target"},
     {"unit": "mgu-cluster-light-keeper-mini.socket", "target": "sockets.target"}
   ],

@@ -36,7 +36,7 @@ function summary(i, cfg, status, temps) {
     case 7: return ['Left and right rear screens'];
     case 8: return ['Main battery   /   Auxiliary supply'];
     case 9: return ['Weather and real-time traffic'];
-    case 10: return ['ConnectedDrive','Private GitHub'];
+    case 10: return ['App logs','Private GitHub'];
     case 11: return ['Check parking conditions first'];
     }
 }

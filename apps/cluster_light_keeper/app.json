@@ -1,12 +1,12 @@
 {
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
-  "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, ConnectedDrive logs and parked shutdown.",
-  "version": "0.7.0",
+  "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.",
+  "version": "0.7.1",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.7.0"},
+  "requires": {"mgu-cluster-light-keeper": "0.7.1"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -190,6 +190,7 @@
         ["BTN_CHECK", "Prepare shutdown"],
         ["BTN_DNS", "Check DNS"],
         ["BTN_UPLOAD", "Upload logs"],
+        ["BTN_AUTO_REPORT", "Automatic reports"],
         ["BTN_DNS_FIX", "Fix DNS"],
         ["BTN_CANCEL", "Cancel"],
         ["BTN_POWER_DOWN", "Confirm shutdown"],

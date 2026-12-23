@@ -157,30 +157,46 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
         UI.lines(cv,'You will be asked to confirm.',380,436,30,539,T.dim);
         return;
     }
+    if (logs) {
+        const r=dns.summary || {};
+        const info=!r.paired?'Pair GitHub at home to send reports.':
+            r.error==='auth' || r.error==='private'?'Check private GitHub access.':
+            r.error==='uplink'?'Offline. Reports saved in iDrive.':
+            r.error==='pending'?'Waiting for GitHub confirmation.':
+            r.error && r.error!=='unknown'?'Upload deferred. Logs saved.':
+            r.enabled?'Automatic reports are on.':'Send a report now or enable automatic uploads.';
+        UI.lines(cv,dns.busy?'Saving and uploading logs…':dns.message || info,380,145,32,534,
+            dns.busy?T.text:dns.message?dns.ok?T.green:T.amber:!r.paired?T.amber:T.text);
+        button(378,267,543,'Automatic reports: '+(r.enabled?'On':'Off'),'AUTO_REPORT','autoReport');
+        button(378,375,543,'Upload now','UPLOAD','upload');
+        cv.text('Private GitHub',1002,65,39,T.text);
+        UI.rule(cv,1001,88,550);
+        UI.fit(cv,r.total?r.readable+' of '+r.total+' apps with readable logs':'Waiting for the background check',1002,141,32,548,T.text);
+        UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',1002,192,29,548,T.dim);
+        UI.rule(cv,1001,229,550);
+        UI.lines(cv,'One daily report. Crashes are sent sooner, at most once an hour.',1002,285,30,548,T.text);
+        UI.lines(cv,'App errors and ConnectedDrive history only. No raw text, VIN or location.',1002,405,28,548,T.dim);
+        return;
+    }
     if(dns.report) serviceResults(cv,dns.report);
     else {
         parkedCar(cv);
         cv.text('ConnectedDrive',1002,65,39,T.text);
-        UI.lines(cv,logs?'Only saved connection checks are shared. No VIN, location or raw system logs.':
-            'Checks BMW and local DNS. Live Weather and RTTI data cannot be verified here.',1002,116,29,548,T.dim);
+        UI.lines(cv,'Checks BMW and local DNS. Live Weather and RTTI data cannot be verified here.',1002,116,29,548,T.dim);
     }
-    const progress=dns.busy==='upload'?'Saving and uploading logs…':dns.busy==='fix'?'Checking the repair…':'Checking Weather and traffic…';
-    UI.lines(cv,dns.busy?progress:dns.message || (logs?'Send connection history to your private GitHub repository?':
-        'Check the connection used by BMW Weather and real-time traffic.'),380,147,32,534,
+    const progress=dns.busy==='fix'?'Checking the repair…':'Checking Weather and traffic…';
+    UI.lines(cv,dns.busy?progress:dns.message || 'Check the connection used by BMW Weather and real-time traffic.',380,147,32,534,
         !dns.busy && dns.message ? dns.ok?T.green:T.amber : T.text);
     if(!dns.busy && dns.mobile)UI.fit(cv,dns.mobile,380,290,29,535,T.dim);
-    if(logs){
-        button(378,375,543,'Upload to private GitHub','UPLOAD','upload');
-    }else{
-        button(378,375,262,'Check DNS','DNS','dns');
-        if(dns.issue || dns.busy==='fix')button(659,375,262,'Fix DNS','DNS_FIX','fixDns');
-    }
+    button(378,375,262,'Check DNS','DNS','dns');
+    if(dns.issue || dns.busy==='fix')button(659,375,262,'Fix DNS','DNS_FIX','fixDns');
 }
 
 function createPowerPage(ctx, visible, redraw, home) {
     let section='overview';
     function open(id){
         section=id;
+        if (section==='logs') readStatus();
         nativeMask='';
         if(id==='batteries'){
             batteries();
@@ -277,7 +293,17 @@ function createPowerPage(ctx, visible, redraw, home) {
         monitor.reset();
         redraw();
     }
+    let statusAt=0;
+    function readStatus() {
+        statusAt=Date.now();
+        try { dns.summary=require('./connection-log').reportStatus(ctx.dataDir); }
+        catch (_) { dns.summary=null; }
+    }
     function tick() {
+        if (section==='logs' && visible() && Date.now()-statusAt>=15000) {
+            readStatus();
+            update();
+        }
         if (showing && visible()) return monitor.poll();
     }
 
@@ -342,6 +368,7 @@ function createPowerPage(ctx, visible, redraw, home) {
             if (ticket === session && visible()) {
                 dns.ok=false;
                 const errors={
+                    busy:'Upload already in progress.',
                     storage:'Could not save this check.',
                     setup:'Logs saved. Pair GitHub at home.',
                     auth:'Logs saved. Check GitHub access.',
@@ -354,6 +381,7 @@ function createPowerPage(ctx, visible, redraw, home) {
                     action === 'check' ? 'DNS check unavailable.' : 'Repair not verified. Check again.';
             }
         } finally {
+            if (section==='logs') readStatus();
             dns.busy = null;
             update();
         }
@@ -364,6 +392,7 @@ function createPowerPage(ctx, visible, redraw, home) {
         if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, fixDns: false, check: false, cancel: false, confirm: false };
         return {
             dns: (section==='overview'||section==='weather') && s.phase === 'idle',
+            autoReport:section==='logs' && s.phase==='idle',
             upload:(section==='overview'||section==='logs') && s.phase === 'idle',
             fixDns: (section==='overview'||section==='weather') && s.phase === 'idle' && !!dns.issue,
             check: (section==='overview'||section==='shutdown'||section==='batteries') && (s.phase === 'idle' || s.phase === 'blocked'),
@@ -376,6 +405,15 @@ function createPowerPage(ctx, visible, redraw, home) {
         const enabled = allowed(controller.state());
         if (!enabled[action]) return;
         if (action==='check' && section==='batteries') return;
+        if (action==='autoReport') {
+            clearDns();
+            try {
+                require('./connection-log').setAutomatic(ctx.dataDir,!(dns.summary && dns.summary.enabled));
+                readStatus();
+            } catch (_) { dns.message='Could not save report preference.'; }
+            update();
+            return;
+        }
         if (action === 'upload') return runDns('upload');
         if (action === 'dns') return runDns('check');
         if (action === 'fixDns') return runDns('fix');
@@ -417,6 +455,7 @@ function createPowerPage(ctx, visible, redraw, home) {
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
             ui.enabled('BTN_UPLOAD', !!enabled.upload);
+            ui.enabled('BTN_AUTO_REPORT', !!enabled.autoReport);
             ui.enabled('BTN_DNS_FIX', enabled.fixDns);
             ui.visible('BTN_DNS_FIX', enabled.fixDns);
             ui.enabled('BTN_CHECK', enabled.check);

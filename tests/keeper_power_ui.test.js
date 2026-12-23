@@ -13,7 +13,9 @@ const root = '../apps/cluster_light_keeper/';
 const spec = require(root + 'app.json');
 const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const imports = {
-    './connection-log':{save(){},async upload(){return 42;}},
+    './connection-log':{save(){},async upload(){return 42;},auto:false,
+        reportStatus(){return {total:19,readable:12,paired:true,enabled:this.auto,number:41,last:1797857000};},
+        setAutomatic(dir,on){this.auto=on;}},
     ...require('./keeper_home_fixture'),
     './kit/diag': require('../kit/runtime/diag'),
     './interface': require(root + 'interface'),
@@ -86,7 +88,7 @@ async function simulate(own) {
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
-    const powerKeys = ['DNS', 'UPLOAD', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
+    const powerKeys = ['DNS', 'UPLOAD', 'AUTO_REPORT', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
     function checkTargets() {
         const keys = frame.targets.filter(t => powerKeys.includes(t.key)).map(t => t.key);
         assert.deepStrictEqual(keys.sort(), own ? powerKeys.filter(k => enabled['BTN_' + k]).sort() : [],
@@ -122,6 +124,12 @@ async function simulate(own) {
             assert(frame.targets.some(t=>t.key===key),route);
             if(route==='shutdown')directCheck=frame.targets.find(t=>t.key==='CHECK');
             assert(!enabled.BTN_POWER_DOWN);
+            if (route==='logs') {
+                assert(frame.labels.includes('12 of 19 apps with readable logs'));
+                assert(frame.labels.includes('Automatic reports: Off'));
+                await click('AUTO_REPORT');
+                assert(frame.labels.includes('Automatic reports: On'));
+            }
             preview('shortcut-'+route);
             await click('HOME');
         }

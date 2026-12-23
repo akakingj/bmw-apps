@@ -1,0 +1,16 @@
+[Unit]
+Description=Send paired Cockpit Tools reports as the installed app
+ConditionPathIsDirectory=/var/opt/mgu-cluster-light-keeper/current
+ConditionPathExists=/var/opt/mgu-cluster-light-keeper/upload.token
+ConditionPathExists=/var/opt/mgu-cluster-light-keeper/app-history.json
+ConditionPathExists=!/var/opt/mgu-deploy/lock
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/send-reports.js
+TimeoutStartSec=50s
+Nice=12
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=full

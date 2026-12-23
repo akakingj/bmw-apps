@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "Cockpit Tools",
-      "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, ConnectedDrive logs and parked shutdown.",
+      "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "f0f03710ad0787c54c303a9829533fc29444178aab9ba2076b2b4d542a13324e"

@@ -25,7 +25,7 @@ if (action==='remove') {
 }
 const keeper=require(home+'/current/keeper.js');
 const pkg=keeper.keeperPackage(keeper.locations('/var/opt'));
-if (!pkg || pkg.version!=='0.7.0' || !fs.existsSync(home+'/current/network-history.js'))
+if (!pkg || pkg.version!=='0.7.1' || !fs.existsSync(home+'/current/send-reports.js'))
     throw Error('Update both Cockpit Tools packages first');
 if (action==='check') process.exit(0);
 if (action!=='install') process.exit(1);
@@ -90,7 +90,7 @@ def main():
     if not (meta["private"] and meta["id"] == 1508482005 and meta["full_name"] == REPO and meta["has_issues"]):
         sys.exit("Unexpected repository. Nothing installed.")
     run("install", token.encode("ascii"))
-    print("Paired. Use Vehicle power > Upload logs to verify issue creation.")
+    print("Paired. Open Upload logs, switch on Automatic reports and verify the first private report.")
 
 
 if __name__ == "__main__":

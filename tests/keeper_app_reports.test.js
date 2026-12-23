@@ -1,0 +1,193 @@
+'use strict';
+const fs=require('fs'), os=require('os'), path=require('path'), assert=require('assert'), vm=require('vm');
+const EventEmitter=require('events').EventEmitter;
+const {collect}=require('../components/cluster-light-keeper-helper/files/app-logs');
+const log=require('../apps/cluster_light_keeper/connection-log');
+const client=require('../apps/cluster_light_keeper/dns-client');
+const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'ct-apps-')));
+const app=path.join(root,'oap_12222'), dir=path.join(app,'data');
+const fixture='2026-12-10T12:00:00.000Z ';
+const file=path.join(dir,'sample.log');
+const secret='PRIVATE_LOCATION_AND_VIN';
+let clock=1800000000;
+function install(uid,id) {
+    const home=path.join(root,'oap_'+uid);
+    fs.mkdirSync(home);
+    fs.mkdirSync(path.join(home,'data'));
+    fs.mkdirSync(path.join(home,'source'));
+    fs.writeFileSync(path.join(home,'source','package.json'),JSON.stringify({name:id,version:'0.3.2'}));
+}
+function inventory() {
+    install(12222,'sample');
+    install(12223,'no_file');
+    install(12224,'third_party');
+    fs.writeFileSync(file,fixture+'INFO '+secret+'\n'+fixture+'SDK_ERROR INVALID_MODELID: '+secret+'\n'+fixture+'WARN renderd: connection closed\n');
+    const other=path.join(root,'oap_12224','data');
+    fs.writeFileSync(path.join(other,'different.log'),fixture+'ERROR ETIMEDOUT '+secret+'\n');
+    fs.writeFileSync(path.join(other,'settings.json'),fixture+'FATAL hidden\n');
+    fs.linkSync(file,path.join(other,'bad.log'));
+    let state=collect(root,null,clock);
+    assert.strictEqual(state.fatal,0);
+    assert.strictEqual(state.apps[2][2],'partial');
+    assert.strictEqual(state.apps[0][3],0,'hard link skipped');
+    fs.unlinkSync(path.join(other,'bad.log'));
+    state=collect(root,state,clock);
+    assert.strictEqual(state.apps.length,3);
+    assert.strictEqual(state.apps[1][2],'no-log');
+    assert.deepStrictEqual(state.apps[0].slice(3,7),[3,1,1,0]);
+    assert.deepStrictEqual(state.events.map(e=>e[3]),['timeout','invalid-model','renderer']);
+    assert(!JSON.stringify(state).includes(secret));
+    assert.deepStrictEqual(collect(root,state,clock+40),state,'no recount on idle pass');
+    fs.appendFileSync(file,fixture+'FATAL uncaught: '+secret);
+    state=collect(root,state,clock);
+    assert.strictEqual(state.fatal,0,'wait for complete lines');
+    fs.appendFileSync(file,'\n');
+    fs.renameSync(file,file+'.1');
+    fs.writeFileSync(file,fixture+'ERROR DNS ECONNRESET\n');
+    state=collect(root,state,clock);
+    assert.strictEqual(state.fatal,1);
+    assert.strictEqual(state.apps[0][3],5,'tail of rotated file included exactly once');
+    fs.writeFileSync(file,fixture+'ERROR EACCES '+secret+'\n');
+    state=collect(root,state,clock);
+    assert.strictEqual(state.events.slice(-1)[0][3],'permission');
+    assert.strictEqual(state.apps[0][3],6,'truncate and rewrite');
+    fs.appendFileSync(file,(fixture+'ERROR ECONNREFUSED '+secret+'\n').repeat(800));
+    state=collect(root,state,clock);
+    assert.strictEqual(state.apps[0][2],'partial');
+    assert.strictEqual(state.events.slice(-1)[0][3],'refused');
+    assert(state.events.slice(-1)[0][4]>1);
+    return state;
+}
+async function schedule(state) {
+    const mod={}, posts=[], token='github_pat_'+'x'.repeat(60);
+    let link=false, lost=false, reqs=0;
+    const io=Object.assign({},fs,{
+        lstatSync(name){
+            if (name.startsWith(root)) {
+                const stat=fs.lstatSync(name);
+                if (name.endsWith('.lock')) stat.mtime=new Date(clock*1000);
+                return stat;
+            }
+            return {isFile:()=>true,nlink:1,uid:12222,mode:0o600,size:128};
+        },
+        realpathSync:name=>name,
+        readFileSync(name) {
+            if (name.endsWith('app-history.json')) return JSON.stringify(state);
+            if (name.endsWith('upload.token')) return token;
+            if (name.endsWith('lease.json')) return link?'{"dns":["192.0.2.1"]}':'{}';
+            return fs.readFileSync(name,'utf8');
+        }
+    });
+    const https={request(options,callback) {
+        reqs++;
+        const req=new EventEmitter();
+        req.end=body=>{
+            const post=options.method==='POST', res=new EventEmitter();
+            const info={id:1508482005,private:true,visibility:'private',has_issues:true,full_name:'alexp50/bmw-connecteddrive-logs'};
+            if (post) {
+                const report=JSON.parse(body);
+                assert(!body.includes(token) && !body.includes(secret) && !body.includes('cursors'));
+                assert(report.body.length<=60000+16);
+                const data=JSON.parse(report.body.split('\n')[1]);
+                assert(data.apps.length===3 && data.events.length && !data.checks.length);
+                const number=posts.length+1;
+                posts.push({number,title:report.title,reason:data.reason,
+                    html_url:'https://github.com/alexp50/bmw-connecteddrive-logs/issues/'+number});
+                if (lost) {lost=false; req.emit('error',Error('lost')); return;}
+            }
+            res.statusCode=post?201:200;
+            res.setEncoding=res.resume=()=>{};
+            callback(res);
+            res.emit('data',JSON.stringify(post?posts[posts.length-1]:options.path.includes('?')?posts.slice(-1):info));
+            res.emit('end');
+        };
+        return req;
+    }};
+    const deps={fs:io,https,path,net:require('net'),dns:require('dns'),'./dns-client':client};
+    class Time extends Date { static now(){return clock*1000;} }
+    vm.runInNewContext(fs.readFileSync(require.resolve('../apps/cluster_light_keeper/connection-log'),'utf8'),
+        {module:mod,process:{getuid:()=>12222,pid:32},require:n=>deps[n],setTimeout,clearTimeout,Buffer,Date:Time});
+    const api=mod.exports, send=()=>api.automatic(dir);
+    state.fatal=0;
+    assert.strictEqual(await send(),null);
+    assert(!reqs);
+    api.setAutomatic(dir,true);
+    assert.strictEqual(await send(),null);
+    assert.strictEqual(api.reportStatus(dir).error,'uplink');
+    link=true;
+    clock+=899;
+    await send();
+    assert(!reqs,'offline backoff');
+    clock++;
+    const first=send();
+    await assert.rejects(api.upload(dir),/busy/);
+    assert.strictEqual(await first,1);
+    state.fatal++;
+    clock+=3599;
+    assert.strictEqual(await send(),null);
+    clock++;
+    lost=true;
+    assert.strictEqual(await send(),null);
+    assert.strictEqual(posts.length,2);
+    clock+=900;
+    assert.strictEqual(await send(),2);
+    assert.strictEqual(posts.length,2,'lost confirmation recovered without repeat POST');
+    clock+=86399;
+    assert.strictEqual(await send(),null);
+    clock++;
+    assert.strictEqual(await send(),3);
+    assert.deepStrictEqual(posts.map(p=>p.reason),['daily','crash','daily']);
+    api.setAutomatic(dir,false);
+    clock+=90000;
+    assert.strictEqual(await send(),null);
+    assert.strictEqual(await api.upload(dir),4);
+    assert.strictEqual(api.reportStatus(dir).number,4);
+    assert(!api.reportStatus(dir).enabled);
+}
+async function background(version,owner) {
+    // Boot the actual service entry point without a car or a root account.
+    let uid=0,gid=0,groups=[],sends=0,failures=0;
+    const svc={platform:'linux',getuid:()=>uid,getgid:()=>gid,
+        setgroups:v=>{groups=v;},setuid:v=>{uid=v;},setgid:v=>{gid=v;}};
+    const io={
+        existsSync:()=>false,lstatSync:()=>({uid:owner,isFile:()=>true,isDirectory:()=>true,mode:0o600,nlink:1}),
+        realpathSync:x=>x,statSync:()=>({gid:5050}),readFileSync:()=> 'mgu_persist:x:5050:\n'
+    };
+    const deps={
+        fs:io,path,'./keeper':{locations:()=>({tool:root}),keeperPackage:()=>({version,home:app,uid:12222})},
+        './connection-log':{automatic:async d=>{
+            assert.strictEqual(d,dir);
+            assert.deepStrictEqual([uid,gid,...groups],[12222,12222,5050]);
+            sends++;
+        }}
+    };
+    const source=fs.readFileSync(require.resolve('../components/cluster-light-keeper-helper/files/send-reports'),'utf8');
+    await vm.runInNewContext(source,{require:k=>deps[k],process:svc,console:{error:()=>failures++}});
+    assert.strictEqual(failures,0);
+    return sends;
+}
+function stress() {
+    const apps=[],events=[];
+    for (let n=0;n<251;n++) {
+        const name='app'+n+'x'.repeat(52);
+        apps.push([name,'12345.12345.12345.12345','partial',1000000,1234,1000,123,clock]);
+        events.push([clock,name,'error','renderer',100]);
+    }
+    fs.writeFileSync(path.join(root,'app-history.json'),JSON.stringify({schema:1,apps,events}));
+    const flag={remote:'refused',loopback:'timeout',system:'noanswer'};
+    for(let n=0;n<48;n++) log.save(dir,'check',{result:'refused',weather:flag,rtti:flag},'BMW mobile data: connected  /  LTE');
+    const body=log.payload(dir,root).body;
+    const data=JSON.parse(body.split('\n')[1]);
+    assert(body.length<65536 && data.apps.length===251 && data.events.length && data.shortened);
+}
+async function run(){
+    try {
+        await schedule(inventory());
+        assert.strictEqual(await background('0.7.1',12222),1);
+        assert.strictEqual(await background('0.7.1',12223),0);
+        assert.strictEqual(await background('0.7.0',12222),0);
+        stress();
+        console.log('Private reports: coverage, rotation, redaction, offline retry, crash limit and lost confirmation passed');
+    } finally { fs.rmSync(root,{recursive:true,force:true}); }
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

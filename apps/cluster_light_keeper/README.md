@@ -1,6 +1,6 @@
 # Cockpit Tools
 
-**0.7.0** opens on your 740Ld with twelve direct controls. Update both **Cockpit Tools background check** and **Cockpit Tools** to **0.7.0** from AlexP50 BMW Apps. The app ID and existing settings are unchanged. For the Sport dashboard in iDrive, also install DPF Monitor 0.5.0.
+**0.7.1** opens on your 740Ld with twelve direct controls. Update both **Cockpit Tools background check** and **Cockpit Tools** to **0.7.1** from AlexP50 BMW Apps. The app ID and existing settings are unchanged. For the Sport dashboard in iDrive, also install DPF Monitor 0.5.0.
 
 ![Rear climate selected, simulated temperatures](../../docs/cockpit-070/rear.png)
 
@@ -56,11 +56,18 @@ Choose **Weather & traffic → Check DNS** for separate BMW DNS, local DNS and i
 
 **Fix DNS** stays separate and rechecks the exact issue before making any change. Only the known AdGuard override, an empty BMW resolver list or both can offer this temporary repair. A failed upload or missing Weather data never triggers a repair.
 
-### Private ConnectedDrive reports
+### Private app and ConnectedDrive reports
 
-After both updates, restart iDrive if prompted and allow a minute for the helper. While iDrive is awake, the existing background check records changes in resolver configuration and Weather cache size category / write time. It keeps up to 160 snapshots with a 15-minute checkpoint if unchanged. File age is not the age of the forecast. There is no verified RTTI feed timestamp. No background DNS probes, vehicle commands or uploads are scheduled.
+Open **Upload logs**. This page shows the number of apps with readable logs and the last confirmed private GitHub issue. These figures come from iDrive; the screenshot below uses sample data.
 
-The app keeps the latest 48 manual checks, repairs and upload samples locally. Tap **Upload logs → Upload to private GitHub** to capture the six DNS results and BMW mobile status, save the sample and send the history through the custom Internet uplink. A successful upload shows a private GitHub issue number. No location, VIN, forecast contents, raw system logs, resolved addresses or credentials are included. If offline, the log stays on the MGU; tap again later. Reports remain in the private repository until removed separately.
+![Simulated app coverage, last upload and automatic reports](../../docs/cockpit-071/upload.png)
+
+- **Upload now** captures a fresh connection check and sends one report. It also works when scheduled uploads are off.
+- **Automatic reports** is off by default. Once paired, switch it on for a first report, then a report 24 hours after the last confirmed upload. A new crash can bring the next report forward, at most once per hour. Any confirmed upload resets those intervals. Switching this off stops future automatic sends.
+- The separate sender checks for due reports about two minutes after boot and then every three minutes while iDrive is awake. Cockpit Tools need not be open. It uses the custom Internet uplink, with no scheduled DNS diagnostics, vehicle requests or wake timers. Connection failures retry after 15 minutes; access and repository errors wait six hours. Manual upload is available immediately. If an issue receipt was lost, it checks the newest issue in the dedicated repo before retrying.
+- The existing background check reads local app logs about every 40 seconds. It keeps counters per app version and up to 300 grouped events with timestamps and categories. It checks OAP app slots 12200–12450 for regular .log and .log.1 files directly in each data folder, including third-party apps. Logless apps, unreadable sources and partial reads are labelled. This is not a capture of system journals, DLT, nested or proprietary logs. Each pass reads up to eight files per app, 32 KiB of new tail per file and 512 KiB total. Old events can roll off while offline.
+- Reports also include up to 160 resolver and Weather cache snapshots (on change and every 15 minutes), and up to 48 manual checks with DNS and mobile status. Weather cache write time is not the age of the forecast. There is no verified RTTI feed timestamp.
+- Only structured diagnostics go to the private repository. No raw messages, VIN, coordinates, forecast contents, resolved addresses or credentials are included. Large reports drop older samples before app coverage. No public Store uploads of diagnostic data. Reports remain in the private repository until removed separately.
 
 **One-time pairing at home (owner only)**
 
@@ -72,7 +79,7 @@ The app keeps the latest 48 manual checks, repairs and upload samples locally. T
    ```
 
    Enter the token at the hidden prompt. The tool checks repository identity and privacy, then transfers it on SSH stdin to a mode-0600 file readable by the app owner outside app data. To unpair, repeat with `--remove` and revoke the token on GitHub. Repeat setup for an expired token or changed app UID. The public Store package never contains credentials.
-3. Tap **Upload logs** once to verify private issue creation. The uploader checks the repository ID and visibility before each POST and does not follow redirects. This build targets the owner's dedicated private repository only.
+3. Tap **Upload logs → Upload now** once to verify private issue creation. The uploader checks the repository ID and visibility before each POST and does not follow redirects. This build targets the owner's dedicated private repository only.
 
 ### Battery monitor
 

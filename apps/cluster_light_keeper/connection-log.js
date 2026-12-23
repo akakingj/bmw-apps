@@ -49,16 +49,54 @@ function save(dir,action,reply,mobile) {
     fs.writeFileSync(tmp,JSON.stringify({rows}),{mode:0o600,flag:'wx'});
     fs.renameSync(tmp,file);
 }
-function payload(dir,root=ROOT) {
+const count=n=>Number.isSafeInteger(n) && n>=0 && n<=9999999999?n:0;
+const codes=['crash','invalid-model','renderer','reset','refused','timeout','dns','unreachable',
+    'permission','storage','javascript','battery','rhmi','display','rtti','weather','tasu',
+    'socket','signal','gong','upload','startup','exit','recovered','renderer-online','other'];
+function local(file,max) {
+    try { return JSON.parse(read(file,max)) || {}; } catch (_) { return {}; }
+}
+function appHistory(root) {
+    const s=local(path.join(root,'app-history.json'),131072);
+    const apps=[], events=[];
+    if (s.schema!==1 || !Array.isArray(s.apps) || !Array.isArray(s.events)) return {apps,events,fatal:0};
+    for (const app of s.apps.slice(0,251)) {
+        if (!Array.isArray(app)) continue;
+        const id=app[0], v=app[1];
+        if (typeof id!=='string' || !/^[a-z0-9][a-z0-9_.-]{0,62}$/i.test(id) || /[A-HJ-NPR-Z0-9]{17}|github_pat_|gh[pousr]_/.test(id)) continue;
+        apps.push([id,typeof v==='string' && /^\d{1,5}(\.\d{1,5}){1,3}$/.test(v)?v:'',
+            choice(app[2],['read','no-log','partial','unreadable']),count(app[3]),count(app[4]),
+            count(app[5]),count(app[6]),time(app[7])]);
+    }
+    const ids=new Set(apps.map(a=>a[0]));
+    for (const e of s.events.slice(-300)) {
+        if (!Array.isArray(e) || !ids.has(e[1]) || !time(e[0])) continue;
+        events.push([e[0],e[1],choice(e[2],['info','warn','error','fatal']),choice(e[3],codes),count(e[4])]);
+    }
+    return {apps,events,fatal:count(s.fatal)};
+}
+function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const history=list(path.join(root,'network-history.json')).filter(x=>x && time(x.at)).slice(-160)
         .map(row=>Object.assign({at:row.at},status(row)));
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
-    if (!checks.length) throw Error('empty');
-    const data={schema:1,version:'0.7.0',timeUnit:'UTC seconds',history,checks};
-    const title='ConnectedDrive '+new Date().toISOString();
-    return {title,body:'~~~json\n'+JSON.stringify(data)+'\n~~~'};
+    const apps=snapshot.apps, events=snapshot.events.slice();
+    if (!checks.length && !apps.length && !history.length) throw Error('empty');
+    const data={schema:2,version:'0.7.1',timeUnit:'UTC seconds',reason,history,checks,
+        appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
+        eventFields:['at','app','level','category','occurrences'],apps,events};
+    // Keep every app in the inventory. Prefer recent events and drop the
+    // oldest optional samples first when near GitHub's issue body limit.
+    let json=JSON.stringify(data);
+    while (json.length>60000) {
+        const rows=history.length>24?history:checks.length>8?checks:events;
+        if (!rows.length) throw Error('size');
+        rows.splice(0,Math.ceil(rows.length/4));
+        data.shortened=true;
+        json=JSON.stringify(data);
+    }
+    const title='Cockpit Tools / '+reason+' / '+new Date().toISOString();
+    return {title,body:'~~~json\n'+json+'\n~~~'};
 }
-
 // Use only the custom Internet lease. Never change iDrive's resolver or send
 // GitHub lookups to the BMW telematics resolver.
 function uplink(dir) {
@@ -81,7 +119,7 @@ function uplink(dir) {
 }
 
 const repo='/repos/alexp50/bmw-connecteddrive-logs';
-function github(method,token,lookup,body) {
+function github(method,token,lookup,body,recent) {
     return new Promise((resolve,reject)=>{
         const headers={Accept:'application/vnd.github+json','User-Agent':'Cockpit-Tools',
             Authorization:'Bearer '+token};
@@ -99,7 +137,7 @@ function github(method,token,lookup,body) {
         const timer=setTimeout(()=>{done('timeout');if(req) req.destroy();},12500);
         try {
             req=require('https').request({hostname:'api.github.com',port:443,method,headers,lookup,
-                path:repo+(method==='POST'?'/issues':''),agent:false,rejectUnauthorized:true},res=>{
+                path:repo+(recent?'/issues?state=all&per_page=1':method==='POST'?'/issues':''),agent:false,rejectUnauthorized:true},res=>{
                 // No redirects. In particular never forward the token elsewhere.
                 res.on('error',()=>done('network'));
                 res.on('aborted',()=>done('network'));
@@ -131,18 +169,98 @@ function credential() {
     } catch (_) {}
     return null;
 }
-async function upload(dir) {
-    const token=credential();
-    if (!token) throw Error('setup');
-    const lookup=uplink(dir);
-    const body=JSON.stringify(payload(dir));
-    const meta=await github('GET',token,lookup);
-    if (!meta || meta.id!==1508482005 || meta.private!==true || meta.visibility!=='private' ||
-        meta.full_name!=='alexp50/bmw-connecteddrive-logs' || !meta.has_issues) throw Error('private');
-    const issue=await github('POST',token,lookup,body);
-    if (!issue || !Number.isSafeInteger(issue.number) || issue.number<1 ||
-        issue.html_url!=='https://github.com/alexp50/bmw-connecteddrive-logs/issues/'+issue.number)
-        throw Error('rejected');
-    return issue.number;
+const MODE='report-mode.json', DELIVERY='report-delivery.json';
+const now=()=>Math.floor(Date.now()/1000);
+function write(dir,name,state) {
+    const file=path.join(dir,name);
+    const tmp=file+'.'+process.pid+'.'+Date.now();
+    fs.writeFileSync(tmp,JSON.stringify(state),{mode:0o600,flag:'wx'});
+    try { fs.renameSync(tmp,file); }
+    catch (e) { fs.unlinkSync(tmp); throw e; }
 }
-module.exports={save,payload,upload};
+function enabled(dir) {
+    return local(path.join(dir,MODE),256).automatic===true;
+}
+function setAutomatic(dir,on) {
+    write(dir,MODE,{automatic:on===true});
+}
+function delivery(dir) {
+    return local(path.join(dir,DELIVERY),2048);
+}
+function reportStatus(dir,root=ROOT) {
+    const state=delivery(dir);
+    const apps=appHistory(root).apps;
+    return {enabled:enabled(dir),paired:!!credential(),total:apps.length,
+        readable:apps.filter(a=>a[2]==='read' || a[2]==='partial' && a[7]).length,
+        last:time(state.sent),number:count(state.number),error:choice(state.error,
+            ['private','uplink','auth','timeout','setup','network','rejected','pending'])};
+}
+function due(state,snapshot,at) {
+    if (!snapshot.apps.length) return null;
+    if (time(state.retry) && state.retry>at && state.retry-at<=86400) return null;
+    const age=time(state.sent) && state.sent<=at ? at-state.sent : Infinity;
+    if (age>=3600 && snapshot.fatal>count(state.fatal)) return 'crash';
+    if (age>=86400) return 'daily';
+    return null;
+}
+function acquire(dir) {
+    const lock=path.join(dir,'report-upload.lock');
+    try {
+        const s=fs.lstatSync(lock);
+        if (!s.isFile() || Math.abs(Date.now()-s.mtime.getTime())<90000) throw Error('busy');
+        fs.unlinkSync(lock);
+    } catch (e) { if(e.code!=='ENOENT') throw Error('busy'); }
+    try { fs.writeFileSync(lock,'',{mode:0o600,flag:'wx'}); }
+    catch (_) { throw Error('busy'); }
+    return ()=>{try { fs.unlinkSync(lock); } catch (_) {}};
+}
+function confirmed(issue) {
+    return issue && Number.isSafeInteger(issue.number) && issue.number>0 &&
+        issue.html_url==='https://github.com/alexp50/bmw-connecteddrive-logs/issues/'+issue.number;
+}
+async function deliver(dir,auto,root) {
+    const snapshot=appHistory(root);
+    if (auto && (!enabled(dir) || !due(delivery(dir),snapshot,now()))) return null;
+    const release=acquire(dir);
+    const state=delivery(dir);
+    const reason=auto?due(state,snapshot,now()):'manual';
+    function success(number,fatal) {
+        write(dir,DELIVERY,{sent:now(),number,fatal});
+        return number;
+    }
+    try {
+        if (!reason || auto && !enabled(dir)) return null;
+        const token=credential();
+        if (!token) throw Error('setup');
+        const lookup=uplink(dir);
+        const meta=await github('GET',token,lookup);
+        if (!meta || meta.id!==1508482005 || meta.private!==true || meta.visibility!=='private' ||
+            meta.full_name!=='alexp50/bmw-connecteddrive-logs' || !meta.has_issues) throw Error('private');
+        // If a POST lost its response, check the last issue in the dedicated
+        // repo before retrying. Never log or persist the issue body.
+        if (state.pending && typeof state.pending.title==='string') {
+            const recent=await github('GET',token,lookup,null,true);
+            if (!Array.isArray(recent)) throw Error('rejected');
+            if (confirmed(recent[0]) && recent[0].title===state.pending.title)
+                return success(recent[0].number,count(state.pending.fatal));
+        }
+        if (auto && !enabled(dir)) return null;
+        const report=payload(dir,root,reason,snapshot);
+        state.pending={title:report.title,fatal:snapshot.fatal};
+        state.retry=now()+900;
+        state.error='pending';
+        write(dir,DELIVERY,state);
+        const issue=await github('POST',token,lookup,JSON.stringify(report));
+        if (!confirmed(issue)) throw Error('rejected');
+        return success(issue.number,snapshot.fatal);
+    } catch (e) {
+        state.error=choice(e.message,['private','auth','uplink','setup','timeout','network','rejected']);
+        state.retry=now()+(['auth','private','setup'].includes(state.error)?21600:900);
+        write(dir,DELIVERY,state);
+        if (auto) return null;
+        throw e;
+    } finally { release(); }
+}
+const upload=dir=>deliver(dir,false,ROOT);
+const automatic=dir=>deliver(dir,true,ROOT);
+module.exports={save,payload,upload,automatic,setAutomatic,reportStatus};
