@@ -15,6 +15,7 @@ const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const page = {exports: {}};
 const requests = [];
 const imports = {
+    './connection-log':{save(){},async upload(){return 42;}},
     './g12': require('../kit/runtime/artwork').open(path.resolve(__dirname,root),'g12',0x435a000),
     './dns-client': Object.assign({}, require(root+'dns-client'), {
         mobile:async()=>'BMW mobile data: connected  /  LTE',
@@ -82,7 +83,7 @@ async function simulate(own) {
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
-    const powerKeys = ['DNS', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
+    const powerKeys = ['DNS', 'UPLOAD', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
     function checkTargets() {
         const keys = frame.targets.filter(t => powerKeys.includes(t.key)).map(t => t.key);
         assert.deepStrictEqual(keys.sort(), own ? powerKeys.filter(k => enabled['BTN_' + k]).sort() : [],
@@ -167,16 +168,24 @@ async function simulate(own) {
     preview('dns-failure');
     const reportIndex=requests.length;
     const runReport=click('DNS');
-    requests[reportIndex].resolve({result:'localonly',
-        weather:{remote:'refused',loopback:'ok',system:'ok',tcp:'timeout'},
-        rtti:{remote:'ok',loopback:'ok',system:'ok',tcp:'ok'}});
+    const sample={result:'healthy',cache:{cache:'present',written:Math.floor(Date.now()/1000)-185},
+        weather:{remote:'ok',loopback:'ok',system:'ok'},rtti:{remote:'ok',loopback:'ok',system:'ok'}};
+    requests[reportIndex].resolve(sample);
     await runReport;
     const words=frame.labels.join(' ');
-    assert(words.includes('Weather: Timed out. RTTI reachable.'));
-    for (const word of ['Weather','RTTI','DNS refused','Timed out','Reachable','connected','TCP 5590','TCP 5560'])
+    for (const word of ['Weather','RTTI','All six DNS checks passed.', 'Upload logs','connected','3 min ago','Not reported'])
         assert(words.includes(word),word);
     assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX);
     preview('dns-services');
+    const uploadIndex=requests.length;
+    const sending=click('UPLOAD');
+    buttons.BTN_UPLOAD();
+    assert.strictEqual(requests.length,uploadIndex+1);
+    assert(!enabled.BTN_UPLOAD && !enabled.BTN_CHECK);
+    requests[uploadIndex].resolve(sample);
+    await sending;
+    assert(frame.labels.includes('Uploaded to private GitHub #42'));
+    preview('uploaded');
     const stale = requests.length;
     const checking = click('DNS');
     events.focus('MAIN',false);

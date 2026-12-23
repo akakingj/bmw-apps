@@ -71,39 +71,6 @@ function lookupAddress(host) {
         }));
 }
 
-function connect(address, port) {
-    // No application payload, login, proxy, fallback IP, or route changes.
-    if (!net.isIPv4(address)) return Promise.resolve('invalid');
-    const [a,b] = address.split('.').map(Number);
-    if (!a || a===10 || a===127 || a>=224 || (a===169 && b===254) ||
-        (a===172 && b>=16 && b<32) || (a===192 && b===168) ||
-        (a===100 && b>=64 && b<=127)) return Promise.resolve('invalid');
-    return new Promise(resolve => {
-        let socket;
-        function done(code) {
-            clearTimeout(timer);
-            if (socket) socket.destroy();
-            resolve(code);
-        }
-        const timer = setTimeout(()=>done('timeout'),4500);
-        try {
-            socket = net.createConnection({host:address,port,family:4});
-            socket.once('connect',()=>done('ok'));
-            socket.once('error',e=>{
-                switch(e.code) {
-                case 'EACCES': case 'EPERM': return done('blocked');
-                case 'EHOSTUNREACH': case 'ENETUNREACH': return done('unreachable');
-                case 'ECONNREFUSED': return done('connrefused');
-                case 'ECONNRESET': return done('reset');
-                case 'ETIMEDOUT': return done('timeout');
-                default: return done('error');
-                }
-            });
-            socket.once('close',()=>done('closed'));
-        } catch (_) { done('error'); }
-    });
-}
-
 async function probe(io, host) {
     let remote, loopback;
     for (let attempt=0; attempt<2; attempt++) {
@@ -118,38 +85,37 @@ async function probe(io, host) {
     return {remote,loopback};
 }
 
-async function service(io, host, port, local) {
-    const row = {remote:'error',loopback:'error',system:'skipped',tcp:'skipped'};
+async function service(io, host, local) {
+    const row = {remote:'error',loopback:'error',system:'skipped'};
     // Each stage retains the earlier results on failure. In particular a
     // cached local address can work even when BMW DNS has stopped responding.
     try { Object.assign(row,await probe(io,host)); } catch (_) {}
     if (!local) return row;
     row.system = 'error';
     try {
-        const answer = await io.address(host);
-        row.system = answer.code;
-        if (row.system === 'ok') {
-            row.tcp = 'error';
-            row.tcp = await io.connect(answer.address,port);
-        }
+        row.system = (await io.address(host)).code;
     } catch (_) {}
     return row;
 }
 
-async function services(io) {
+async function services(io,legacy=false) {
     if (io.busy()) return 'busy';
     const original = io.read(CONF);
     const local = config(original) === localConfig.trim();
     const [weather,rtti] = await Promise.all([
-        service(io,HOST,5590,local), service(io,TRAFFIC,5560,local)
+        service(io,HOST,local), service(io,TRAFFIC,local)
     ]);
-    // Preserve the existing Weather-based repair policy. A failed TCP test
+    // Preserve the existing Weather-based repair policy. A missing cache
     // or an RTTI-only failure cannot authorize a resolver change.
     let result = 'changed';
     try {
         if (io.read(CONF) === original) result = await repair(io,'check',weather);
     } catch (_) { result='failed'; }
-    return JSON.stringify({result,weather,rtti});
+    // Older clients require a TCP field. Never connect to the service ports.
+    if (legacy) weather.tcp=rtti.tcp='skipped';
+    let cache;
+    try { cache=require('./network-history').snapshot(); } catch (_) {}
+    return JSON.stringify({result,weather,rtti,cache});
 }
 
 async function repair(io, command = 'check', checked) {
@@ -278,16 +244,16 @@ function overlay(original) {
     return restore;
 }
 
-const io = { busy:()=>fs.existsSync(LOCK), link, read, query, lookup:systemLookup, address:lookupAddress, connect,
+const io = { busy:()=>fs.existsSync(LOCK), link, read, query, lookup:systemLookup, address:lookupAddress,
     fill, overlay, wait:delay, log:s=>console.error('ConnectedDrive DNS: '+s) };
 
-function validRequest(line,now,version='0.6.25') {
+function validRequest(line,now,version='0.6.26') {
     // A helper upgrade can precede the app upgrade. A bare fix must stop
     // working as soon as the client supports the two-step protocol.
     const legacy = ['0.6.16', '0.6.17', '0.6.18', '0.6.19'].includes(version);
-    if (!legacy && !['0.6.20','0.6.21','0.6.22','0.6.23','0.6.24','0.6.25'].includes(version)) return false;
+    if (!legacy && !['0.6.20','0.6.21','0.6.22','0.6.23','0.6.24','0.6.25','0.6.26'].includes(version)) return false;
     const pattern = legacy ? /^fix (\d{13})\n$/ : /^(?:check|fix (?:override|missing|both)) (\d{13})\n$/;
-    const match = version === '0.6.25' && /^services (\d{13})\n$/.exec(line) || pattern.exec(line);
+    const match = ['0.6.25','0.6.26'].includes(version) && /^services (\d{13})\n$/.exec(line) || pattern.exec(line);
     return !!match && Math.abs(now-Number(match[1])) < 3000;
 }
 function authorizedVersion() {
@@ -319,8 +285,9 @@ if (require.main === module) {
         clearTimeout(timeout);
         started = true;
         Promise.resolve().then(() => {
-            if (!validRequest(buf, Date.now(), authorizedVersion())) return 'helper';
-            if (buf.startsWith('services ')) return services(io);
+            const version=authorizedVersion();
+            if (!validRequest(buf, Date.now(), version)) return 'helper';
+            if (buf.startsWith('services ')) return services(io,version==='0.6.25');
             return repair(io, buf.slice(0, buf.lastIndexOf(' ')));
         }).then(finish,()=>finish('failed'));
     });

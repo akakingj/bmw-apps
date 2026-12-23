@@ -269,7 +269,7 @@ mgu.run({start(ctx) {
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
     ui.onClick('BTN_BATTERIES', () => page === 'power' && power.batteries());
-    const powerActions = {BTN_DNS: 'dns', BTN_DNS_FIX: 'fixDns', BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
+    const powerActions = {BTN_DNS: 'dns', BTN_UPLOAD: 'upload', BTN_DNS_FIX: 'fixDns', BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
     for (const id of Object.keys(powerActions)) {
         ui.enabled(id, false);
         ui.onClick(id, () => {

@@ -28,17 +28,8 @@ async function replay(system,lease,options={}) {
     const files = { [SYS]:system, [LEASE]:lease };
     let overlay=false, original, changes=0, checks=0;
     const mocks = {
-        net:{isIPv4:require('net').isIPv4,createConnection({host,port}){
-            const socket=new EventEmitter();
-            socket.destroy=()=>{socket.closed=true;};
-            options.connections.push({host,port,socket});
-            setImmediate(()=>{
-                const code=options.tcp && options.tcp[port];
-                if (code) socket.emit('error',{code});
-                else socket.emit('connect');
-            });
-            return socket;
-        }},
+        net:{isIPv4:require('net').isIPv4,createConnection(){throw Error('TCP should not run');}},
+        './network-history':{snapshot:()=>({cache:'present',written:123})},
         './keeper':{locations:()=>({}),keeperPackage:()=>({version:options.version || '0.6.24',uid:42})},
         fs:{
             constants:fs.constants,
@@ -144,45 +135,37 @@ async function client(issue,report) {
 
 (async()=>{
     await client();
-    assert(!validRequest('services '+now+'\
-',now,'0.6.24'));
-    assert(!validRequest('services 1.2.3.4 '+now+'\
-',now));
+    assert(!validRequest('services '+now+'\n',now,'0.6.24'));
+    assert(!validRequest('services 1.2.3.4 '+now+'\n',now));
     async function check(options={},system=LOCAL,lease=BMW) {
-        const connections=[];
         const [result,conf,upstream,changes]=await replay(system,lease,
-            Object.assign({version:'0.6.25',command:'services',connections},options));
+            Object.assign({version:'0.6.26',command:'services'},options));
         assert.deepStrictEqual([conf,upstream,changes],[system,lease,0]);
         const report=JSON.parse(result);
         assert(!result.includes('192.0.2.'));
-        assert(connections.every(c=>c.socket.closed));
         assert.strictEqual(JSON.stringify(await client(null,report)),result);
-        return {report,connections:connections.map(c=>[c.host,c.port]).sort()};
+        return {report};
     }
-    const mixed=await check({down:'EREFUSED',weatherOnly:true,tcp:{5590:'ETIMEDOUT'}});
-    assert.deepStrictEqual(mixed.connections,[['192.0.2.7',5590],['192.0.2.8',5560]]);
-    assert.deepStrictEqual(mixed.report.weather,{remote:'refused',loopback:'ok',system:'ok',tcp:'timeout'});
-    assert.deepStrictEqual(mixed.report.rtti,{remote:'ok',loopback:'ok',system:'ok',tcp:'ok'});
+    const mixed=await check({down:'EREFUSED',weatherOnly:true});
+    assert.deepStrictEqual(mixed.report.weather,{remote:'refused',loopback:'ok',system:'ok'});
+    assert.deepStrictEqual(mixed.report.rtti,{remote:'ok',loopback:'ok',system:'ok'});
+    assert.strictEqual(mixed.report.cache.written,123);
     assert.strictEqual(mixed.report.result,'localonly');
-    const one=await check({rttiIP:'EAI_AGAIN',tcp:{5590:'ECONNREFUSED'}});
-    assert.deepStrictEqual(one.connections,[['192.0.2.7',5590]]);
+    const one=await check({rttiIP:'EAI_AGAIN'});
     assert.strictEqual(one.report.rtti.system,'temporary');
-    assert.strictEqual(one.report.rtti.tcp,'skipped');
-    assert.strictEqual(one.report.weather.tcp,'connrefused');
     assert.strictEqual(await client(null,{weather:{},result:'override'}),'failed');
-    const bad=await check({},BAD,'\
-');
+    const bad=await check({},BAD,'\n');
     assert.strictEqual(bad.report.result,'both');
-    assert.deepStrictEqual(bad.connections,[]);
-    const restricted=await check({weatherIP:'127.0.0.1',rttiIP:'192.168.1.1'});
-    assert.deepStrictEqual(restricted.connections,[]);
+    assert.strictEqual(bad.report.weather.system,'skipped');
+    const legacyReport=await check({version:'0.6.25'});
+    assert.strictEqual(legacyReport.report.rtti.tcp,'skipped');
     for (const [options,code] of [[{noLink:true},'nolink'],[{address:'192.0.2.2'},'address'],
         [{down:'ETIMEOUT'},'timeout'],[{down:'EHOSTUNREACH'},'unreachable'],[{down:'ESERVFAIL'},'servfail'],
         [{down:'ENODATA'},'noanswer'],[{down:'ECONNREFUSED'},'connrefused']]) {
         const {report}=await check(options);
         assert.strictEqual(report.weather.remote,code);
         assert.strictEqual(report.rtti.remote,code);
-        assert.strictEqual(report.weather.tcp,'ok');
+        assert(!('tcp' in report.weather));
     }
     for (const issue of ['override','missing','both']) await client(issue);
     const {mobile,modemLabel}=require('../apps/cluster_light_keeper/dns-client');
@@ -227,5 +210,5 @@ async function client(issue,report) {
     assert.deepStrictEqual(await replay(LOCAL,other),['local',LOCAL,other,0,4]);
     assert.deepStrictEqual(await replay(LOCAL,'\n',{command:'fix missing',race:true}),['uncertain',LOCAL,other,1,7]);
     assert.strictEqual(await repair({busy:()=>true}),'busy');
-    console.log('ConnectedDrive: separate Weather/RTTI DNS and TCP, protocol, offline, repairs and rollback passed.');
+    console.log('ConnectedDrive: separate Weather/RTTI DNS and cache, protocol, offline, repairs and rollback passed.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

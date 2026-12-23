@@ -1,8 +1,8 @@
 # Cockpit Tools
 
-**Cockpit Tools 0.6.25** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
+**Cockpit Tools 0.6.26** brings Green light, Display, Night Panel, Rear control and Vehicle power into one iDrive 7 menu. Use the iDrive dial or tap a row to choose an option. On **Display**, the illustration previews your settings; the status below reports whether the change has been applied.
 
-Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.25** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
+Install or update **Cockpit Tools** and **Cockpit Tools background check** to **0.6.26** from AlexP50 BMW Apps. The app keeps the `cluster_light_keeper` package ID, so update your existing installation to retain your Keeper settings. For the Sport dashboard in iDrive, also install [DPF Monitor 0.5.0](../dpf_monitor).
 
 ## Night Panel
 
@@ -67,20 +67,29 @@ On the paired BMW, stop the car, select Park, apply the parking brake and switch
 
 ### Weather and traffic
 
-Choose **Vehicle power → Check DNS**. The right panel shows separate results for Weather and RTTI. A check takes up to about 11 seconds and does not change settings. The mobile connection shown in the middle comes from the BMW modem. LTE alone does not confirm service access.
+Choose **Vehicle power → Check DNS** for separate BMW DNS, local DNS and iDrive lookup results for Weather and RTTI. A local cached answer can still work when the modem's resolver refuses a request. The system lookup is skipped for an unknown configuration or known override. LTE and working DNS cannot establish whether the two apps received fresh data. The old direct TCP checks were removed because they could time out even with both services working.
 
-![Weather timeout with RTTI reachable, simulated](../../docs/cockpit-0625/power-dns-services.png)
+![Simulated connection check and manual upload](../../docs/cockpit-0626/power-dns-services.png)
 
-- **BMW DNS** asks the modem-side resolver directly. A missing link, unexpected modem IP, DNS refusal, timeout, unreachable server and missing answer are reported separately.
-- **Local DNS** checks the iDrive resolver. A cached answer can still work when BMW DNS fails. Both DNS checks retry once if either fails.
-- **iDrive lookup** checks whether the system can resolve the hostname. **Server** then attempts one IPv4 TCP connection to that address on the provisioned port (Weather 5590, RTTI 5560). No application data is sent. **Reachable** does not verify login, subscriptions or fresh data. A timeout can reflect local routing or filtering as well as a remote issue.
-- **Not tested** means the prerequisite was missing. The system lookup and connection are skipped on unrecognized DNS configurations or a known override. Failed lookups skip the corresponding connection. Each tap logs the results without resolved addresses.
+**Fix DNS** stays separate and rechecks the exact issue before making any change. Only the known AdGuard override, an empty BMW resolver list or both can offer this temporary repair. A failed upload or missing Weather data never triggers a repair.
 
-**Fix DNS** is a separate action. It appears only for the existing verified repair cases: the known AdGuard override, an empty BMW resolver list or both. It rechecks the issue first. A failed connection alone never offers a repair. After a repair, tap **Check DNS** again and check for fresh Weather and traffic data in iDrive.
+### Private ConnectedDrive reports
 
-Update both packages. Restart iDrive if the Store asks and allow about a minute for the background check to connect.
+After both updates, restart iDrive if prompted and allow a minute for the helper. While iDrive is awake, the existing background check records changes in resolver configuration and Weather cache size category / write time. It keeps up to 160 snapshots with a 15-minute checkpoint if unchanged. File age is not the age of the forecast. There is no verified RTTI feed timestamp. No background DNS probes, vehicle commands or uploads are scheduled.
 
-This G12 repair checks the observed BMW telematics interface and server. It can supply the known BMW upstream when the runtime resolver list is empty, or temporarily cover the specific two-server AdGuard override with the BMW loopback setting. It never remounts the system partition writable, edits home router settings or restarts services. A reboot or lease update can end the repair. If verification fails it attempts to roll back only its own changes.
+The app keeps the latest 48 manual checks, repairs and upload samples locally. Tap **Vehicle power → Upload logs** to capture the six DNS results and BMW mobile status, save the sample and send the history through the custom Internet uplink. A successful upload shows a private GitHub issue number. No location, VIN, forecast contents, raw system logs, resolved addresses or credentials are included. If offline, the log stays on the MGU; tap again later. Reports remain in the private repository until removed separately.
+
+**One-time pairing at home (owner only)**
+
+1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=Cockpit%20Tools%20reports&target_name=alexp50&issues=write) restricted to **Only select repositories → bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Use an expiration date. Keep the token out of chat, Git, command arguments and shared files.
+2. With both packages updated, iDrive awake and the MGU SSH identity verified, run from the repo in an interactive PC terminal:
+
+   ```text
+   python tools/pair_connecteddrive.py MGU_IP --identity KEY_FILE --known-hosts VERIFIED_HOSTS_FILE
+   ```
+
+   Enter the token at the hidden prompt. The tool checks repository identity and privacy, then transfers it on SSH stdin to a mode-0600 file readable by the app owner outside app data. To unpair, repeat with `--remove` and revoke the token on GitHub. Repeat setup for an expired token or changed app UID. The public Store package never contains credentials.
+3. Tap **Upload logs** once to verify private issue creation. The uploader checks the repository ID and visibility before each POST and does not follow redirects. This build targets the owner's dedicated private repository only.
 
 ### Battery monitor
 
@@ -161,7 +170,7 @@ The DPF page uses the engine's regeneration status when fresh D83 readings are a
 
 ### DPF alerts
 
-1. Update both Cockpit Tools packages to **0.6.25**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both Cockpit Tools packages to **0.6.26**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **Cockpit Tools → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Cockpit Tools and DPF Monitor.
 

@@ -41,30 +41,34 @@ function parkedCar(cv) {
 
 function serviceResults(cv,report) {
     const labels = require('./dns-client').labels;
-    function section(y,title,port,s) {
+    function section(y,title,s,detail,value) {
         cv.text(title,994,y+44,36,T.text);
-        cv.text('TCP '+port,1558,y+42,26,T.dim,UI.RIGHT);
         UI.rule(cv,994,y+58,564);
         function line(name,code,offset) {
             cv.text(name,994,y+offset,28,T.dim);
-            const ok = code === 'ok';
-            const value = ok && name === 'Server' ? 'Reachable' : labels[code];
-            UI.fit(cv,value,1558,y+offset,29,342,ok ? T.green : code==='skipped' ? T.dim : T.amber,UI.RIGHT);
+            UI.fit(cv,labels[code],1558,y+offset,29,342,
+                code==='ok' ? T.green : code==='skipped' ? T.dim : T.amber,UI.RIGHT);
         }
         line('BMW DNS',s.remote,93);
         line('Local DNS',s.loopback,132);
         line('iDrive lookup',s.system,171);
-        line('Server',s.tcp,210);
+        cv.text(detail,994,y+210,28,T.dim);
+        UI.fit(cv,value,1558,y+210,28,332,T.text,UI.RIGHT);
     }
-    section(0,'Weather',5590,report.weather);
-    section(234,'RTTI',5560,report.rtti);
+    const cache=report.cache || {};
+    const written=Number.isSafeInteger(cache.written) && cache.written>0 ? cache.written*1000 : NaN;
+    const min=Math.floor((Date.now()-written)/60000);
+    const age=cache.cache==='empty'?'Empty':cache.cache!=='present' || !(min>=0)?'Unknown':
+        min<1?'Under 1 min ago':min<60?min+' min ago':min<1440?Math.floor(min/60)+' h ago':Math.floor(min/1440)+' d ago';
+    section(0,'Weather',report.weather,'Cache at check',age);
+    section(234,'RTTI',report.rtti,'Traffic feed','Not reported');
     UI.rule(cv,994,463,564);
-    UI.fit(cv,'Connection test only. Live data not verified.',994,500,25,564,T.dim);
+    UI.fit(cv,'DNS and cache age do not confirm live data.',994,500,25,564,T.dim);
 }
 
 // The landing screen is a choice, not a pre-flight checklist. It makes no
 // reads; only an explicit selection starts monitoring or the parked check.
-function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns) {
+function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns, upload) {
     if (dns.report) serviceResults(cv,dns.report);
     else {
         parkedCar(cv);
@@ -94,19 +98,20 @@ function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns) 
     choice(130,'Prepare shutdown','Check the parked vehicle','CHECK',check);
     if (dns.busy || enabled) {
         cv.text('ConnectedDrive',378,315,34,T.text);
-        const progress = dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking Weather and RTTI…';
+        const progress = dns.busy === 'upload' ? 'Saving and uploading logs…' : dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking Weather and RTTI…';
         UI.fit(cv,dns.busy ? progress : dns.message || 'Weather and real-time traffic',
             378,358,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
         if (!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,378,394,27,546,T.dim);
         // Keep Check in place: a second tap must never turn into a repair.
         function button(x, label, key, run) {
-            UI.keyFace(cv,x,418,262,78,false);
-            cv.text(label,x+131,468,31,dns.busy ? T.dim : T.orange,UI.MID);
-            if (cv.own && !dns.busy) cv.target(x,418,262,78,run,key,2);
+            UI.keyFace(cv,x,418,174,78,false);
+            cv.text(label,x+87,468,28,dns.busy ? T.dim : T.orange,UI.MID);
+            if (cv.own && !dns.busy) cv.target(x,418,174,78,run,key,2);
         }
         button(378,dns.busy === 'check' ? 'Checking…' : 'Check DNS','DNS',checkDns);
+        button(564,dns.busy === 'upload' ? 'Sending…' : 'Upload logs','UPLOAD',upload);
         if (dns.issue || dns.busy === 'fix')
-            button(662,dns.busy ? 'Fixing…' : 'Fix DNS','DNS_FIX',fixDns);
+            button(750,dns.busy ? 'Fixing…' : 'Fix DNS','DNS_FIX',fixDns);
     } else cv.text('Finishing battery check…',380,331,30,T.dim);
     UI.divider(cv,955,0,520);
 }
@@ -252,23 +257,49 @@ function createPowerPage(ctx, visible, redraw) {
         update();
         try {
             const client = require('./dns-client');
+            const sending = action==='upload';
             const [reply, mobile] = await Promise.all([
-                client.request(action, action === 'fix' ? issue : null), client.mobile(ctx.signals)
+                client.request(sending?'check':action, action === 'fix' ? issue : null), client.mobile(ctx.signals)
             ]);
-            if (ticket !== session || !visible()) return;
-            const report = typeof reply === 'object' ? reply : null;
+            const report = reply && typeof reply === 'object' ? reply : null;
             const result = report ? report.result : reply;
-            dns.report = report;
+            let stored=false;
+            try {
+                require('./connection-log').save(ctx.dataDir,action,reply,mobile);
+                stored=true;
+            } catch (_) { log.warn('ConnectedDrive history write failed'); }
+            log.info('ConnectedDrive '+action+': '+result+'; '+mobile);
+            if (ticket !== session || !visible()) return;
             if (action === 'check' && client.repairable(result)) dns.issue = result;
+            dns.report = report;
             dns.mobile = mobile;
             dns.message = report ? client.summary(report) : client.results[result];
             dns.ok = report ? [report.weather,report.rtti].every(s=>
-                s.remote==='ok' && s.loopback==='ok' && s.system==='ok' && s.tcp==='ok') && result==='healthy' :
+                s.remote==='ok' && s.loopback==='ok' && s.system==='ok') && result==='healthy' :
                 result === 'fixed' || result === 'healthy';
-            log.info('ConnectedDrive DNS ' + action + ': ' + (report ? JSON.stringify(report) : result) + '; ' + mobile);
-        } catch (_) {
-            if (ticket === session && visible())
-                dns.message = action === 'check' ? 'DNS check unavailable.' : 'Repair not verified. Check again.';
+            if (sending) {
+                if (!stored) throw Error('storage');
+                const number=await require('./connection-log').upload(ctx.dataDir);
+                log.info('ConnectedDrive report #'+number);
+                if (ticket !== session || !visible()) return;
+                dns.message='Uploaded to private GitHub #'+number;
+                dns.ok=true;
+            }
+        } catch (e) {
+            if (ticket === session && visible()) {
+                dns.ok=false;
+                const errors={
+                    storage:'Could not save this check.',
+                    setup:'Logs saved. Pair GitHub at home.',
+                    auth:'Logs saved. Check GitHub access.',
+                    private:'Upload stopped. Check private repo.',
+                    uplink:'Logs saved. No Internet uplink.',
+                    timeout:'Upload timed out. Check GitHub.',
+                    rejected:'GitHub did not confirm upload.'
+                };
+                dns.message = action==='upload' ? errors[e.message] || 'Upload not confirmed. Check Internet.' :
+                    action === 'check' ? 'DNS check unavailable.' : 'Repair not verified. Check again.';
+            }
         } finally {
             dns.busy = null;
             update();
@@ -279,7 +310,7 @@ function createPowerPage(ctx, visible, redraw) {
         syncPhase(s.phase);
         if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, fixDns: false, check: false, cancel: false, confirm: false };
         return {
-            dns: s.phase === 'idle',
+            dns: s.phase === 'idle', upload: s.phase === 'idle',
             fixDns: s.phase === 'idle' && !!dns.issue,
             check: s.phase === 'idle' || s.phase === 'blocked',
             cancel: s.phase === 'checking' || s.phase === 'ready' || s.phase === 'rechecking',
@@ -290,6 +321,7 @@ function createPowerPage(ctx, visible, redraw) {
     function invoke(action) {
         const enabled = allowed(controller.state());
         if (!enabled[action]) return;
+        if (action === 'upload') return runDns('upload');
         if (action === 'dns') return runDns('check');
         if (action === 'fixDns') return runDns('fix');
         if (action === 'cancel') {
@@ -328,6 +360,7 @@ function createPowerPage(ctx, visible, redraw) {
             ui.text('BTN_BATTERIES', showing ? 'Back to vehicle power' : 'Battery monitor');
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
+            ui.enabled('BTN_UPLOAD', !!enabled.upload);
             ui.enabled('BTN_DNS_FIX', enabled.fixDns);
             ui.visible('BTN_DNS_FIX', enabled.fixDns);
             ui.enabled('BTN_CHECK', enabled.check);
@@ -342,7 +375,7 @@ function createPowerPage(ctx, visible, redraw) {
         lastSeconds = s.seconds;
         if (s.phase === 'idle') {
             landing(cv, s.message.includes('expired'), enabled.check, batteries, () => invoke('check'), dns,
-                () => invoke('dns'), () => invoke('fixDns'));
+                () => invoke('dns'), () => invoke('fixDns'), () => invoke('upload'));
             return;
         }
         const p = PHASE[s.phase];

@@ -44,7 +44,7 @@ function parseReport(text) {
         const r = JSON.parse(text);
         if (!r || !known(results,r.result)) return null;
         for (const s of [r.weather,r.rtti]) {
-            if (!s || !['remote','loopback','system','tcp'].every(key=>known(labels,s[key]))) return null;
+            if (!s || !['remote','loopback','system'].every(key=>known(labels,s[key]))) return null;
         }
         return r;
     } catch (_) { return null; }
@@ -53,11 +53,8 @@ function summary(report) {
     const {result, weather:w, rtti:r} = report;
     if (repairable(result) || ['unknown','changed','failed','busy'].includes(result)) return results[result];
     if (w.system !== 'ok' || r.system !== 'ok') return 'iDrive lookup failed. See results.';
-    if (w.tcp !== 'ok' && r.tcp !== 'ok') return 'Both server checks failed.';
-    if (w.tcp !== 'ok') return 'Weather: '+labels[w.tcp]+'. RTTI reachable.';
-    if (r.tcp !== 'ok') return 'RTTI: '+labels[r.tcp]+'. Weather reachable.';
-    if ([w,r].some(s=>s.remote!=='ok' || s.loopback!=='ok')) return 'Servers reachable. DNS issue detected.';
-    return 'Both servers reachable.';
+    if ([w,r].some(s=>s.remote!=='ok' || s.loopback!=='ok')) return 'DNS issue. See results.';
+    return 'All six DNS checks passed.';
 }
 
 function request(action = 'check', issue) {

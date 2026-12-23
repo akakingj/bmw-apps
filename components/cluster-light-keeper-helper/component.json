@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.6.25",
+  "version": "0.6.26",
   "title": "Cockpit Tools background check",
   "description": "Night Panel support for Cluster Functions and Ambient Config, camera colours, POC cue, instrument cards and DPF alerts",
   "mguHmi": ["ID7"],
@@ -9,6 +9,7 @@
   "uninstallable": true,
   "files": [
     {"path": "keeper.js", "mode": "0644"},
+    {"path": "network-history.js", "mode": "0644"},
     {"path": "dns-repair.js", "mode": "0644"},
     {"path": "mini-client.js", "mode": "0644"},
     {"path": "mini-server.js", "mode": "0644"},
