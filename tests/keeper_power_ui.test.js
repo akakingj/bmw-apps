@@ -136,7 +136,7 @@ async function simulate(own) {
         await click('PAIR');
         assert(pairing.current());
         const scan={phase:'scan',code:'123 456',expires:Date.now()+300000,
-            url:'https://alexp50.github.io/bmw-apps/#v1.0000000000000.'+'x'.repeat(87)};
+            url:'https://alexp50.github.io/bmw-apps/?v=2#v2.0000000000000.'+'x'.repeat(87)};
         pairing.notify(scan); tick();
         assert(frame.labels.includes(scan.code) && frame.labels.includes('Cancel pairing'));
         assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_UPLOAD && !enabled.BTN_CHECK);

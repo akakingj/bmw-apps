@@ -8,7 +8,7 @@ window.SevenLink = (() => {
     const hash = async s => new Uint8Array(await crypto.subtle.digest('SHA-256',bytes(s)));
     const curve = {name:'ECDH', namedCurve:'P-256'};
     async function prepare(fragment) {
-        const match = /^#v1\.(\d{13})\.([A-Za-z0-9_-]{87})$/.exec(fragment);
+        const match = /^#v2\.(\d{13})\.([A-Za-z0-9_-]{87})$/.exec(fragment);
         if (!match) throw Error('code');
         const expires = Number(match[1]), raw = decode(match[2]);
         if (raw[0]!==4 || encode(raw)!==match[2]) throw Error('key');
@@ -37,15 +37,22 @@ window.SevenLink = (() => {
             const body = ['v1',encode(pub),encode(iv),encode(new Uint8Array(box))].join('.');
             if (sent || Date.now()>until) throw Error('expired');
             const abort = new AbortController();
-            const timer = setTimeout(()=>abort.abort(),15000);
+            sent=true;
+            const timer = setTimeout(()=>abort.abort(),20000);
             try {
-                const response = await fetch('https://ntfy.sh/'+topic,{
-                    method:'POST',headers:{'X-Cache':'no','X-Firebase':'no','Content-Type':'text/plain'},
+                const response = await fetch('https://ppng.io/'+topic,{
+                    method:'POST',headers:{'Content-Type':'text/plain'},
                     credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
                     signal:abort.signal,body
                 });
-                if (!response.ok) throw Error('network');
-                sent=true;
+                // HTTP 200 alone means "waiting for a receiver", not delivery.
+                if (!response.ok) throw Error('rejected');
+                const status = await response.text();
+                if (!status.includes('[INFO] Sent successfully!')) throw Error('unconfirmed');
+            } catch (error) {
+                if (abort.signal.aborted) throw Error('timeout');
+                if (error.message==='rejected' || error.message==='unconfirmed') throw error;
+                throw Error('network');
             } finally { clearTimeout(timer); }
         }
         return {code,expires,send};

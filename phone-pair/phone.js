@@ -20,6 +20,7 @@
         get('title').textContent = title;
         get('message').textContent = message;
         show('notice');
+        window.scrollTo(0,0);
     }
     function clear() {
         clearTimeout(timer);
@@ -80,13 +81,26 @@
             notice('Sending securely…', 'Leave the pairing screen open in iDrive.');
             await result;
             if (!closed) notice('Check iDrive', 'Look for “Paired” in THE 7. Tap Upload now and check for a private issue number. If pairing has expired, scan a new code.');
-        } catch (_) {
+        } catch (error) {
             clear();
-            if (!closed) notice('Transfer not confirmed', 'Check iDrive first. If it is not paired, check both internet connections and scan a new code.');
+            if (closed) return;
+            const retry = 'Check iDrive. If it is not paired, start a new session and scan the new code.';
+            switch (error.message) {
+                case 'expired': case 'input': return expire();
+                case 'timeout': return notice('No reply from the relay', retry);
+                case 'rejected': return notice('Relay rejected the transfer', retry);
+                case 'unconfirmed': return notice('Delivery interrupted', retry);
+                case 'network': return notice('Cannot reach ppng.io', retry);
+                default: return notice('Could not encrypt the token', 'Scan a new code with Safari. No token was sent.');
+            }
         }
     });
 
     async function prepare() {
+        if (fragment.startsWith('#v1.')) {
+            clear();
+            return notice('Update THE 7', 'Update THE 7 background check first, then THE 7 to 0.8.5 or later. Scan a new code from Diagnostic reports.');
+        }
         notice('Opening pairing…', 'Keep the code visible in iDrive.');
         try {
             const session = await window.SevenLink.prepare(fragment);

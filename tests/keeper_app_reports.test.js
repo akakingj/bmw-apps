@@ -196,7 +196,9 @@ async function run(){
         assert.strictEqual(await background('0.8.3',12223),0);
         assert.strictEqual(await background('0.8.4',12222),1);
         assert.strictEqual(await background('0.8.4',12223),0);
-        assert.strictEqual(await background('0.8.5',12222),0);
+        assert.strictEqual(await background('0.8.5',12222),1);
+        assert.strictEqual(await background('0.8.5',12223),0);
+        assert.strictEqual(await background('0.8.6',12222),0);
         assert.strictEqual(await background('0.7.0',12222),0);
         stress();
         console.log('Private reports: coverage, rotation, redaction, offline retry, crash limit and lost confirmation passed');

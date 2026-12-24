@@ -37,11 +37,11 @@ function start(dir,visible,notify) {
     const lookup=reports.pairingLink(dir);
     let local=crypto.createECDH('prime256v1');
     const expires=Date.now()+300000;
-    const fragment='#v1.'+expires+'.'+enc(local.generateKeys());
+    const fragment='#v2.'+expires+'.'+enc(local.generateKeys());
     const salt=digest('topic:'+fragment), topic='seven-'+enc(salt);
     const code=String(digest('verify:'+fragment).readUInt32BE(0)%1000000).padStart(6,'0').replace(/^.../,'$& ');
-    const url='https://alexp50.github.io/bmw-apps/'+fragment;
-    let req,closed=false,opened=false,checking=false,text='',attempts=0;
+    const url='https://alexp50.github.io/bmw-apps/?v=2'+fragment;
+    let req,closed=false,opened=false,checking=false,text='';
     const isActive=()=>!closed && visible() && Date.now()<expires;
     const deadline=setTimeout(()=>end('expired'),300000);
     const opening=setTimeout(()=>end('connection'),15500);
@@ -60,47 +60,41 @@ function start(dir,visible,notify) {
     function disconnected() {
         if(!closed && !checking)end('connection');
     }
-    function receive(event) {
-        if(!isActive())return end('expired');
-        if(checking || !event || event.topic!==topic)return;
-        if(!opened && event.event==='open') {
-            clearTimeout(opening);
-            opened=true;
-            notify({phase:'scan',code,url,expires});
-        } else if(opened && event.event==='message') {
-            if(++attempts>5)return end('invalid');
-            const token=unseal(event.message,local,salt,fragment);
-            if(!token)return;
-            checking=true;
-            local=null;
-            req.destroy();
-            notify({phase:'checking'});
-            reports.installPhoneToken(token,lookup,isActive).then(()=>end('paired'),err=>{
-                end(['private','auth','timeout','network','expired'].includes(err.message)?err.message:'storage');
-            });
-        }
+    function receive() {
+        if (closed || checking) return;
+        if (!isActive()) return end('expired');
+        const token=opened && unseal(text,local,salt,fragment);
+        text='';
+        if (!token) return end('invalid');
+        checking=true;
+        local=null;
+        notify({phase:'checking'});
+        reports.installPhoneToken(token,lookup,isActive).then(()=>end('paired'),err=>{
+            end(['private','auth','timeout','network','expired'].includes(err.message)?err.message:'storage');
+        });
     }
     try {
-        req=https.request({hostname:'ntfy.sh',port:443,path:'/'+topic+'/json',method:'GET',agent:false,
-            lookup,rejectUnauthorized:true,headers:{'User-Agent':'THE7-Pair/1',Accept:'application/x-ndjson'}},res=>{
+        // The relay streams one POST to one waiting GET. No response body or
+        // headers arrive until the phone sends, so show the QR on request flush.
+        req=https.request({hostname:'ppng.io',port:443,path:'/'+topic,method:'GET',agent:false,
+            lookup,rejectUnauthorized:true,headers:{'User-Agent':'THE7-Pair/2',Accept:'text/plain','Cache-Control':'no-store'}},res=>{
             res.on('error',disconnected);
             res.on('aborted',disconnected);
-            res.on('end',disconnected);
             if(res.statusCode!==200 || !isActive())return disconnected();
             res.setEncoding('utf8');
             res.on('data',part=>{
                 if(closed || checking)return;
+                if(text.length+part.length>512)return end('invalid');
                 text+=part;
-                if(text.length>8192)return end('invalid');
-                for(let pos; (pos=text.indexOf('\n'))>=0 && !checking && !closed;) {
-                    const line=text.slice(0,pos);
-                    text=text.slice(pos+1);
-                    if(!line.trim())continue;
-                    try {receive(JSON.parse(line));} catch(_){end('invalid');}
-                }
             });
+            res.once('end',receive);
         });
-        req.setTimeout(80000,disconnected);
+        req.once('finish',()=>{
+            if(!isActive())return end('expired');
+            clearTimeout(opening);
+            opened=true;
+            notify({phase:'scan',code,url,expires});
+        });
         req.on('error',disconnected);
         req.end();
     } catch (_) { stop(); throw Error('connection'); }

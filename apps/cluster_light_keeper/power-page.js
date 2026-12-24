@@ -196,7 +196,7 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
         UI.fit(cv,r.total?r.readable+' of '+r.total+' apps with readable logs':'Waiting for the background check',1002,141,32,548,T.text);
         UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',1002,192,29,548,T.dim);
         UI.rule(cv,1001,229,550);
-        UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ntfy relay carries only the encrypted copy.',1002,280,29,548,T.text);
+        UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ppng.io relay carries only the encrypted copy.',1002,280,29,548,T.text);
         UI.lines(cv,'Reports go directly to GitHub. No raw text, VIN or location.',1002,424,28,548,T.dim);
         return;
     }

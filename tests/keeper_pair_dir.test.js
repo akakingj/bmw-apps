@@ -84,7 +84,7 @@ try {
     put(reg,'{"userId":12222}',12201);
     install('0.8.3');
     assert(!pair());
-    install('0.8.4');
+    install('0.8.5');
     mode(reg,12299,0o600);
     assert(!pair());
     mode(reg,12201,0o600);
