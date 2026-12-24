@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "title": "Cockpit Tools background check",
   "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Cockpit Tools",
   "mguHmi": ["ID7"],

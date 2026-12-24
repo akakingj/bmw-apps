@@ -184,7 +184,8 @@ async function run(){
     try {
         await schedule(inventory());
         assert.strictEqual(await background('0.7.1',12222),1);
-        assert.strictEqual(await background('0.7.1',12223),0);
+        assert.strictEqual(await background('0.7.2',12222),1);
+        assert.strictEqual(await background('0.7.2',12223),0);
         assert.strictEqual(await background('0.7.0',12222),0);
         stress();
         console.log('Private reports: coverage, rotation, redaction, offline retry, crash limit and lost confirmation passed');

@@ -1,6 +1,6 @@
 # Cockpit Tools
 
-**0.7.1** opens on your 740Ld with twelve direct controls. Update both **Cockpit Tools background check** and **Cockpit Tools** to **0.7.1** from AlexP50 BMW Apps. The app ID and existing settings are unchanged. For the Sport dashboard in iDrive, also install DPF Monitor 0.5.0.
+**0.7.2** adds a Shadow Black 7 Series badge to the iDrive and Store icons. The 740Ld home screen retains its twelve direct controls. Update both **Cockpit Tools background check** and **Cockpit Tools** to **0.7.2** from AlexP50 BMW Apps. The app ID and existing settings are unchanged. For the Sport dashboard in iDrive, also install DPF Monitor 0.5.0.
 
 ![Rear climate selected, simulated temperatures](../../docs/cockpit-070/rear.png)
 
