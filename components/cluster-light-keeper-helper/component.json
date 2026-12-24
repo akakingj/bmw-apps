@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "title": "THE 7 background check",
   "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for THE 7",
   "mguHmi": ["ID7"],
@@ -11,6 +11,7 @@
     {"path": "keeper.js", "mode": "0644"},
     {"path": "network-history.js", "mode": "0644"},
     {"path": "app-logs.js", "mode": "0644"},
+    {"path": "source-inventory.js", "mode": "0644"},
     {"path": "report-message.js", "from": "../../apps/cluster_light_keeper/report-message.js", "mode": "0644"},
     {"path": "send-reports.js", "mode": "0644"},
     {"path": "connection-log.js", "from": "../../apps/cluster_light_keeper/connection-log.js", "mode": "0644"},

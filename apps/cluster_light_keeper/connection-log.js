@@ -59,6 +59,34 @@ const codes=['crash','exit-error','rejection','units-read','units-subscribe','un
 function local(file,max) {
     try { return JSON.parse(read(file,max)) || {}; } catch (_) { return {}; }
 }
+// Rebuild the report from an allowlist, using indexes into the existing
+// app inventory. No path, UID, arbitrary file name or unit name is sent.
+function sources(root,apps) {
+    const raw=local(path.join(root,'log-sources.json'),131072);
+    if (raw.schema!==1 || !time(raw.at) || !Array.isArray(raw.apps)) return null;
+    const state=v=>choice(v,['present','missing','denied','skipped','partial','empty','timeout']);
+    const flag=v=>typeof v==='boolean'?v:null;
+    const d=raw.dlt||{}, j=raw.journal||{};
+    const result={at:raw.at,stale:Math.abs(Date.now()/1000-raw.at)>1200,
+        dlt:{socket:state(d.socket),pipes:state(d.pipes),directory:state(d.directory),files:count(d.files)},
+        journal:{socket:state(j.socket),volatile:state(j.volatile),persistent:state(j.persistent),
+            uidIndex:state(j.uidIndex),unitIndex:state(j.unitIndex),
+            weatherUnit:flag(j.weatherUnit),trafficUnit:flag(j.trafficUnit)},
+        fields:['appIndex','data','loggingId','traceNameMatch','journalUidSeen','logs','nestedLogs',
+            'archives','traces','databases','otherCandidates','skipped'],rows:[]};
+    const seen=new Set();
+    for (const r of raw.apps.slice(0,251)) {
+        if (!r || typeof r!=='object') continue;
+        const index=apps.findIndex(a=>a[0]===r.id && a[1]===r.version);
+        if (index<0 || seen.has(index)) continue;
+        seen.add(index);
+        const id=typeof r.loggingId==='string' && /^[a-z0-9_]{1,4}$/i.test(r.loggingId)?r.loggingId:'';
+        const trace=id && (d.directory==='present' || r.traceMatch===true)?r.traceMatch===true:null;
+        result.rows.push([index,state(r.state),id,trace,flag(r.uidSeen),count(r.logs),count(r.nested),
+            count(r.archives),count(r.traces),count(r.databases),count(r.other),count(r.skipped)]);
+    }
+    return result;
+}
 function appHistory(root) {
     const s=local(path.join(root,'app-history.json'),131072);
     const apps=[], events=[];
@@ -88,15 +116,18 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.7',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.8',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
+    const inventory=sources(root,apps);
+    if (inventory) data.sources=inventory;
     // Keep every app in the inventory. Prefer recent events and drop the
     // oldest optional samples first when near GitHub's issue body limit.
     let json=JSON.stringify(data);
     while (json.length>60000) {
-        const rows=history.length>24?history:checks.length>8?checks:data.events;
+        const rows=history.length>24?history:checks.length>8?checks:data.events.length?data.events:
+            history.length?history:checks;
         if (!rows.length) throw Error('size');
         if (rows===data.events) data.events=retain(rows,Math.floor(rows.length*0.75));
         else rows.splice(0,Math.ceil(rows.length/4));
@@ -243,7 +274,9 @@ function delivery(dir) {
 function reportStatus(dir,root=ROOT) {
     const state=delivery(dir);
     const apps=appHistory(root).apps;
+    const inventory=sources(root,apps);
     return {enabled:enabled(dir),paired:!!credential(),total:apps.length,
+        scanned:inventory && !inventory.stale?inventory.rows.length:null,
         readable:apps.filter(a=>a[2]==='read' || a[2]==='partial' && a[7]).length,
         last:time(state.sent),number:count(state.number),error:choice(state.error,
             ['private','uplink','auth','timeout','setup','network','rejected','pending'])};

@@ -104,7 +104,7 @@ function classify(line) {
     return [level,'other'];
 }
 
-function collect(oap, old, now) {
+function collect(oap, old, now, slots) {
     if (!directory(oap)) throw Error('oap');
     // Rebuild excerpts once from bounded tails without resending old crashes.
     const baseline = old && old.schema===1 && old.classifier!==3;
@@ -120,7 +120,7 @@ function collect(oap, old, now) {
         const uid=Number(folder.slice(4));
         if (uid<12200 || uid>12450) continue;
         const home=path.join(oap,folder), dir=path.join(home,'data');
-        let id='slot_'+uid, version='', state='unreadable', previous;
+        let id='slot_'+uid, version='', loggingId='', state='unreadable', previous;
         try {
             if (!directory(home)) throw Error('home');
             const pkg=regular(path.join(home,'source','package.json'),uid,(fd,s)=>{
@@ -130,8 +130,11 @@ function collect(oap, old, now) {
             if (typeof pkg.name==='string' && /^[a-z0-9][a-z0-9_.-]{0,62}$/i.test(pkg.name) &&
                 !/[A-HJ-NPR-Z0-9]{17}|github_pat_|gh[pousr]_/.test(pkg.name)) id=pkg.name;
             if (typeof pkg.version==='string' && /^\d{1,5}(\.\d{1,5}){1,3}$/.test(pkg.version)) version=pkg.version;
+            const logger=pkg.oapAppSettings && pkg.oapAppSettings.loggingId;
+            if (typeof logger==='string' && /^[A-Za-z0-9_]{1,4}$/.test(logger)) loggingId=logger;
             state='no-log';
         } catch (_) { /* Keep coverage for OEM apps without a readable manifest. */ }
+        if (slots) slots.push({uid,id,version,loggingId});
         previous=prior.apps.find(a=>a[0]===id && a[1]===version);
         // id, version, coverage, lines, warnings, errors, crashes, last write
         const app = previous ? previous.slice() : [id,version,state,0,0,0,0,0];

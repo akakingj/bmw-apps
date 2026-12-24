@@ -22,7 +22,7 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 ### DPF Monitor Sport and alerts
 
-Update **THE 7 background check** first, then **THE 7**, both to **0.8.7**. Open **Diagnostic reports → Pair with iPhone** to set up [private reports](apps/cluster_light_keeper#private-app-and-connecteddrive-reports) without a PC. Open **Driving → DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+Update **THE 7 background check** first, then **THE 7**, both to **0.8.8**. Open **Diagnostic reports → Pair with iPhone** to set up [private reports](apps/cluster_light_keeper#private-app-and-connecteddrive-reports) without a PC. Open **Driving → DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
 
 Between regenerations, **Sport** shows distance and engine running time since the last successful cycle. **Regeneration** compares that distance with the historical average. The average does not predict when the engine will start another cycle. During regeneration, the dashboard estimates progress, time and distance remaining.
 

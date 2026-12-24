@@ -193,11 +193,12 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
         }
         cv.text('Private GitHub',1002,65,39,T.text);
         UI.rule(cv,1001,88,550);
-        UI.fit(cv,r.total?r.readable+' of '+r.total+' apps with readable logs':'Waiting for the background check',1002,141,32,548,T.text);
+        UI.fit(cv,r.total?r.readable+' of '+r.total+' slots with readable log files':'Waiting for the background check',1002,141,32,548,T.text);
         UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',1002,192,29,548,T.dim);
         UI.rule(cv,1001,229,550);
         UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ppng.io relay carries only the encrypted copy.',1002,280,29,548,T.text);
-        UI.lines(cv,'Private reports include redacted app errors, not raw logs.',1002,424,28,548,T.dim);
+        UI.fit(cv,Number.isInteger(r.scanned)?'Log sources: '+r.scanned+' slots checked':'Waiting for log source inventory',1002,414,28,548,T.dim);
+        UI.fit(cv,'Redacted errors only. No raw logs.',1002,460,28,548,T.dim);
         return;
     }
     if(dns.report) serviceResults(cv,dns.report);

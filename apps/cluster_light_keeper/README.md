@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.7** adds redacted error messages to [private diagnostic reports](#private-app-and-connecteddrive-reports), retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.8** adds a read-only log source inventory to [private diagnostic reports](#private-app-and-connecteddrive-reports), retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -67,11 +67,15 @@ Choose **Weather & traffic → Check DNS** for separate BMW DNS, local DNS and i
 
 ### Private app and ConnectedDrive reports
 
-Open **Diagnostic reports**. This page shows the number of apps with readable logs and the last confirmed private GitHub issue. These figures come from iDrive; the screenshot below uses sample data.
+Open **Diagnostic reports**. The page shows how many slots have readable log files, how many were checked for other sources, and the last confirmed private GitHub issue. Some slots belong to system services. The screenshot below uses sample data.
 
 ![Simulated app coverage, last upload and automatic reports](../../docs/cockpit-071/upload.png)
 
 - **Upload now** captures a fresh connection check and sends one report. It also works when scheduled uploads are off.
+- **Log sources** is a read-only inventory included in both manual and automatic reports. Update the helper and app, then allow about a minute for the first scan. It refreshes roughly every ten minutes while awake, or when the app list changes. The report marks inventory older than 20 minutes as stale. A missing inventory never blocks normal error reports.
+- The helper checks app data folders up to two levels deep, counting standard and nested logs, compressed logs, traces, databases and other likely diagnostic files by name pattern. It skips links and caps directory and file checks, marking incomplete searches as partial. No candidate file contents are opened for discovery. A database or trace filename alone does not establish that it contains errors.
+- In the private report, `sources.fields` describes each row. `appIndex` is the zero-based index into that report's `apps`. The app's declared logging ID, a matching DLT trace filename and a journal UID match are separate clues. Journal checks use distinct UID and service fields only. An indexed UID can be historical or reused, and a service name suggesting Weather or traffic is not proof of an outage. A null match means the check was inconclusive.
+- No trace activation, journal messages, raw identifiers from the journal, file paths or database contents are sent. Only fixed diagnostic states, counts, matching flags and validated app logging IDs accompany the existing report. Regular redacted error collection continues separately.
 - **Automatic reports** is off by default. Once paired, switch it on for a first report, then a report 24 hours after the last confirmed upload. A new crash can bring the next report forward, at most once per hour. Any confirmed upload resets those intervals. Switching this off stops future automatic sends.
 - The separate sender checks for due reports about two minutes after boot and then every three minutes while iDrive is awake. THE 7 need not be open. It uses the custom Internet uplink, with no scheduled DNS diagnostics, vehicle requests or wake timers. Connection failures retry after 15 minutes; access and repository errors wait six hours. Manual upload is available immediately. If an issue receipt was lost, it checks the newest issue in the dedicated repo before retrying.
 - Classifier 3 adds short, redacted error and warning messages to manual and automatic reports. It recognizes failures even at INFO level, including individual lamp refusals (e.g. `strobe: high refused (NRC 22)`). Matching consecutive events in the same minute are counted together. SDK promise rejections and diagnostic refusals are not treated as crashes. A crash count indicates fatal log markers, not verified process death. The first collection after updating rebuilds counters from recent log tails.
@@ -82,7 +86,7 @@ Open **Diagnostic reports**. This page shows the number of apps with readable lo
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.7. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.8. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -182,7 +186,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.7**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.8**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 
