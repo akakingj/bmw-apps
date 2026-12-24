@@ -452,7 +452,7 @@ function createPowerPage(ctx, visible, redraw, home) {
         if (mask !== nativeMask) {
             nativeMask = mask;
             ui.enabled('BTN_BATTERIES', showing || enabled.check);
-            ui.text('BTN_BATTERIES', showing ? section==='batteries'?'Seven':'Back to vehicle services' : 'Battery monitor');
+            ui.text('BTN_BATTERIES', showing ? section==='batteries'?'THE 7':'Back to vehicle services' : 'Battery monitor');
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
             ui.enabled('BTN_UPLOAD', !!enabled.upload);

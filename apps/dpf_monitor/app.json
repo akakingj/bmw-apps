@@ -1,7 +1,7 @@
 {
   "id": "dpf_monitor",
   "title": "DPF Monitor",
-  "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in Seven, which adds cluster and HUD alerts.",
+  "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in THE 7, which adds cluster and HUD alerts.",
   "version": "0.5.0",
   "vendor": "alexp50",
   "loggingId": "OAA3",

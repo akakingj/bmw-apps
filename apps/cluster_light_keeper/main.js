@@ -66,12 +66,12 @@ function displayState(status, cfg) {
     const matches = d.config && FIELDS.every(([field]) => d.config[field] === cfg[field]);
     if (d.phase === 'unsupported') {
         switch (d.reason) {
-        case 'version': return ['Version not supported', T.amber, 'Check for a Seven update in the Store.'];
+        case 'version': return ['Version not supported', T.amber, 'Check the Store for updates to THE 7.'];
         case 'missing': return ['Files missing', T.amber, 'Reinstall Cluster Functions from the Store.'];
         case 'permissions': return ['File access blocked', T.amber, 'Check the Cluster Functions installation.'];
         case 'backup': return ['Backup mismatch', T.amber, 'Reinstall the original Cluster Functions build.'];
         case 'files': return ['Files do not match', T.amber, 'Check for changes to the original app files.'];
-        default: return ['Check required', T.amber, 'Update the Seven background check.'];
+        default: return ['Check required', T.amber, 'Update THE 7 background check.'];
         }
     }
     if (d.phase === 'error') return ['Check failed', T.amber, 'The background check will try again shortly.'];

@@ -7,7 +7,7 @@
       "kind": "app",
       "version": "0.5.0",
       "title": "DPF Monitor",
-      "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in Seven, which adds cluster and HUD alerts.",
+      "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in THE 7, which adds cluster and HUD alerts.",
       "mguHmi": [
         "ID7"
       ],
@@ -53,23 +53,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.8.0",
-      "title": "Seven",
+      "version": "0.8.1",
+      "title": "THE 7",
       "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.8.0.tgz",
-        "size": 6320195,
-        "sha256": "7fe0b983f5e6775bcae6017a2a5636a1b7ad9b22e8cb0d3a0d0a2007683da60c",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.8.0/cluster_light_keeper@0.8.0.tgz"
+        "name": "cluster_light_keeper@0.8.1.tgz",
+        "size": 6320236,
+        "sha256": "ad466c6059a3ce2652e2d3c91cbaefcd3a2a17ba1113fb2257879421a32b24ee",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.8.1/cluster_light_keeper@0.8.1.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.8.0"
+        "mgu-cluster-light-keeper": "0.8.1"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -78,17 +78,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.8.0",
-      "title": "Seven background check",
-      "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Seven",
+      "version": "0.8.1",
+      "title": "THE 7 background check",
+      "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for THE 7",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.8.0.tgz",
-        "size": 56089,
-        "sha256": "f6f7405553da50d038173e920669a576d679c59182cb820c7e96cf9490e581d5",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.8.0/mgu-cluster-light-keeper@0.8.0.tgz"
+        "name": "mgu-cluster-light-keeper@0.8.1.tgz",
+        "size": 56112,
+        "sha256": "1bfd02d7058c7d1f99ba65c6fa06e0e21890ea5aa7cd05a9b864ce7474c69f7e",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.8.1/mgu-cluster-light-keeper@0.8.1.tgz"
       },
       "uninstallable": true,
       "requires": {

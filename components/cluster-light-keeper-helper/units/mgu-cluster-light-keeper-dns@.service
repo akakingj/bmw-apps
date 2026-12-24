@@ -1,5 +1,5 @@
 [Unit]
-Description=Seven on-demand ConnectedDrive DNS check
+Description=THE 7 on-demand ConnectedDrive DNS check
 
 [Service]
 Type=simple

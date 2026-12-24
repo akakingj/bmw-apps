@@ -1,12 +1,12 @@
 {
   "id": "cluster_light_keeper",
-  "title": "Seven",
+  "title": "THE 7",
   "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.8.0"},
+  "requires": {"mgu-cluster-light-keeper": "0.8.1"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -177,10 +177,10 @@
   },
   "screens": [
     {
-      "name": "MAIN", "kind": "canvas", "title": "Seven", "settingsTab": false,
+      "name": "MAIN", "kind": "canvas", "title": "THE 7", "settingsTab": false,
       "fullCanvas": true, "nativeBarRows": true, "preferKitRenderer": true, "accent": "#ff733c",
       "buttons": [
-        ["BTN_HOME", "Seven"],
+        ["BTN_HOME", "THE 7"],
         ["BTN_VIEW", "Cluster display"],
         ["BTN_REAR", "Rear cabin"],
         ["BTN_POWER", "Vehicle services"],

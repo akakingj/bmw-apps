@@ -79,7 +79,7 @@ function drawShortcut(cv, opted, toggle, back, disconnect) {
     moon(cv,86,52);
     cv.text('NIGHT PANEL',120,60,23,BLUE,{font:'bold',spacing:4});
     cv.text('Favorite shortcut',68,136,66,WHITE);
-    const steps = ['Enable the shortcut below.', 'In iDrive Apps, highlight Seven.',
+    const steps = ['Enable the shortcut below.', 'In iDrive Apps, highlight THE 7.',
         'Hold an unused favorite button (1–8)'];
     steps.forEach((s,i)=>{
         const y = 201+60*i;
@@ -92,9 +92,9 @@ function drawShortcut(cv, opted, toggle, back, disconnect) {
     cv.roundRect(874,145,655,232,8,'#050e1be6');
     cv.fillRect(874,149,3,224,'#72b7fd');
     cv.text('On supported cars',912,197,35,BLUE);
-    cv.text('Any saved Seven favorite',912,249,32,WHITE);
+    cv.text('Any saved THE 7 favorite',912,249,32,WHITE);
     cv.text('toggles Night Panel.',912,288,32,WHITE);
-    cv.text('The app tile still opens Seven.',912,345,30,'#c0ccdc');
+    cv.text('The app tile still opens THE 7.',912,345,30,'#c0ccdc');
 
     cv.gradientRect(70,404,420,82,[[0,'#2c5582'],[1,'#122941']]);
     cv.strokeRoundRect(71,405,418,80,4,2,'#9dccfc');

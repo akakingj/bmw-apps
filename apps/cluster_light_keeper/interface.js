@@ -7,7 +7,7 @@ const T = {
 };
 const MID = {align:'center'}, RIGHT = {align:'right'};
 const tabs = [
-    ['home', 'Seven', 'HOME'],
+    ['home', 'THE 7', 'HOME'],
     ['dpf', 'DPF Monitor', 'DPF'],
     ['display', 'Cluster display', 'DISPLAY'],
     ['status', 'Green light', 'STATUS'],

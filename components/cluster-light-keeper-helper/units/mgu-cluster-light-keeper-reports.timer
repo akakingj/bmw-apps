@@ -1,5 +1,5 @@
 [Unit]
-Description=Check for pending Seven reports while iDrive is awake
+Description=Check for pending THE 7 reports while iDrive is awake
 
 [Timer]
 OnBootSec=110s

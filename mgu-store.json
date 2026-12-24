@@ -1,7 +1,7 @@
 {
   "apps": {
     "cluster_light_keeper": {
-      "title": "Seven",
+      "title": "THE 7",
       "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -9,7 +9,7 @@
     },
     "dpf_monitor": {
       "title": "DPF Monitor",
-      "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in Seven, which adds cluster and HUD alerts.",
+      "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in THE 7, which adds cluster and HUD alerts.",
       "author": "alexp50",
       "icon": "dpf_monitor.png",
       "iconSha256": "05d736b1573e0e5603de7ba5417abc8c1b609ee1287c650463e3bf04e3c285d9"

@@ -16,13 +16,13 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 | App | Package | Purpose |
 | --- | --- | --- |
-| [Seven](apps/cluster_light_keeper) | `cluster_light_keeper` | Formerly Cockpit Tools. DPF Sport gauges, both batteries, rear cabin controls, cluster and HUD settings, BMW gong, ConnectedDrive reports and parked shutdown. |
+| [THE 7](apps/cluster_light_keeper) | `cluster_light_keeper` | Formerly Cockpit Tools. DPF Sport gauges, both batteries, rear cabin controls, cluster and HUD settings, BMW gong, ConnectedDrive reports and parked shutdown. |
 | [DPF Monitor](apps/dpf_monitor) | `dpf_monitor` | Read-only Sport dashboard with soot and exhaust temperature gauges, regeneration progress, estimated distance and driving time, pressure and history. |
-| Rear Comfort | `rear_comfort` | Standalone G12 rear climate, seats, massage, shades and entertainment. Also available in Seven under **Rear cabin**. |
+| Rear Comfort | `rear_comfort` | Standalone G12 rear climate, seats, massage, shades and entertainment. Also available in THE 7 under **Rear cabin**. |
 
 ### DPF Monitor Sport and alerts
 
-Update **Seven background check** first, then **Seven** to 0.8.0. Choose **Driving → DPF Monitor** for the [Sport dashboard](apps/cluster_light_keeper#dpf-monitor). If you only want the gauges, **DPF Monitor 0.5.0** remains available separately. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+Update **THE 7 background check** first, then **THE 7** to 0.8.1. Choose **Driving → DPF Monitor** for the [Sport dashboard](apps/cluster_light_keeper#dpf-monitor). If you only want the gauges, **DPF Monitor 0.5.0** remains available separately. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
 
 ## Archived apps
 
@@ -47,7 +47,7 @@ The source and historical releases below remain available on GitHub. The current
 | Telemetry Studio | `telemetry_studio` | Read-only engine, thermal, tyre, chassis and xDrive telemetry. |
 | Vehicle Health Center | `vehicle_health` | Read-only tyres, fluids, service, Check Control, DPF and current faults. |
 | Vehicle Network | `vehicle_network` | Passive MGU network inventory and ENET laptop IPv4 guidance. |
-| [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Open **Shut down** in [Seven](apps/cluster_light_keeper). The same vehicle pairing applies. |
+| [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Open **Shut down** in [THE 7](apps/cluster_light_keeper). The same vehicle pairing applies. |
 | Waze HUD | `waze_hud` | Controls CarPlay map placement and perspective in the HUD. |
 | xDrive Studio | `xdrive_studio` | Read-only xDrive torque distribution, wheel slip and chassis dynamics. |
 

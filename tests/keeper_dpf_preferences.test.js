@@ -55,7 +55,7 @@ try {
     assert.deepStrictEqual(read(), {schema:1,uid:12222,settings:prefs});
     const st = io.lstatSync(output);
     assert.deepStrictEqual([st.uid,st.gid,st.mode & 0o777,st.nlink], [0,12222,0o440,1]);
-    install(dst, 'cluster_light_keeper', '0.8.0');
+    install(dst, 'cluster_light_keeper', '0.8.1');
     offer();
     assert.strictEqual(fs.statSync(output).ino, st.ino, 'no repeat rewrite');
     assert.strictEqual(fs.readFileSync(sourceFile,'utf8'), JSON.stringify(old));
@@ -80,7 +80,7 @@ try {
     put(sourceFile, {theme:'ice'}, 12223);
     none();
     assert.strictEqual(JSON.parse(fs.readFileSync(local,'utf8')).dpfPreferences.theme,'amber');
-    console.log('Seven DPF preferences: staged upgrade, field allowlist, ownership, deployment and acknowledgement passed');
+    console.log('THE 7 DPF preferences: staged upgrade, field allowlist, ownership, deployment and acknowledgement passed');
 } finally {
     fs.rmSync(root,{recursive:true,force:true});
 }

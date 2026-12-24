@@ -1,7 +1,7 @@
 'use strict';
 
-// Stage real Seven/DPF resources and the renderer. The only fakes are the
-// helper handoff, the car signal providers and the Seven navigation callbacks.
+// Stage real THE 7/DPF resources and the renderer. The only fakes are the
+// helper handoff, the car signal providers and the THE 7 navigation callbacks.
 const assert = require('assert');
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seven-dpf-page-'));
@@ -136,6 +136,6 @@ async function run() {
         assert.deepStrictEqual(errors,[]);
     } finally { await page.shutdown(); }
     assert.strictEqual(closed,2);
-    console.log('Seven DPF: Sport parity, all pages, preferences, demo isolation and reader pause/resume passed');
+    console.log('THE 7 DPF: Sport parity, all pages, preferences, demo isolation and reader pause/resume passed');
 }
 run().catch(e=>{ console.error(e); process.exitCode = 1; });

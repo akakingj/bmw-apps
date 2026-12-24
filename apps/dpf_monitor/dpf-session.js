@@ -1,6 +1,6 @@
 'use strict';
 
-// The standalone app and Seven use the same read plan, freshness checks and estimates.
+// The standalone app and THE 7 use the same read plan, freshness checks and estimates.
 const Reader = require('./reader');
 const D = require('./dpf');
 const C = require('./catalog');

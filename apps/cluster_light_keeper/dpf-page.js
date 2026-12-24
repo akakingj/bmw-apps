@@ -1,6 +1,6 @@
 'use strict';
 
-// Seven hosts the same Sport pages as the standalone DPF Monitor. The parent
+// THE 7 hosts the same Sport pages as the standalone DPF Monitor. The parent
 // owns the kit event handlers and frame clock; this page never starts an app.
 const fs = require('fs');
 const UI = require('./interface');

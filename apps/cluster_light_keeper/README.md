@@ -1,8 +1,8 @@
-# Seven
+# THE 7
 
-**0.8.0** is an in-place update to Cockpit Tools. In AlexP50 BMW Apps, update **Seven background check** first, then **Seven**. The app ID, existing settings and Shadow Black 7 badge stay the same.
+**0.8.1** renames Seven to **THE 7**. It updates Cockpit Tools or Seven in place. In AlexP50 BMW Apps, update **THE 7 background check** first, then **THE 7**. The app ID, existing settings and Shadow Black 7 badge stay the same.
 
-![Seven home screen](../../docs/seven-080/home.png)
+![THE 7 home screen](../../docs/seven-080/home.png)
 
 - **Driving:** DPF Monitor, Battery monitor, Cluster display, Green light gong and DPF alerts.
 - **Rear cabin:** Climate, Seats & massage, Sun shades, Lighting and Rear screens.
@@ -16,13 +16,13 @@ Open **Driving → DPF Monitor** for the same Sport gauges as the [standalone ap
 
 ![Sport dashboard with demo data](../../docs/seven-080/dpf.png)
 
-Use the header for Sport, Regeneration, History, Health, Details or Settings. Choose **Home** to return to Seven. The native bar provides Previous page, Next page, DPF settings and Back. The dashboard pauses diagnostic reads when hidden or out of focus. [Cluster and HUD alerts](#dpf-alerts) are separate.
+Use the header for Sport, Regeneration, History, Health, Details or Settings. Choose **Home** to return to THE 7. The native bar provides Previous page, Next page, DPF settings and Back. The dashboard pauses diagnostic reads when hidden or out of focus. [Cluster and HUD alerts](#dpf-alerts) are separate.
 
-**Moving from standalone DPF Monitor:** Leave it installed, keep iDrive awake for about 45 seconds after updating both packages, then open Seven’s DPF Monitor. The helper can copy your saved soot target, refresh interval, temperature unit and colour theme once. It retries on later visits and respects any settings already chosen in Seven. Demo mode, permission to try an unverified engine, and stored readings and history stay with the original app. The standalone app is optional.
+**Moving from standalone DPF Monitor:** Leave it installed, keep iDrive awake for about 45 seconds after updating both packages, then open THE 7’s DPF Monitor. The helper can copy your saved soot target, refresh interval, temperature unit and colour theme once. It retries on later visits and respects any settings already chosen in THE 7. Demo mode, permission to try an unverified engine, and stored readings and history stay with the original app. The standalone app is optional.
 
 ## iDrive controller
 
-Turn the dial to highlight a control and press to select it. With the full-screen canvas in focus, Seven can also read the front iDrive controller directly when the renderer does not forward input. The log reports the selected source as `iDrive input: renderer` or `iDrive input: FrontCCU`. The app ignores direct dial events under popups and while iDrive owns the native bar.
+Turn the dial to highlight a control and press to select it. With the full-screen canvas in focus, THE 7 can also read the front iDrive controller directly when the renderer does not forward input. The log reports the selected source as `iDrive input: renderer` or `iDrive input: FrontCCU`. The app ignores direct dial events under popups and while iDrive owns the native bar.
 
 ## Rear cabin
 
@@ -34,7 +34,7 @@ On **Shades**, use the door and rear window controls or the two separate **Panor
 
 On **Lighting**, each rear seat has a reading light and a courtesy light. Reading light buttons appear only when BMW FlexLight is connected and reports the respective seat. After a tap the app checks that seat's reported mode. This is not a measurement of light output.
 
-Use the overhead switches for the courtesy lights. FlexLight can report interior mode for a seat but its interior light switch is cabin-wide. Seven does not operate that switch. If FlexLight is unavailable, all four rows refer to the roof switches. The rear cabin illustration is generated artwork.
+Use the overhead switches for the courtesy lights. FlexLight can report interior mode for a seat but its interior light switch is cabin-wide. THE 7 does not operate that switch. If FlexLight is unavailable, all four rows refer to the roof switches. The rear cabin illustration is generated artwork.
 
 On **Climate**, the large numbers show the rear settings. **Set 22°C** is a shortcut for that side. **Sync** asks BMW to mirror the front climate settings at the rear.
 
@@ -69,7 +69,7 @@ Open **Diagnostic reports**. This page shows the number of apps with readable lo
 
 - **Upload now** captures a fresh connection check and sends one report. It also works when scheduled uploads are off.
 - **Automatic reports** is off by default. Once paired, switch it on for a first report, then a report 24 hours after the last confirmed upload. A new crash can bring the next report forward, at most once per hour. Any confirmed upload resets those intervals. Switching this off stops future automatic sends.
-- The separate sender checks for due reports about two minutes after boot and then every three minutes while iDrive is awake. Seven need not be open. It uses the custom Internet uplink, with no scheduled DNS diagnostics, vehicle requests or wake timers. Connection failures retry after 15 minutes; access and repository errors wait six hours. Manual upload is available immediately. If an issue receipt was lost, it checks the newest issue in the dedicated repo before retrying.
+- The separate sender checks for due reports about two minutes after boot and then every three minutes while iDrive is awake. THE 7 need not be open. It uses the custom Internet uplink, with no scheduled DNS diagnostics, vehicle requests or wake timers. Connection failures retry after 15 minutes; access and repository errors wait six hours. Manual upload is available immediately. If an issue receipt was lost, it checks the newest issue in the dedicated repo before retrying.
 - The existing background check reads local app logs about every 40 seconds. It keeps counters per app version and up to 300 grouped events with timestamps and categories. It checks OAP app slots 12200–12450 for regular .log and .log.1 files directly in each data folder, including third-party apps. Logless apps, unreadable sources and partial reads are labelled. This is not a capture of system journals, DLT, nested or proprietary logs. Each pass reads up to eight files per app, 32 KiB of new tail per file and 512 KiB total. Old events can roll off while offline.
 - Reports also include up to 160 resolver and Weather cache snapshots (on change and every 15 minutes), and up to 48 manual checks with DNS and mobile status. Weather cache write time is not the age of the forecast. There is no verified RTTI feed timestamp.
 - Only structured diagnostics go to the private repository. No raw messages, VIN, coordinates, forecast contents, resolved addresses or credentials are included. Large reports drop older samples before app coverage. No public Store uploads of diagnostic data. Reports remain in the private repository until removed separately.
@@ -90,7 +90,7 @@ Open **Diagnostic reports**. This page shows the number of apps with readable lo
 
 Open **Battery monitor**. It reads while this page has focus, normally once every five seconds. The monitor sends read requests only. Leaving the view, switching apps or losing focus clears the readings. BMW parked-load warnings stop sampling. **Prepare shutdown** and **Confirm shutdown** are unavailable in this view.
 
-When both renderers are installed, Seven connects to the iDrive 7 kit renderer first. It falls back to the Store renderer if needed. A change between the full-screen renderer and iDrive's built-in display keeps an open battery monitor running while the page has focus. It also preserves BMW stop warnings. Leaving the screen or losing focus still ends monitoring.
+When both renderers are installed, THE 7 connects to the iDrive 7 kit renderer first. It falls back to the Store renderer if needed. A change between the full-screen renderer and iDrive's built-in display keeps an open battery monitor running while the page has focus. It also preserves BMW stop warnings. Leaving the screen or losing focus still ends monitoring.
 
 While the monitor is open, the cluster battery page mirrors its main and converter readings through a temporary numeric snapshot in RAM. The cluster resumes independent sampling on exit or after four seconds without a heartbeat. Both screens use unsigned main current with green **Charging** or amber **Discharging**; below 0.10 A they show **Balanced**. Converter current retains its own sign. After updating both packages, restart Cluster Functions to load the new card.
 
@@ -131,7 +131,7 @@ Rendered with simulated readings. The signal illustrates the saved profile, not 
 
 ## Green light
 
-Keep Cluster Functions connected to its original Store source. Install Seven while the correct colours still work. After the next full iDrive boot, open **Green light gong** and look for **Profile protected**.
+Keep Cluster Functions connected to its original Store source. Install THE 7 while the correct colours still work. After the next full iDrive boot, open **Green light gong** and look for **Profile protected**.
 
 On first use the helper saves profile B only if Cluster Functions already has it set and its saved camera learning agrees (green 2, red 0). While the head unit is awake the helper checks about every 40 seconds, skipping Store deployments in progress. If a compatible update resets the profile, it restores that single setting and preserves all other settings. If the installed version no longer describes B as green 2, red 0, or learned values contradict the profile, the tool leaves it alone.
 
@@ -141,9 +141,9 @@ A ready gong means the fix is on disk. It takes effect the next time Cluster Fun
 
 ## BMW gong
 
-**Green light gong → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. Seven ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
+**Green light gong → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. THE 7 ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
 
-Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require a fresh low-speed reading. If Seven cannot submit a cue, Cluster Functions can still use its existing gong.
+Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require a fresh low-speed reading. If THE 7 cannot submit a cue, Cluster Functions can still use its existing gong.
 
 Update the app and background check together. Restart iDrive and allow about 40 seconds for the check. When ready, reopen Cluster Functions if it loaded the previous code.
 
@@ -151,7 +151,7 @@ Update the app and background check together. Restart iDrive and allow about 40 
 
 Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 or 0.10.3. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
-**On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for a Seven update. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
+**On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for updates to THE 7. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
 1. Open **Cluster display**, turn **Cluster display** on, then wait for **Ready** (about 40 seconds). This confirms the files on disk. Restart Cluster Functions to load them.
 2. Select a map blend width, a speed digit style and a horizontal and vertical position for the right widget. Speed and units still come from Cluster Functions. Cameras retain their original map blend and alerts retain their original position.
@@ -161,13 +161,13 @@ The G12 main battery reading uses negative current for charging and positive for
 
 The DPF page uses the engine's regeneration status when fresh D83 readings are available from the alert monitor. Otherwise it can infer activity from high temperature and falling measured soot. The next distance and driving time are estimates based on previous intervals and driving data.
 
-**Restore before uninstalling:** disconnect Night Panel as described above, then turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing Seven settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
+**Restore before uninstalling:** disconnect Night Panel as described above, then turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing THE 7 settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
 
 ### DPF alerts
 
-1. Update both Seven packages to **0.8.0**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
-2. In **Seven → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
-3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close Seven and DPF Monitor.
+1. Update both THE 7 packages to **0.8.1**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
+3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 
 With the engine running, a supported D83BX7C0 DDE can trigger three silent banners, each shown for up to six seconds:
 
