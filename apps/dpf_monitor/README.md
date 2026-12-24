@@ -12,7 +12,7 @@ Tap the soot dial for **Soot trend**, the car for **Regeneration**, or the tempe
 
 ## Cluster and HUD alerts
 
-This standalone dashboard is also built into [THE 7](../cluster_light_keeper#dpf-monitor), formerly Cockpit Tools. To keep your supported preferences, leave DPF Monitor installed while updating **THE 7 background check** and **THE 7** to 0.8.8. [Cluster and HUD alerts](../cluster_light_keeper#dpf-alerts) are separate and require a supported Cluster Functions build and a D83BX7C0 DDE (engine controller).
+This standalone dashboard is also built into [THE 7](../cluster_light_keeper#dpf-monitor), formerly Cockpit Tools. To keep your supported preferences, leave DPF Monitor installed while updating **THE 7 background check** and **THE 7** to 0.8.9. [Cluster and HUD alerts](../cluster_light_keeper#dpf-alerts) are separate and require a supported Cluster Functions build and a D83BX7C0 DDE (engine controller).
 
 The cluster and HUD can show **Requested**, **Active** and **Complete**. The orange filter icon stays visible during active regeneration. A pause clears the icon. **Complete** requires both an end to active regeneration and an increase of one in the DDE's successful-regeneration count (`44B8`) relative to the count observed during that cycle. A pause, a lost signal or an estimated progress of 100% cannot confirm completion.
 

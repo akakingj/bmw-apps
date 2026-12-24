@@ -87,6 +87,28 @@ function sources(root,apps) {
     }
     return result;
 }
+function systemHistory(root,apps) {
+    const raw=local(path.join(root,'system-history.json'),65536);
+    if (raw.schema!==1 || !time(raw.at) || !Array.isArray(raw.rows)) return null;
+    const status={}, formats={}, traces=raw.traces||{};
+    const state=v=>choice(v,['ok','none','empty','partial','missing','limit','timeout','denied','skipped']);
+    for (const k of ['apps','weatherTraffic','services']) status[k]=state((raw.status||{})[k]);
+    for (const k of ['daemonState','storageV1','serialV1','text','binary','empty','unreadable','skipped','unknown']) {
+        const n=count((traces.formats||{})[k]);
+        if (n>0 && n<=8) formats[k]=n;
+    }
+    const rows=[];
+    for (const e of raw.rows.slice(-80)) {
+        if (!Array.isArray(e) || !time(e[0]) || e[0]>raw.at+5 || e[0]<raw.at-86400) continue;
+        if (e[7]==='uid') {
+            if (!apps.some(a=>a[0]===e[1] && e[6]===a[1])) continue;
+        } else if (e[7]!=='unit' || !['weather-service','traffic-service'].includes(e[1]) || e[6]!=='') continue;
+        rows.push([e[0],e[1],choice(e[2],['error','warn']),choice(e[3],codes),count(e[4]),excerpt(e[5]),e[6],e[7]]);
+    }
+    return {at:raw.at,stale:Math.abs(Date.now()/1000-raw.at)>600,status,
+        traces:{state:state(traces.state),formats},
+        fields:['at','app','level','category','occurrences','message','installedVersion','matchedBy'],rows};
+}
 function appHistory(root) {
     const s=local(path.join(root,'app-history.json'),131072);
     const apps=[], events=[];
@@ -116,20 +138,24 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.8',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.9',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
     const inventory=sources(root,apps);
     if (inventory) data.sources=inventory;
+    const system=systemHistory(root,apps);
+    if (system) data.system=system;
     // Keep every app in the inventory. Prefer recent events and drop the
     // oldest optional samples first when near GitHub's issue body limit.
     let json=JSON.stringify(data);
     while (json.length>60000) {
-        const rows=history.length>24?history:checks.length>8?checks:data.events.length?data.events:
-            history.length?history:checks;
+        const rows=history.length>24?history:checks.length>8?checks:data.events.length>80?data.events:
+            system && system.rows.length>24?system.rows:data.events.length?data.events:
+            system && system.rows.length?system.rows:history.length?history:checks;
         if (!rows.length) throw Error('size');
         if (rows===data.events) data.events=retain(rows,Math.floor(rows.length*0.75));
+        else if (system && rows===system.rows) system.rows=retain(rows,Math.floor(rows.length*0.75));
         else rows.splice(0,Math.ceil(rows.length/4));
         data.shortened=true;
         json=JSON.stringify(data);
@@ -275,7 +301,12 @@ function reportStatus(dir,root=ROOT) {
     const state=delivery(dir);
     const apps=appHistory(root).apps;
     const inventory=sources(root,apps);
+    const system=systemHistory(root,apps);
+    const journalFailed=system && !system.stale && ![system.status.apps,system.status.weatherTraffic]
+        .some(v=>['ok','empty','partial'].includes(v));
     return {enabled:enabled(dir),paired:!!credential(),total:apps.length,
+        journalFailed:!!journalFailed,
+        journal:system && !system.stale?system.rows.length:null,
         scanned:inventory && !inventory.stale?inventory.rows.length:null,
         readable:apps.filter(a=>a[2]==='read' || a[2]==='partial' && a[7]).length,
         last:time(state.sent),number:count(state.number),error:choice(state.error,

@@ -20,11 +20,27 @@ for (const word of (
     'cluster ambient config map widget camera traffic green red colour mode DPF regeneration engine temperature sensor '+
     'strobe show lights light lamp lamps body controller functions high low beam cornL cornR fog fogL fogR indL indR parkL parkR '+
     'brake reverse rearFog ess left right turn indicator parking rear cornering flashes flash other ways none bytes bdc flm fle '+
-    'NRC diagnostic conditions correct negative response ECU UDS CAN'
+    'NRC diagnostic conditions correct negative response ECU UDS CAN flm2 g05 '+
+    'forecast traffic cache stale expired rejected server response certificate authentication TLS handshake refused backend '+
+    'connect disconnected route missing provisioning unavailable subscription refresh'
 ).split(' ')) words.set(word.toLowerCase(),word);
+
+// Ambient Config records the results of its own read-only capability checks
+// in one long line. Retain the controller family and reply shape, never
+// addresses, payload bytes, file names or arbitrary suffixes.
+function lampProbe(text) {
+    const groups=[];
+    for (const piece of text.split(',').slice(0,8)) {
+        const m=/^\s*(flm2?|fle|bdc|g05)(?:@[a-f0-9]{2})?\s+(?:7f 22 ([a-f0-9]{2})|NRC ([a-f0-9]{2})|(\d{1,4}) bytes|(none))\s*$/i.exec(piece);
+        if (m) groups.push(m[1].toLowerCase()+' '+(m[4]?m[4]+' bytes':m[5]?'none':'NRC '+(m[2]||m[3]).toUpperCase()));
+    }
+    return groups.length?'lamp probe: '+groups.join(', '):'';
+}
 
 function excerpt(input) {
     if (typeof input!=='string') return '';
+    const lamps=/(?:strobe: other ways to the lamps:|^lamp probe:)\s*(.*)/i.exec(input.slice(0,1536));
+    if (lamps) return lampProbe(lamps[1]);
     const text=input.slice(0,1536)
         .replace(/^\s*\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?\]?\s*/,'')
         .replace(/^\s*(?:\[?(?:SDK_)?(?:INFO|WARN(?:ING)?|ERR(?:OR)?|FATAL)\]?\s+)+/i,'')

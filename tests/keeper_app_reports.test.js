@@ -111,6 +111,8 @@ async function schedule(state) {
         realpathSync:name=>name,
         readFileSync(name) {
             if (name.endsWith('app-history.json')) return JSON.stringify(state);
+            if (name.endsWith('system-history.json')) return JSON.stringify({schema:1,at:clock,
+                rows:[[clock,'sample','warn','timeout',1,'weather timeout '+secret,'0.3.2','uid']]});
             if (name.endsWith('log-sources.json')) return JSON.stringify({schema:1,at:clock,
                 apps:[{id:'sample',version:'0.3.2',loggingId:'TEST',state:'present',path:secret}]});
             if (name.endsWith('upload.token')) return token;
@@ -132,6 +134,7 @@ async function schedule(state) {
                 assert(data.apps.length===3 && data.events.length && !data.checks.length);
                 assert(data.eventFields[5]==='message' && data.events.some(e=>e[5].includes('EACCES')));
                 assert.strictEqual(data.sources.rows[0][2],'TEST');
+                assert.strictEqual(data.system.rows[0][5],'weather timeout ...');
                 const number=posts.length+1;
                 posts.push({number,title:report.title,reason:data.reason,
                     html_url:'https://github.com/alexp50/bmw-connecteddrive-logs/issues/'+number});
@@ -291,7 +294,9 @@ async function run(){
         assert.strictEqual(await background('0.8.7',12223),0);
         assert.strictEqual(await background('0.8.8',12222),1);
         assert.strictEqual(await background('0.8.8',12223),0);
-        assert.strictEqual(await background('0.8.9',12222),0);
+        assert.strictEqual(await background('0.8.9',12222),1);
+        assert.strictEqual(await background('0.8.9',12223),0);
+        assert.strictEqual(await background('0.8.10',12222),0);
         startupErrors();
         errors();
         assert.strictEqual(await background('0.7.0',12222),0);

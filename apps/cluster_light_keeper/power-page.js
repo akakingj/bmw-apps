@@ -198,7 +198,8 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
         UI.rule(cv,1001,229,550);
         UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ppng.io relay carries only the encrypted copy.',1002,280,29,548,T.text);
         UI.fit(cv,Number.isInteger(r.scanned)?'Log sources: '+r.scanned+' slots checked':'Waiting for log source inventory',1002,414,28,548,T.dim);
-        UI.fit(cv,'Redacted errors only. No raw logs.',1002,460,28,548,T.dim);
+        UI.fit(cv,r.journalFailed?'Journal unavailable. File logs only.':
+            Number.isInteger(r.journal)?'Journal: '+r.journal+' redacted entries':'Waiting for journal check',1002,460,28,548,T.dim);
         return;
     }
     if(dns.report) serviceResults(cv,dns.report);

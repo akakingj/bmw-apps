@@ -84,7 +84,7 @@ function classify(line) {
         [/ETIMEDOUT|time[ -]?out|timed out/i,'timeout'],
         [/ENOTFOUND|EAI_AGAIN|SERVFAIL/i,'dns'],
         [/ENETUNREACH|EHOSTUNREACH/i,'unreachable'],
-        [/EACCES|EPERM/i,'permission'],
+        [/\b(?:EACCES|EPERM)\b/i,'permission'],
         [/ENOSPC/i,'storage'],
         [/\b(Type|Range|Syntax|Reference)Error\b/i,'javascript'],
         [/\b(?:ENOENT|EEXIST|EADDRINUSE|EINVAL|EIO|EBUSY|EBADF|EROFS|ENOTDIR|ENODEV)\b/i,'system']
@@ -169,6 +169,20 @@ function collect(oap, old, now, slots) {
                         const replayEnd=seen && (baseline || cursor[5]) ? seen : 0;
                         let pos=replayEnd ? 0 : seen;
                         if (cursors.length>=550) throw Error('limit');
+                        // Recover previously over-redacted probe results on
+                        // upgrade without replaying counters or issuing any
+                        // new lighting requests. Match the original log time.
+                        if (/^ambient_config2?$/.test(id) && seen && !prior.lampDetail && budget>0) {
+                            const n=Math.min(seen,MAX_TAIL,budget);
+                            budget-=n;
+                            for (const line of bytes(fd,seen-n,n).toString('utf8').split('\n')) {
+                                if (!line.includes('strobe: other ways to the lamps:')) continue;
+                                const probe=parse(line);
+                                if (!probe || !probe.at || probe.code!=='lamp-probe' || !probe.message) continue;
+                                const stored=events.find(e=>e[0]===probe.at && e[1]===id && e[3]===probe.code && e[6]===version);
+                                if (stored) stored[5]=probe.message;
+                            }
+                        }
                         if (pos<s.size) {
                             if (budget<Math.min(MAX_TAIL,s.size-pos)) {
                                 if (!resume) resume=uid;
@@ -219,10 +233,10 @@ function collect(oap, old, now, slots) {
         } catch (_) { state='unreadable'; }
         app[2]=state;
     }
-    const state={schema:1,classifier:3,apps,cursors,fatal,events:retain(events,MAX_EVENTS)};
+    const state={schema:1,classifier:3,lampDetail:true,apps,cursors,fatal,events:retain(events,MAX_EVENTS)};
     if (resume) state.resume=resume;
     while (state.events.length && Buffer.byteLength(JSON.stringify(state))>=131072)
         state.events=retain(state.events,Math.floor(state.events.length*0.9));
     return state;
 }
-module.exports={collect};
+module.exports={collect,classify};

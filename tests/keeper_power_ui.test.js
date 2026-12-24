@@ -15,7 +15,7 @@ const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const imports = {
     './connection-log':{save(){},async upload(){return 42;},auto:false,
         paired:true,
-        reportStatus(){return {total:19,readable:12,scanned:19,paired:this.paired,enabled:this.auto,number:this.paired?41:null,last:1797857000};},
+        reportStatus(){return {total:19,readable:12,scanned:19,journal:3,paired:this.paired,enabled:this.auto,number:this.paired?41:null,last:1797857000};},
         setAutomatic(dir,on){this.auto=on;}},
     ...require('./keeper_home_fixture'),
     './kit/diag': require('../kit/runtime/diag'),
@@ -163,6 +163,7 @@ async function simulate(own) {
             if (route==='logs') {
                 assert(frame.labels.includes('12 of 19 slots with readable log files'));
                 assert(frame.labels.includes('Log sources: 19 slots checked'));
+                assert(frame.labels.includes('Journal: 3 redacted entries'));
                 assert(frame.labels.includes('Automatic reports: Off'));
                 await click('AUTO_REPORT');
                 assert(frame.labels.includes('Automatic reports: On'));
