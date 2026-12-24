@@ -50,7 +50,8 @@ function save(dir,action,reply,mobile) {
     fs.renameSync(tmp,file);
 }
 const count=n=>Number.isSafeInteger(n) && n>=0 && n<=9999999999?n:0;
-const codes=['crash','invalid-model','renderer','reset','refused','timeout','dns','unreachable',
+const codes=['crash','exit-error','rejection','units-read','units-subscribe','units-init',
+    'invalid-model','renderer','reset','refused','timeout','dns','unreachable',
     'permission','storage','javascript','battery','rhmi','display','rtti','weather','tasu',
     'socket','signal','gong','upload','startup','exit','recovered','renderer-online','other'];
 function local(file,max) {
@@ -73,7 +74,7 @@ function appHistory(root) {
         if (!Array.isArray(e) || !ids.has(e[1]) || !time(e[0])) continue;
         events.push([e[0],e[1],choice(e[2],['info','warn','error','fatal']),choice(e[3],codes),count(e[4])]);
     }
-    return {apps,events,fatal:count(s.fatal)};
+    return {apps,events,fatal:count(s.fatal),classifier:s.classifier===2?2:1};
 }
 function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const history=list(path.join(root,'network-history.json')).filter(x=>x && time(x.at)).slice(-160)
@@ -81,7 +82,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.5',timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.6',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     // Keep every app in the inventory. Prefer recent events and drop the

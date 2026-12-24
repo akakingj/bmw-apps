@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.5** fixes [iPhone pairing](#private-app-and-connecteddrive-reports) for private diagnostic reports, retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.6** corrects false crash alerts in [private diagnostic reports](#private-app-and-connecteddrive-reports), retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -74,13 +74,14 @@ Open **Diagnostic reports**. This page shows the number of apps with readable lo
 - **Upload now** captures a fresh connection check and sends one report. It also works when scheduled uploads are off.
 - **Automatic reports** is off by default. Once paired, switch it on for a first report, then a report 24 hours after the last confirmed upload. A new crash can bring the next report forward, at most once per hour. Any confirmed upload resets those intervals. Switching this off stops future automatic sends.
 - The separate sender checks for due reports about two minutes after boot and then every three minutes while iDrive is awake. THE 7 need not be open. It uses the custom Internet uplink, with no scheduled DNS diagnostics, vehicle requests or wake timers. Connection failures retry after 15 minutes; access and repository errors wait six hours. Manual upload is available immediately. If an issue receipt was lost, it checks the newest issue in the dedicated repo before retrying.
+- Classifier 2 counts SDK promise rejections as errors, not fatal exits. Vehicle unit read and subscription errors have separate categories. The first upgraded collection rebuilds counters from bounded log tails; compare subsequent reports against that new baseline. A crash count indicates fatal log markers, not an independently verified process death.
 - The existing background check reads local app logs about every 40 seconds. It keeps counters per app version and up to 300 grouped events with timestamps and categories. It checks OAP app slots 12200–12450 for regular .log and .log.1 files directly in each data folder, including third-party apps. Logless apps, unreadable sources and partial reads are labelled. This is not a capture of system journals, DLT, nested or proprietary logs. Each pass reads up to eight files per app, 32 KiB of new tail per file and 512 KiB total. Old events can roll off while offline.
 - Reports also include up to 160 resolver and Weather cache snapshots (on change and every 15 minutes), and up to 48 manual checks with DNS and mobile status. Weather cache write time is not the age of the forecast. There is no verified RTTI feed timestamp.
 - Only structured diagnostics go to the private repository. No raw messages, VIN, coordinates, forecast contents, resolved addresses or credentials are included. Large reports drop older samples before app coverage. No public Store uploads of diagnostic data. Reports remain in the private repository until removed separately.
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.5. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.6. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -180,7 +181,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.5**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.6**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

@@ -58,6 +58,44 @@ function inventory() {
     assert(state.events.slice(-1)[0][4]>1);
     return state;
 }
+function startupErrors() {
+    const home=fs.mkdtempSync(path.join(root,'startup-'));
+    const slot=path.join(home,'oap_12223');
+    for (const dir of ['source','data']) fs.mkdirSync(path.join(slot,dir),{recursive:true});
+    fs.writeFileSync(path.join(slot,'source','package.json'),JSON.stringify({name:'sample',version:'1.0'}));
+    const file=path.join(slot,'data','sample.log');
+    const units="CurrentVehicleUnits::initVehicleDataProxy failed due to TypeError: Cannot read property 'getValue' of undefined";
+    const lines=[
+        'SDK_ERROR Error: '+units, 'SDK_ERROR OnlineApp::process#unhandledRejection UNHANDLED REJECTION.',
+        'SDK_ERROR { Error: '+units, 'SDK_ERROR Promise {\n  <rejected> '+units,
+        'INFO initialized (start reason AUTOSTART)', 'INFO renderd: connected',
+        'SDK_ERROR INVALID_MODELID', 'INFO exit code 0'
+    ];
+    fs.writeFileSync(file,lines.map(s=>fixture+s+'\n').join(''));
+    const state=collect(home,null,clock);
+    assert.deepStrictEqual(state.apps[0].slice(4,7),[0,5,0]);
+    assert.strictEqual(state.fatal,0);
+    assert.deepStrictEqual(state.events.map(e=>e[3]),['units-read','rejection','units-read','other','startup','renderer-online','invalid-model','exit']);
+    const legacy={schema:1,apps:[],cursors:state.cursors,events:[],fatal:15};
+    legacy.apps=[state.apps[0].slice()];
+    legacy.apps[0][6]=7;
+    const migrated=collect(home,legacy,clock);
+    assert.strictEqual(migrated.apps[0][6],0);
+    assert.strictEqual(migrated.fatal,15);
+    assert.deepStrictEqual(collect(home,migrated,clock+40),migrated);
+    fs.appendFileSync(file,fixture+'SDK_ERROR '+units.replace('getValue','subscribe')+'\n'+
+        fixture+'FATAL uncaught: TypeError: '+secret+'\n    at fn (file.js:1)\n'+fixture+'FATAL exit code 1 rss=24MB\n');
+    const failure=collect(home,legacy,clock);
+    assert.strictEqual(failure.fatal,16);
+    assert.strictEqual(failure.apps[0][6],1);
+    const replay=collect(home,{...legacy,cursors:failure.cursors},clock);
+    assert.strictEqual(replay.fatal,15,'previous fatal not sent again');
+    assert.strictEqual(replay.apps[0][6],1);
+    fs.writeFileSync(path.join(home,'app-history.json'),JSON.stringify(failure));
+    const body=log.payload(home,home).body;
+    for (const code of ['rejection','units-read','units-subscribe','crash']) assert(body.includes('"'+code+'"'));
+    for (const raw of [secret,'getValue','CurrentVehicleUnits','file.js']) assert(!body.includes(raw));
+}
 async function schedule(state) {
     const mod={}, posts=[], token='github_pat_'+'x'.repeat(60);
     let link=false, lost=false, reqs=0;
@@ -198,7 +236,10 @@ async function run(){
         assert.strictEqual(await background('0.8.4',12223),0);
         assert.strictEqual(await background('0.8.5',12222),1);
         assert.strictEqual(await background('0.8.5',12223),0);
-        assert.strictEqual(await background('0.8.6',12222),0);
+        assert.strictEqual(await background('0.8.6',12222),1);
+        assert.strictEqual(await background('0.8.6',12223),0);
+        assert.strictEqual(await background('0.8.7',12222),0);
+        startupErrors();
         assert.strictEqual(await background('0.7.0',12222),0);
         stress();
         console.log('Private reports: coverage, rotation, redaction, offline retry, crash limit and lost confirmation passed');

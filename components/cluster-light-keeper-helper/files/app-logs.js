@@ -35,7 +35,17 @@ function mark(fd, end) {
     return crypto.createHash('sha256').update(bytes(fd,end-n,n)).digest('hex').slice(0,12);
 }
 function classify(line) {
-    if (/\b(FATAL|uncaught(?:Exception)?|unhandled[ _]?rejection|segfault|out of memory)\b/i.test(line)) return ['fatal','crash'];
+    // OAP logs the rejected promise and its stack even when startup succeeds.
+    // Only an explicit fatal/termination marker should expedite a report.
+    if (/^\s+(?:at |<rejected>)/.test(line)) return null;
+    if (/\bFATAL\s+exit code [1-9]\d*\b/i.test(line)) return ['fatal','exit-error'];
+    if (/\b(FATAL|uncaught(?:Exception)?|segfault|out of memory)\b/i.test(line)) return ['fatal','crash'];
+    if (/\bunhandled[ _]?rejection\b/i.test(line)) return ['error','rejection'];
+    if (line.includes('CurrentVehicleUnits::initVehicleDataProxy')) {
+        if (/\bgetValue\b/.test(line)) return ['error','units-read'];
+        if (/\bsubscribe\b/.test(line)) return ['error','units-subscribe'];
+        return ['error','units-init'];
+    }
     const level = /\b(?:SDK_)?(?:ERROR|ERR)\b|\b(?:Type|Range|Syntax|Reference)Error\b/i.test(line) ? 'error' :
         /\b(?:SDK_)?WARN(?:ING)?\b/i.test(line) ? 'warn' : null;
     const patterns = [
@@ -65,9 +75,12 @@ function classify(line) {
 
 function collect(oap, old, now) {
     if (!directory(oap)) throw Error('oap');
-    const prior = old && old.schema===1 ? old : {apps:[],cursors:[],events:[],fatal:0};
+    // Old counters mix rejections and fatalities. Rebuild once from the same
+    // bounded tails. Keep the delivery watermark so replay won't send alerts.
+    const baseline = old && old.schema===1 && old.classifier!==2;
+    const prior = old && old.schema===1 && !baseline ? old : {apps:[],cursors:[],events:[],fatal:0};
     const apps = [], cursors = [], events = prior.events.slice(-MAX_EVENTS).map(e=>e.slice());
-    let fatal=prior.fatal, budget=MAX_TICK;
+    let fatal=baseline ? old.fatal : prior.fatal, budget=MAX_TICK;
     const folders = fs.readdirSync(oap).filter(n=>/^oap_12[0-9]{3}$/.test(n)).sort();
     for (const folder of folders) {
         const uid=Number(folder.slice(4));
@@ -97,8 +110,9 @@ function collect(oap, old, now) {
             for (const file of files.slice(0,8)) {
                 try {
                     regular(path.join(dir,file),uid,(fd,s)=>{
-                        const cursor=prior.cursors.find(c=>c[0]===uid && c[1]===s.dev && c[2]===s.ino);
-                        let pos=cursor && cursor[3]<=s.size && mark(fd,cursor[3])===cursor[4]?cursor[3]:0;
+                        const cursor=(baseline ? old : prior).cursors.find(c=>c[0]===uid && c[1]===s.dev && c[2]===s.ino);
+                        const seen=cursor && cursor[3]<=s.size && mark(fd,cursor[3])===cursor[4]?cursor[3]:0;
+                        let pos=baseline ? 0 : seen;
                         if (cursors.length>=550) throw Error('limit');
                         if (pos<s.size) {
                             if (!budget) {
@@ -112,18 +126,25 @@ function collect(oap, old, now) {
                             let end=buf.lastIndexOf(10)+1;
                             if (!end && size>=MAX_TAIL) { end=size; partial=true; }
                             if (pos+end<s.size) partial=true;
+                            let offset=pos;
                             for (const text of buf.slice(0,end).toString('utf8').split('\n')) {
+                                const replay=baseline && offset<seen;
+                                offset+=Buffer.byteLength(text)+1;
                                 if (!text) continue;
                                 app[3]++;
                                 const line=text.slice(0,1536);
                                 const event=classify(line);
                                 if (!event) continue;
                                 const level=event[0], code=event[1];
-                                app[level==='fatal'?6:level==='error'?5:4]++;
-                                if (level==='fatal') fatal++;
                                 const stamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z/.exec(line);
                                 const at=stamp && Math.floor(Date.parse(stamp[0])/1000) || now;
                                 const last=events[events.length-1];
+                                // The kit writes both "FATAL uncaught" and "FATAL exit code 1".
+                                if (code==='exit-error' && last && last[1]===id && last[3]==='crash' &&
+                                    at>=last[0] && at-last[0]<=2) continue;
+                                if (level==='fatal') { app[6]++; if (!replay) fatal++; }
+                                else if (level==='error') app[5]++;
+                                else if (level==='warn') app[4]++;
                                 if (last && last[1]===id && last[2]===level && last[3]===code && at>=last[0] && at-last[0]<60)
                                     { last[0]=at; last[4]++; }
                                 else events.push([at,id,level,code,1]);
@@ -140,6 +161,6 @@ function collect(oap, old, now) {
         } catch (_) { state='unreadable'; }
         app[2]=state;
     }
-    return {schema:1,apps,cursors,fatal,events:events.slice(-MAX_EVENTS)};
+    return {schema:1,classifier:2,apps,cursors,fatal,events:events.slice(-MAX_EVENTS)};
 }
 module.exports={collect};
