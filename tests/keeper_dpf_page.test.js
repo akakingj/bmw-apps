@@ -17,6 +17,46 @@ const { Recorder } = local('kit/record');
 const { theme } = local('kit/themes');
 const Sport = local('sport');
 const createSession = local('dpf-session').createSession;
+// An idle D83 with a reading above the old dial limit. The historical interval
+// is still 258 km away, but the DDE has not predicted a start time.
+function checkSport() {
+    const ctx = {dataDir:tmp,settings:{get:()=>undefined}};
+    const session = createSession(ctx, {data:()=>({coolant:105})});
+    const reader = session.reader;
+    reader.sgbd = '0F2670';
+    reader.checked = true;
+    function set(id, value) {
+        reader.records[id] = {ok:true,at:Date.now(),value};
+    }
+    for (const [id,n] of Object.entries({'44BB':0,'467E':0,'44BE':40.5,'4502':298,'44ED':-8,
+        '44B7':20970,'44BF':204,'44C7':462})) set(id,n);
+    function labels(page) {
+        const cv = new Recorder(1600,520), strings=[];
+        cv.own = true; cv.chrome = {};
+        const paint = cv.text.bind(cv);
+        cv.text = (s,...args)=>{strings.push(s);paint(s,...args);};
+        Sport.draw(cv,theme(),page,session.snapshot(),()=>{});
+        return strings;
+    }
+    const idle = labels(0);
+    assert(idle.includes('60') && idle.includes('40.5') && idle.includes('Since last regeneration'));
+    assert(idle.includes('204') && !idle.includes('258') && idle.some(s=>s.includes('-8.0 hPa')));
+    assert(labels(1).includes('258') && labels(1).includes('To average interval'));
+    set('44F8',3.1); set('4B52',29.8);
+    assert(labels(0).some(s=>s.includes('3.1 hPa')) && labels(1).includes('29.8 g'));
+    assert(labels(4).includes('-8.0 hPa') && labels(4).includes('3.1 hPa'));
+    reader.records['44F8'].at -= 16000;
+    assert.strictEqual(session.snapshot().pressure,-8,'do not use a stale correction');
+    set('44F8',-1.6); set('44BE',63.2);
+    assert(labels(0).includes('80') && labels(0).some(s=>s.includes('-1.6 hPa')));
+    reader.records['44F8'].error = 'No response';
+    assert.strictEqual(session.snapshot().pressure,-8);
+    set('44BB',4);
+    assert(labels(0).includes('Regeneration requested') && !labels(1).includes('258'));
+    set('467E',2);
+    assert(labels(0).includes('Remaining this cycle'));
+}
+checkSport();
 const pageModule = {exports:{}};
 let handoff = null, reads = 0;
 const io = {

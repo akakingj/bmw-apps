@@ -25,7 +25,7 @@ if (action==='remove') {
 }
 const keeper=require(home+'/current/keeper.js');
 const pkg=keeper.keeperPackage(keeper.locations('/var/opt'));
-if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
+if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
     throw Error('Update both THE 7 packages first');
 if (action==='check') process.exit(0);
 if (action!=='install') process.exit(1);
@@ -90,7 +90,7 @@ def main():
     if not (meta["private"] and meta["id"] == 1508482005 and meta["full_name"] == REPO and meta["has_issues"]):
         sys.exit("Unexpected repository. Nothing installed.")
     run("install", token.encode("ascii"))
-    print("Paired. Open Upload logs, switch on Automatic reports and verify the first private report.")
+    print("Paired. In THE 7, select Diagnostic reports → Upload now to verify the first private report. Optionally turn on Automatic reports.")
 
 
 if __name__ == "__main__":

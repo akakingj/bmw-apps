@@ -318,7 +318,7 @@ function stageDpfPreferences(p, pkg) {
     }
     // The helper normally updates first, so prepare the handoff while
     // 0.7.3 is still installed. The app acknowledges it in its own settings.
-    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2'].includes(pkg.version)) return retire();
+    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version)) return retire();
     const local = displaySettings(p);
     if (local && local.value.dpfPreferences && local.value.dpfPreferences.imported === true) return retire();
     const registry = path.join(path.dirname(p.registry), 'dpf_monitor.json');
@@ -330,7 +330,7 @@ function stageDpfPreferences(p, pkg) {
     const source = json(path.join(home, 'source', 'package.json'), true);
     if (!source || source.st.nlink !== 1 || ![0, 12201, uid].includes(source.st.uid) ||
         source.value.name !== 'dpf_monitor' ||
-        !['0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.5.0'].includes(source.value.version)) return retire();
+        !['0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.5.0', '0.5.1'].includes(source.value.version)) return retire();
     const prefs = json(path.join(home, 'data', 'settings.json'), true);
     if (!prefs || prefs.st.nlink !== 1 || ![uid, 12201].includes(prefs.st.uid)) return retire();
     const allowed = {
@@ -492,7 +492,7 @@ function run(p, ops) {
             const pkg = keeperPackage(p);
             try { stageDpfPreferences(p, pkg); }
             catch (_) { console.error('THE 7: DPF preference import unavailable'); }
-            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2'].includes(pkg.version)) {
+            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version)) {
                 try {
                     const history = require('./network-history');
                     const file = path.join(p.tool,'network-history.json');
@@ -501,7 +501,7 @@ function run(p, ops) {
                     if (next) record(p,file,{rows:next},0o644);
                 } catch (_) { console.error('ConnectedDrive history unavailable'); }
             }
-            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2'].includes(pkg.version)) {
+            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version)) {
                 try {
                     const file=path.join(p.tool,'app-history.json');
                     const old=json(file,true);
@@ -509,11 +509,11 @@ function run(p, ops) {
                     if (!inspect(p.deployLock)) record(p,file,next,0o440,pkg.uid);
                 } catch (_) { console.error('Application log collection unavailable'); }
             }
-            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2']); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2']); }
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3']); }
             catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     const ambient=ambientCheck(p);

@@ -21,6 +21,8 @@ class Reader {
         this.lastGood = 0;
         this.lastError = '';
         this.attempts = {};
+        // Per reader, independent of page refreshes and never persisted to the snapshot.
+        this.optionalRetryAt = {};
         this.wanted = [];
         this.cursor = 0;
         this.lastSave = 0;
@@ -94,13 +96,25 @@ class Reader {
         this.current = '';
     }
 
+    eligible(did, now) {
+        const meta = C.records[did];
+        return (!meta.variant || meta.variant === this.variantName) && now >= (this.optionalRetryAt[did] || 0);
+    }
+
     async read(did) {
         did = String(did).toUpperCase();
         if (!C.records[did] || !/^[0-9A-F]{4}$/.test(did)) throw new Error('Not an allowed DPF read identifier');
-        if (!this.supported || (C.records[did].variant && C.records[did].variant !== this.variantName)) return;
+        if (!this.supported || !this.eligible(did, Date.now())) return;
         this.current = did;
         this.attempts[did] = Date.now();
-        const uds = await this.diag.read(0x12, parseInt(did, 16), 1800);
+        const optional = C.records[did].optional;
+        let uds;
+        try {
+            uds = await this.diag.read(0x12, parseInt(did, 16), 1800);
+        } catch (e) {
+            if (!optional) throw e;
+            uds = null;
+        }
         const got = D.decode(did, uds);
         if (got.ok) {
             const rec = { ok: true, value: got.value, raw: got.raw, bytes: got.bytes, at: Date.now(), cached: false };
@@ -115,7 +129,12 @@ class Reader {
             }
         } else {
             const error = !uds ? 'No response' : uds[0] === 0x7F ? 'NRC ' + Number(uds[2]).toString(16).toUpperCase() : got.error;
-            this.lastError = did + ': ' + error;
+            if (optional) {
+                // Request out of range: this DDE software does not offer the channel.
+                // A timeout or invalid reply is transient. Keep polling the normal channels.
+                const unsupported = uds && uds[0] === 0x7F && uds[1] === 0x22 && uds[2] === 0x31;
+                this.optionalRetryAt[did] = unsupported ? Infinity : Date.now() + 60000;
+            } else this.lastError = did + ': ' + error;
             if (this.records[did] && this.records[did].ok) this.records[did].error = error;
             else this.records[did] = { ok: false, error, value: null, at: 0, cached: false };
         }
@@ -166,7 +185,7 @@ class Reader {
         for (let i = 0; i < n; i++) {
             const index = (this.cursor + i) % n;
             const did = this.wanted[index];
-            if (C.records[did].variant && C.records[did].variant !== this.variantName) continue;
+            if (!this.eligible(did, now)) continue;
             const interval = C.records[did].live ? liveMs : 30000;
             if (now - (this.attempts[did] || 0) >= interval) {
                 this.cursor = (index + 1) % n;

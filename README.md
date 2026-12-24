@@ -17,12 +17,14 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 | App | Package | Purpose |
 | --- | --- | --- |
 | [THE 7](apps/cluster_light_keeper) | `cluster_light_keeper` | Formerly Cockpit Tools. DPF Sport gauges, both batteries, rear cabin controls, cluster and HUD settings, BMW gong, ConnectedDrive reports and parked shutdown. |
-| [DPF Monitor](apps/dpf_monitor) | `dpf_monitor` | Read-only Sport dashboard with soot and exhaust temperature gauges, regeneration progress, estimated distance and driving time, pressure and history. |
+| [DPF Monitor](apps/dpf_monitor) | `dpf_monitor` | Read-only Sport gauges, pressure and filter health, regeneration history and estimates for an active cycle. |
 | Rear Comfort | `rear_comfort` | Standalone G12 rear climate, seats, massage, shades and entertainment. Also available in THE 7 under **Rear cabin**. |
 
 ### DPF Monitor Sport and alerts
 
-Update **THE 7 background check** first, then **THE 7** to 0.8.2 for Cluster Functions 0.10.4 support. Choose **Driving → DPF Monitor** for the [Sport dashboard](apps/cluster_light_keeper#dpf-monitor). If you only want the gauges, **DPF Monitor 0.5.0** remains available separately. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+Update **THE 7 background check** first, then **THE 7**, both to **0.8.3**. Open **Driving → DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+
+Between regenerations, **Sport** shows distance and engine running time since the last successful cycle. **Regeneration** compares that distance with the historical average. The average does not predict when the engine will start another cycle. During regeneration, the dashboard estimates progress, time and distance remaining.
 
 ## Archived apps
 

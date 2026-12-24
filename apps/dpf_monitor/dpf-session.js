@@ -14,7 +14,7 @@ function createSession(ctx, car) {
     let estimator = new D.RegenEstimator(target()), wasDemo = demo(), page = 0;
 
     function wanted() {
-        const ids = ['44BB', '467E', '44BE', '4502', '44ED', '44BA', '44B9', '44EF'];
+        const ids = ['44BB', '467E', '44BE', '4502', '44F8', '44ED', '44BA', '44B9', '44EF'];
         if (page <= 2 || page === 4 || page === 6) ids.push(...C.HISTORY);
         if (page === 3 || page === 4 || page === 6) ids.push(...C.HEALTH);
         reader.setWanted(ids);
@@ -60,13 +60,16 @@ function createSession(ctx, car) {
             estimate = estimator.update({ t: now, active: state.active, soot: measured, speed: vehicle.speed });
             if (!D.finite(measured) || !state.active) estimate = {};
         }
-        const next = D.nextRegenEstimate({ active: state.active, averageIntervalKm: value('44C7'),
-            distanceSinceKm: value('44BF'), operatingSeconds: value('44B7'), successfulRegens: value('44B8'),
-            currentSpeed: vehicle.speed });
+        const next = D.nextRegenEstimate({ active: state.active, requested: state.requested,
+            averageIntervalKm: value('44C7'), distanceSinceKm: value('44BF'), operatingSeconds: value('44B7') });
+        const d83 = !preview && reader.variantName === 'D83BX7C0';
+        const corrected = d83 && D.finite(value('44F8'));
+        const pressure = value(corrected ? '44F8' : '44ED');
+        const meanStart = d83 && value('4B52') > 0 ? value('4B52') : null;
         const fahrenheit = settings.get('tempUnit') === 'F';
         const theme = settings.get('theme');
         return { now, preview, records, value, history, soot, simulated, tc, slope, state, direct: !!flags,
-            estimate, next, vehicle, target: target(), unit: fahrenheit ? '°F' : '°C',
+            estimate, next, vehicle, pressure, corrected, meanStart, target: target(), unit: fahrenheit ? '°F' : '°C',
             temp: (c) => D.finite(c) && fahrenheit ? c * 9 / 5 + 32 : c,
             status: preview ? 'DEMO' : reader.status(),
             variant: preview ? DEMO.variantName : reader.variantName,

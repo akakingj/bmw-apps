@@ -184,13 +184,13 @@ function draw(cv, key, data, message) {
         row('Aux circuit', value(aux.volts, 2, ' V'), 338);
         row('Aux DC/DC', value(aux.amps, 2, ' A', true), 383);
     } else {
-        const hot = data.regen && data.regen !== 'NOT DETECTED';
+        const hot = data.regen && data.regen !== 'NOT DETECTED' && data.regen !== 'INACTIVE';
         label(data.regen || 'Status unknown', 55, 179, 30, hot ? warm : white);
         row('Soot', value(data.sootG, 1, ' g'), 220);
         row('Exhaust', value(data.tempC, 0, '\u00b0C'), 260);
         row('Since regen', value(data.sinceKm, 0, ' km'), 300);
-        row('Next est.', value(data.nextKm, 0, ' km'), 342);
-        row('Drive time', elapsed(data.nextMin), 382);
+        row('To avg. interval', value(data.nextKm, 0, ' km'), 342);
+        row('Est. time', elapsed(data.nextMin), 382);
     }
 }
 module.exports = { create, draw };

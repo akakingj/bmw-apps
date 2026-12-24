@@ -28,6 +28,13 @@ assert.strictEqual(D.decode('44B9', reply('44B9', 1842, 2)).value, 18.42);
 assert(Math.abs(D.decode('44BE', reply('44BE', 1026, 2)).value - 15.65575452) < 0.000001);
 assert.strictEqual(D.decode('44BF', reply('44BF', 284700, 4)).value, 284.7);
 assert(Math.abs(D.decode('44ED', reply('44ED', 22311, 2)).value - 21.4) < 0.1);
+assert.strictEqual(D.decode('44ED', reply('44ED', 21670, 2)).value.toFixed(1), '-8.0');
+assert.strictEqual(D.decode('44F8', reply('44F8', 22311, 2)).value.toFixed(1), '21.3');
+assert.strictEqual(D.decode('4B52', reply('4B52', 35267, 2)).value.toFixed(1), '25.0');
+for (const did of ['44BE','44ED','44F8','4B52','44C7','44BF','44B7']) {
+    const bytes = C.records[did].length;
+    assert(!D.decode(did, reply(did, Math.pow(256,bytes)-1, bytes)).ok);
+}
 assert(Math.abs(D.decode('4502', reply('4502', 12116, 2)).value - 329) < 0.1);
 assert.strictEqual(D.decode('44B9', reply('44BA', 1842, 2)).ok, false);
 assert.strictEqual(D.decode('44B9', reply('44B9', 42, 1)).ok, false);
@@ -62,18 +69,21 @@ assert.strictEqual(estimate.snapshot(160000).active, false, '30 seconds without 
 
 const next = D.nextRegenEstimate({ averageIntervalKm: 462, distanceSinceKm: 284.7,
     operatingSeconds: 12640, successfulRegens: 347, currentSpeed: 76, active: false });
-assert.strictEqual(next.status, 'PROJECTED');
+assert.strictEqual(next.status, 'BELOW AVERAGE');
 assert.strictEqual(next.ready, true);
 assert(Math.abs(next.remainingDistance - 177.3) < 0.001);
 assert(Math.abs(next.averageSpeed - 81.085443) < 0.001);
 assert(Math.abs(next.etaMinutes - 131.19) < 0.1);
-assert.strictEqual(next.timeBasis, 'cycle average');
-assert.strictEqual(next.confidence, 'HIGH');
+assert.strictEqual(D.nextRegenEstimate({ averageIntervalKm: 462, distanceSinceKm: 204,
+    currentSpeed: 35, operatingSeconds: 30 }).etaMinutes, null, 'instant speed is not an interval average');
+assert.strictEqual(D.nextRegenEstimate({ requested: true, averageIntervalKm: 462,
+    distanceSinceKm: 204, operatingSeconds: 20970 }).ready, false);
 const due = D.nextRegenEstimate({ averageIntervalKm: 400, distanceSinceKm: 410,
     operatingSeconds: 20000, successfulRegens: 20, active: false });
-assert.strictEqual(due.status, 'DUE WINDOW');
-assert.strictEqual(due.remainingDistance, 0);
-assert.strictEqual(due.etaMinutes, 0);
+assert.strictEqual(due.status, 'AVERAGE REACHED');
+assert.strictEqual(due.remainingDistance, null);
+assert.strictEqual(due.etaMinutes, null);
+assert(due.progress > 1);
 assert.strictEqual(D.nextRegenEstimate({ active: true }).status, 'CURRENT REGEN ACTIVE');
 assert.strictEqual(D.nextRegenEstimate({ averageIntervalKm: 65535, distanceSinceKm: 20 }).ready, false);
 
@@ -108,5 +118,13 @@ const Reader = require(path.join(tmp, 'reader'));
     await r.read('44BE');
     assert.strictEqual(r.history.length, 1, 'a successful 44BE read must create primary soot history');
     assert(Math.abs(r.history[0].soot - 15.65575452) < 0.000001);
+    await r.read('44F8');
+    r.refresh();
+    r.setWanted(['44F8','44ED']);
+    assert.strictEqual(r.nextDue(Date.now(),2000),'44ED','unsupported correction must not block raw pressure');
+    const other = new Reader(ctx);
+    other.sgbd = '0F1F70';
+    other.setWanted(['4B52','44F8','44ED']);
+    assert.strictEqual(other.nextDue(Date.now(),2000),'44ED','skip D83-specific reads on D75');
     console.log('DPF Monitor synthetic decoder/read-only checks passed.');
 })().catch((e) => { console.error(e); process.exit(1); });

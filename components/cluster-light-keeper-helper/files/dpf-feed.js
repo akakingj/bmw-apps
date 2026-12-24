@@ -8,7 +8,7 @@ const ECU = 0x12;
 const LIVE_MS = 15000;
 const STATS_MS = 45000;
 const READ = { maxRetries: 0, callTimeoutMs: 750, pendingTimeoutMs: 900, hardTimeoutMs: 1000 };
-const SAMPLES = ['44BE', '4502', '44EF', '44BF', '44C7', '44B7'];
+const SAMPLES = ['44BE', '4502', '44EF', '44BF', '44C7', '44B7', '44BB', '467E'];
 const feeds = new WeakMap();
 const empty = () => ({ sootG: null, tempC: null, regen: null, sinceKm: null, nextKm: null, nextMin: null });
 
@@ -30,7 +30,7 @@ function receive(feed, u) {
     }
     if (!C.variants[feed.variant] || SAMPLES.indexOf(id) === -1) return;
     const value = D.decode(id, u);
-    if (!value.ok || value.raw === Math.pow(256, value.bytes) - 1) {
+    if (!value.ok) {
         delete feed.records[id];
         return;
     }
@@ -70,9 +70,12 @@ function snapshot(feed) {
     result.sinceKm = value('44BF');
     if (result.sinceKm > 10000) result.sinceKm = null;
     if (result.sootG === null || result.tempC === null) return result;
-    const state = D.regenState(null, result.tempC, D.trend(feed.history, 5));
-    result.regen = state.text;
-    const next = D.nextRegenEstimate({ active: state.active, distanceSinceKm: result.sinceKm,
+    // Reuse live replies from the monitor or alert watcher without issuing additional reads.
+    const flags = C.variants[feed.variant] === 'D83BX7C0' &&
+        D.regenFlags(feed.records['44BB'], feed.records['467E'], now);
+    const state = flags || D.regenState(null, result.tempC, D.trend(feed.history, 5));
+    result.regen = flags ? (flags.active ? 'ACTIVE' : flags.requested ? 'REQUESTED' : 'INACTIVE') : state.text;
+    const next = D.nextRegenEstimate({ active: state.active, requested: state.requested, distanceSinceKm: result.sinceKm,
         averageIntervalKm: value('44C7'), operatingSeconds: value('44B7') });
     if (next.ready) {
         result.nextKm = next.remainingDistance;

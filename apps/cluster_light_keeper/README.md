@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.2** supports [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.3** updates the DPF dashboard and cluster page, retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -12,9 +12,13 @@ Tap a row or turn the dial and press to open it. The car rotates as you move bet
 
 ## DPF Monitor
 
-Open **Driving → DPF Monitor** for the same Sport gauges as the [standalone app](../dpf_monitor). The centre shows the estimated distance and driving time to the next regeneration, or the remaining distance and time during an active cycle. Missing or insufficient readings can leave estimates blank.
+Open **Driving → DPF Monitor** for the same dashboard as [DPF Monitor 0.5.1](../dpf_monitor). **Sport** shows distance and engine running time since the last successful regeneration. A request appears while the engine waits to start. During an active cycle, the dashboard estimates progress, time and distance remaining as it learns the soot burn rate.
 
-![Sport dashboard with demo data](../../docs/seven-080/dpf.png)
+Tap the car for **Regeneration**. [**To average interval**](../dpf_monitor#comparing-intervals) compares the current distance with past cycles. The time estimate uses only this cycle’s average speed, never the current speed. Distance and time to the average disappear when a regeneration is requested or active, or once the average is reached. They do not predict the next start.
+
+The soot dial starts at 0–60 g and expands in 20 g steps. **Health** shows raw differential pressure or, on D83BX7C0 when available, the engine’s corrected value. Either can be negative. **Details** lets you compare the two channels. The optional **Avg. soot at start** reading describes past cycles, not a trigger threshold.
+
+![Sport dashboard with demo data](../../docs/seven-083/dpf.png)
 
 Use the header for Sport, Regeneration, History, Health, Details or Settings. Choose **Home** to return to THE 7. The native bar provides Previous page, Next page, DPF settings and Back. The dashboard pauses diagnostic reads when hidden or out of focus. [Cluster and HUD alerts](#dpf-alerts) are separate.
 
@@ -159,13 +163,13 @@ Keep the existing Cluster Functions, map and renderer installed. The display opt
 
 The G12 main battery reading uses negative current for charging and positive for discharge. Aux circuit and Aux DC/DC show the N2 rail voltage and converter current. These do not measure the auxiliary battery's net current or charge percentage. Neither page estimates battery health.
 
-The DPF page uses the engine's regeneration status when fresh D83 readings are available from the alert monitor. Otherwise it can infer activity from high temperature and falling measured soot. The next distance and driving time are estimates based on previous intervals and driving data.
+The DPF page reuses fresh D83 request and activity readings from the dashboard or alert monitor. Otherwise it can infer activity from high temperature and falling measured soot. **Since regen** shows distance covered. **To avg. interval** and **Est. time** refer to the historical average, not the next regeneration. Both show dashes when a request or active cycle is detected or the average is reached. Time also needs a usable average speed for the current cycle.
 
 **Restore before uninstalling:** disconnect Night Panel as described above, then turn **Cluster display** off, wait for **Off**, then restart Cluster Functions. This restores both original display files from verified backups without undoing the green-light fix. Removing THE 7 settings alone is not a restore. If either file was independently modified or a backup is missing, keep the option off and reinstall Cluster Functions from its original source.
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.2**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.3**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

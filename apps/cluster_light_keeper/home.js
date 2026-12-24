@@ -29,7 +29,7 @@ const angle=i=>group(i)*4;
 function caption(cv,i,cfg,status,temps) {
     const id=routes[i][0], x=36;
     const hint={
-        monitor:'Soot, temperature and next regeneration',
+        monitor:'Soot, temperature and regeneration',
         batteries:'Charge, current and active systems',
         layout:cfg.enabled ? speedName[cfg.speed]+' speed digits   /   '+cfg.feather+' px map blend' : 'Map style, speed digits and cluster pages',
         gong:status.gong==='ready' && status.mini ? 'BMW gong ready   /   Play a test' : 'Check the camera profile and test the gong',

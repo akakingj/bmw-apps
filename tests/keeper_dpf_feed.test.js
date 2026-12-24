@@ -85,6 +85,14 @@ async function run() {
         assert.strictEqual(hot.nextMin, null);
         assert.strictEqual(diag.calls.length, 6, 'use fresh DPF Monitor broadcasts and slow counters');
         assert.strictEqual(diag.listenerCount('frame'), 1);
+        diag.emit('frame', { ecu:0x12, uds:reply('44BB','04') });
+        diag.emit('frame', { ecu:0x12, uds:reply('467E','00000000') });
+        const request = await readDpf(diag, available);
+        assert.strictEqual(request.regen, 'REQUESTED');
+        assert.strictEqual(request.nextKm, null);
+        diag.emit('frame', { ecu:0x12, uds:reply('467E','00000002') });
+        assert.strictEqual((await readDpf(diag, available)).regen, 'ACTIVE');
+        assert.strictEqual(diag.calls.length, 6, 'existing flag broadcasts need no new requests');
 
         now += 50000;
         const n = diag.calls.length;

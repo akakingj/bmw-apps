@@ -55,7 +55,7 @@ try {
     assert.deepStrictEqual(read(), {schema:1,uid:12222,settings:prefs});
     const st = io.lstatSync(output);
     assert.deepStrictEqual([st.uid,st.gid,st.mode & 0o777,st.nlink], [0,12222,0o440,1]);
-    for (const version of ['0.8.1','0.8.2']) {
+    for (const version of ['0.8.1','0.8.2','0.8.3']) {
         install(dst, 'cluster_light_keeper', version);
         offer();
         assert.strictEqual(fs.statSync(output).ino, st.ino, 'no repeat rewrite on ' + version);
@@ -72,11 +72,13 @@ try {
     fs.unlinkSync(path.join(src, 'alias'));
     install(src, 'other_app', '0.5.0');
     none();
-    install(src, 'dpf_monitor', '2.0.0');
+    install(src, 'dpf_monitor', '0.5.2');
     none();
-    install(src, 'dpf_monitor', '0.4.2');
-    offer();
-    assert.deepStrictEqual(read().settings, prefs);
+    for (const version of ['0.4.2','0.5.1']) {
+        install(src, 'dpf_monitor', version);
+        offer();
+        assert.deepStrictEqual(read().settings, prefs);
+    }
     put(local, {dpfPreferences:{imported:true,theme:'amber'}}, 12222);
     none();
     put(sourceFile, {theme:'ice'}, 12223);
