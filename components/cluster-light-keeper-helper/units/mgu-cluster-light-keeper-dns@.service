@@ -1,5 +1,5 @@
 [Unit]
-Description=Cockpit Tools on-demand ConnectedDrive DNS check
+Description=Seven on-demand ConnectedDrive DNS check
 
 [Service]
 Type=simple

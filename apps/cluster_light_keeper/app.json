@@ -1,12 +1,12 @@
 {
   "id": "cluster_light_keeper",
-  "title": "Cockpit Tools",
-  "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.",
-  "version": "0.7.3",
+  "title": "Seven",
+  "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
+  "version": "0.8.0",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.7.3"},
+  "requires": {"mgu-cluster-light-keeper": "0.8.0"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -158,6 +158,10 @@
       "_methods": ["requestGong"],
       "_broadcasts": ["gongStatusChangeAndConfirmation", "reportGongAvailability"]
     },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "Engine temperature on the DPF dashboard",
+      "statusEngineTemperature": "rs"
+    },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_instances": "1",
       "_optional": "Speed for Lounge memory, automatic green-light cues and parked shutdown",
@@ -165,7 +169,7 @@
       "statusCarSpeed2": "rs"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
-      "_optional": "Battery monitor, vehicle check and parked shutdown",
+      "_optional": "DPF Monitor, batteries, vehicle check and parked shutdown",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": ["sendTasuRequest"],
       "_broadcasts": ["sendTasuResponse"]
@@ -173,13 +177,13 @@
   },
   "screens": [
     {
-      "name": "MAIN", "kind": "canvas", "title": "Cockpit Tools", "settingsTab": false,
+      "name": "MAIN", "kind": "canvas", "title": "Seven", "settingsTab": false,
       "fullCanvas": true, "nativeBarRows": true, "preferKitRenderer": true, "accent": "#ff733c",
       "buttons": [
-        ["BTN_HOME", "Cockpit Tools"],
-        ["BTN_VIEW", "Display settings"],
-        ["BTN_REAR", "Rear control"],
-        ["BTN_POWER", "Vehicle power"],
+        ["BTN_HOME", "Seven"],
+        ["BTN_VIEW", "Cluster display"],
+        ["BTN_REAR", "Rear cabin"],
+        ["BTN_POWER", "Vehicle services"],
         ["BTN_TEST", "Test gong"],
         ["BTN_PREV", "Previous"],
         ["BTN_NEXT", "Next"],

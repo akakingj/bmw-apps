@@ -3,36 +3,11 @@
   "name": "AlexP50 BMW Apps",
   "components": [
     {
-      "id": "cluster_light_keeper",
-      "kind": "app",
-      "version": "0.7.3",
-      "title": "Cockpit Tools",
-      "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.",
-      "mguHmi": [
-        "ID7"
-      ],
-      "artifact": {
-        "name": "cluster_light_keeper@0.7.3.tgz",
-        "size": 6300256,
-        "sha256": "a65bf332d62d338f3b3523f1d41942e2ea4849160296064b27b71b6b1c7c0e71",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.7.3/cluster_light_keeper@0.7.3.tgz"
-      },
-      "uninstallable": true,
-      "requires": {
-        "idrive7-renderd": "2.1.7",
-        "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.7.3"
-      },
-      "author": "alexp50",
-      "icon": "cluster_light_keeper.png",
-      "iconSha256": "94eee9e3cb4376b2e3f5601c1f0835aa96796a5350e5ca514fe488b6ca82af4c"
-    },
-    {
       "id": "dpf_monitor",
       "kind": "app",
       "version": "0.5.0",
       "title": "DPF Monitor",
-      "description": "Sport gauges, DPF regeneration status, progress, history and next-regeneration estimates. Add Cockpit Tools for cluster and HUD alerts.",
+      "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in Seven, which adds cluster and HUD alerts.",
       "mguHmi": [
         "ID7"
       ],
@@ -76,19 +51,44 @@
       "iconSha256": "1e4729deebc48e40735de3ed7ae9c6eea046f1f93a4fc6df1931889c2a2ac1af"
     },
     {
-      "id": "mgu-cluster-light-keeper",
-      "kind": "tool",
-      "version": "0.7.3",
-      "title": "Cockpit Tools background check",
-      "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Cockpit Tools",
+      "id": "cluster_light_keeper",
+      "kind": "app",
+      "version": "0.8.0",
+      "title": "Seven",
+      "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.7.3.tgz",
-        "size": 55399,
-        "sha256": "8c20d4bf6c6645452eb1fadd7361fb5bab9be9020f6d28d082211a3b990804f9",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.7.3/mgu-cluster-light-keeper@0.7.3.tgz"
+        "name": "cluster_light_keeper@0.8.0.tgz",
+        "size": 6320195,
+        "sha256": "7fe0b983f5e6775bcae6017a2a5636a1b7ad9b22e8cb0d3a0d0a2007683da60c",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.8.0/cluster_light_keeper@0.8.0.tgz"
+      },
+      "uninstallable": true,
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0",
+        "mgu-cluster-light-keeper": "0.8.0"
+      },
+      "author": "alexp50",
+      "icon": "cluster_light_keeper.png",
+      "iconSha256": "94eee9e3cb4376b2e3f5601c1f0835aa96796a5350e5ca514fe488b6ca82af4c"
+    },
+    {
+      "id": "mgu-cluster-light-keeper",
+      "kind": "tool",
+      "version": "0.8.0",
+      "title": "Seven background check",
+      "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Seven",
+      "mguHmi": [
+        "ID7"
+      ],
+      "artifact": {
+        "name": "mgu-cluster-light-keeper@0.8.0.tgz",
+        "size": 56089,
+        "sha256": "f6f7405553da50d038173e920669a576d679c59182cb820c7e96cf9490e581d5",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.8.0/mgu-cluster-light-keeper@0.8.0.tgz"
       },
       "uninstallable": true,
       "requires": {

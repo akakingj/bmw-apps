@@ -1,5 +1,5 @@
 [Unit]
-Description=Cockpit Tools ConnectedDrive DNS socket
+Description=Seven ConnectedDrive DNS socket
 
 [Socket]
 ListenStream=/run/mgu-cluster-light-keeper-dns/fix.sock

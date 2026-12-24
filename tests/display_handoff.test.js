@@ -246,10 +246,10 @@ async function cockpitController(rendererFirst) {
         const turn = rendererFirst?viaRenderer:(...a)=>direct(sample(...a));
         turn(65534);
         turn(65535);
-        assert.strictEqual(display.focusKey,'tgt:HOME:layout');
+        assert.strictEqual(display.focusKey,'tgt:HOME:monitor');
         assert(gpu.frames > frames,'first movement must draw a focus ring');
         turn(0);
-        assert.strictEqual(display.focusKey,'tgt:HOME:pages');
+        assert.strictEqual(display.focusKey,'tgt:HOME:batteries');
         late(sample(65534,1));
         await Promise.resolve();
         assert.deepStrictEqual(actions,[],'late initial getter must not select a target');
@@ -262,22 +262,22 @@ async function cockpitController(rendererFirst) {
             direct(sample(0,'KEINE_BETAETIGUNG'));
             viaRenderer(65535); viaRenderer(0); viaRenderer(0,1); viaRenderer(0,0);
         }
-        assert.deepStrictEqual(actions,['pages']);
-        assert.strictEqual(display.focusKey,'tgt:HOME:pages');
+        assert.deepStrictEqual(actions,['batteries']);
+        assert.strictEqual(display.focusKey,'tgt:HOME:batteries');
         assert(logs.includes('iDrive input: '+(rendererFirst?'renderer':'FrontCCU')));
         turn(0,0,'SUED_KURZ_GEDRUECKT');
-        assert.strictEqual(display.focusKey,'tgt:HOME:gong');
+        assert.strictEqual(display.focusKey,'tgt:HOME:layout');
         focus(false); resetFocus();
         direct(sample(1)); direct(sample(2,1)); viaRenderer(2,1);
         focus(true); resetFocus(); openSurface(); gpu.state(true,true);
         direct(sample(3,1)); // resume while held
         direct(sample(3,0));
-        assert.deepStrictEqual(actions,['pages']);
+        assert.deepStrictEqual(actions,['batteries']);
         gpu.state(false,true);
         direct(sample(4)); direct(sample(4,1));
         await shutdown();
         assert.strictEqual(closed,1);
-        assert.deepStrictEqual(actions,['pages']);
+        assert.deepStrictEqual(actions,['batteries']);
     } finally { cleanup(); }
 }
 

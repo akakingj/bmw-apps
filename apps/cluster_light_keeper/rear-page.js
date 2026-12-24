@@ -8,7 +8,7 @@ const g12 = require('./g12');
 const {T, MID, RIGHT} = UI;
 const {Canvas} = require('./kit/canvas');
 const DOUBLE_TAP_MS = 500;
-const pages = ['Rear control', 'Climate', 'Seats', 'Massage', 'Seat climate', 'Shades', 'Screens', 'Lighting'];
+const pages = ['Rear cabin', 'Climate', 'Seats', 'Massage', 'Seat climate', 'Shades', 'Screens', 'Lighting'];
 const programmes = ['Whole body','Back','Shoulders','Lumbar'];
 const names = [null,'tc-seat-right','tc-seat-left','tc-massage','tc-rse','rear-cabin','tc-climate-left','tc-climate-right'];
 const PARTS = [
@@ -569,7 +569,7 @@ function createRearPage(ctx, visible, redraw, home) {
             }
             if(i) cv.fillRect(x,15,1,44,'#70757d83');
             else UI.arrow(cv,31,37,'left',T.text);
-            cv.text(i===0 && direct && home?'Cockpit Tools':name,x+width/2+(i?0:12),48,i?31:34,i?T.text:T.orange,MID);
+            cv.text(i===0 && direct && home?'Seven':name,x+width/2+(i?0:12),48,i?31:34,i?T.text:T.orange,MID);
             if (cv.own) target(cv,'page'+i,x,0,width,74,()=>navigate(i));
         });
         [overview,climate,seats,massage,seatClimate,shades,screens,lighting][page](cv,rear.state);

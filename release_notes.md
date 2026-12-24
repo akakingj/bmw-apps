@@ -1,9 +1,9 @@
 # AlexP50 BMW iDrive 7 apps
 
 ## Applications
-* **Cockpit Tools** `0.7.3` — Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.
-* **DPF Monitor** `0.5.0` — Sport gauges, DPF regeneration status, progress, history and next-regeneration estimates. Add Cockpit Tools for cluster and HUD alerts.
+* **Seven** `0.8.0` — Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.
+* **DPF Monitor** `0.5.0` — Standalone Sport dashboard with regeneration progress, history and estimates. Also included in Seven, which adds cluster and HUD alerts.
 * **Rear Comfort** `0.5.8` — G12 Executive Lounge control for rear climate, comfort seats, massage, shades and entertainment
 
 ## Required tools
-* **Cockpit Tools background check** `0.7.3` — Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Cockpit Tools
+* **Seven background check** `0.8.0` — Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for Seven

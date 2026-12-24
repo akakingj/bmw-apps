@@ -7,20 +7,61 @@ const T = {
 };
 const MID = {align:'center'}, RIGHT = {align:'right'};
 const tabs = [
-    ['home', 'Cockpit Tools', 'HOME'],
+    ['home', 'Seven', 'HOME'],
+    ['dpf', 'DPF Monitor', 'DPF'],
+    ['display', 'Cluster display', 'DISPLAY'],
     ['status', 'Green light', 'STATUS'],
-    ['display', 'Display', 'DISPLAY'],
-    ['rear', 'Rear control', 'REAR'],
-    ['power', 'Vehicle power', 'POWER']
+    ['rear', 'Rear cabin', 'REAR'],
+    ['power', 'Vehicle services', 'POWER']
 ];
 
 function tabIcon(cv, id, x, y, ink) {
-    if (id === 'home') {
+    if(id==='monitor'||id==='dpf'||id==='regen'){
+        cv.strokeRoundRect(x-16,y-13,32,26,4,2.7,ink);
+        for(let a=-9;a<=9;a+=9) for(let b=-6;b<=6;b+=6)cv.circle(x+a,y+b,1.8,ink);
+        for(const a of [-1,1]) {
+            if(id==='monitor'||id==='dpf')cv.line(x+a*16,y,x+a*24,y,3,ink);
+            else cv.arc(x+a*8,y,13,16,a>0?60:240,a>0?120:300,ink);
+        }
+    } else if(id==='batteries'){
+        cv.strokeRoundRect(x-19,y-12,35,24,3,2.8,ink);
+        cv.fillRect(x+18,y-5,4,10,ink);
+        for(let n=-11;n<=7;n+=9)cv.fillRect(x+n,y-7,3,14,ink);
+    } else if(id==='weather'){
+        cv.arc(x,y,16,19,0,360,ink);
+        cv.line(x-18,y,x+18,y,2.5,ink);
+        for(const a of [-1,1]){
+            cv.polyline([[x,y-18],[x+a*7,y-10],[x+a*9,y],[x+a*7,y+10],[x,y+18]],2.5,ink);
+            cv.polyline([[x-14,y+a*12],[x,y+a*9],[x+14,y+a*12]],2.5,ink);
+        }
+    } else if(id==='logs'){
+        cv.polyline([[x-12,y-5],[x,y-17],[x+12,y-5]],3,ink);
+        cv.line(x,y-16,x,y+7,3,ink);
+        cv.polyline([[x-17,y+3],[x-17,y+16],[x+17,y+16],[x+17,y+3]],3,ink);
+    } else if(id==='climate'){
+        cv.circle(x,y,4,ink);
+        for(let i=0;i<5;i++){
+            const a=i*Math.PI*.4;
+            const pt=(r,b)=>[x+r*Math.cos(a+b),y+r*Math.sin(a+b)];
+            cv.quad([pt(6,0),pt(17,-.37),pt(22,.24),pt(13,.75)],ink);
+        }
+    } else if(id==='screens'){
+        for(const dx of [-12,12]){
+            cv.strokeRoundRect(x+dx-10,y-12,20,20,2,2.6,ink);
+            cv.line(x+dx-8,y+14,x+dx+8,y+14,2.6,ink);
+        }
+    } else if(id==='shades'){
+        cv.polyline([[x-22,y+14],[x-12,y-14],[x+18,y-14],[x+20,y+14],[x-22,y+14]],2.8,ink);
+        for(let n=-1;n<=1;n++)cv.line(x-9-n*2,y+n*6,x+12,y+n*6,2.4,ink);
+    } else if(id==='lighting'){
+        cv.polyline([[x-15,y-14],[x+15,y-14],[x+21,y+2],[x-21,y+2],[x-15,y-14]],2.7,ink);
+        for(let i=-1;i<=1;i++)cv.line(x+i*10,y+8,x+i*15,y+18,2.7,ink);
+    } else if (id === 'home') {
         arrow(cv,x,y,'left',T.orange,15);
-    } else if (id === 'status') {
+    } else if (id === 'status' || id === 'gong') {
         cv.strokeRoundRect(x-13, y-24, 26, 48, 7, 3, ink);
         [-13,0,13].forEach(d => cv.circle(x, y+d, 4, ink));
-    } else if (id === 'display') {
+    } else if (id === 'display' || id === 'layout') {
         cv.arc(x, y+5, 20, 23, -113, 113, ink, {round:true});
         cv.line(x-19, y+15, x+19, y+15, 3, ink);
         cv.line(x, y+5, x+10, y-6, 3, ink);
@@ -30,7 +71,7 @@ function tabIcon(cv, id, x, y, ink) {
         cv.arc(x+10, y-10, 17, 20, 157, 293, ink, {round:true});
         cv.line(x+10,y-19,x+10,y-9,3,ink);
         cv.line(x+5,y-14,x+15,y-14,3,ink);
-    } else if (id === 'rear') {
+    } else if (id === 'rear' || id === 'seats') {
         cv.roundRect(x+4, y-24, 15, 11, 4, ink);
         cv.polyline([[x+19,y-6],[x+13,y+15],[x-17,y+15]], 4, ink);
         cv.polyline([[x+9,y-6],[x+5,y+6],[x-12,y+6],[x-21,y+21]], 6, ink);
@@ -105,7 +146,7 @@ function menu(cv, current, select) {
         }
         if(i) cv.rampRect(7,y,331,1,0,['#36383800','#4b4d51','#353538']);
         tabIcon(cv,id,50,y+h/2,on ? T.orange : '#b7bdc3');
-        fit(cv,label,95,y+h/2+12,36,231,on ? T.text : '#d8dadd');
+        fit(cv,label,91,y+h/2+11,34,237,id==='home'?T.orange:on ? T.text : '#d8dadd');
         if(cv.own) cv.target(3,y+1,340,h-2,()=>select(id),key,2);
     });
     cv.fillRect(345,0,1,520,'#47474a');

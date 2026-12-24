@@ -72,9 +72,10 @@ function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns, 
     if (dns.report) serviceResults(cv,dns.report);
     else {
         parkedCar(cv);
-        cv.text(expired ? 'Check expired' : 'Before shutdown', 1002, 65, 40, expired ? T.amber : T.text);
-        UI.lines(cv, 'Select Park, apply the parking brake and switch off the engine.', 1002, 121, 33, 555, T.text);
-        cv.text('You will be asked to confirm.',1002,211,30,T.dim);
+        cv.text(expired ? 'Check expired' : 'Vehicle services', 1002, 65, 40, expired ? T.amber : T.text);
+        UI.lines(cv, expired ? 'Check the parked vehicle again to prepare for shutdown.' :
+            'View both batteries, check Weather and traffic or send a diagnostic report.', 1002, 119, 31, 555, T.text);
+        cv.text('Shutdown requires confirmation.',1002,207,28,T.dim);
     }
 
     cv.gradientRect(346,0,609,520,[[0,'#1c1e22'],[0.55,'#1b1e22'],[1,T.bg]]);
@@ -95,7 +96,7 @@ function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns, 
         }
     }
     choice(0,'Battery monitor','Charge, current and active systems','BATTERIES',batteries);
-    choice(130,'Prepare shutdown','Check the parked vehicle','CHECK',check);
+    choice(130,'Prepare shutdown','Park, parking brake on, engine off','CHECK',check);
     if (dns.busy || enabled) {
         cv.text('ConnectedDrive',378,315,34,T.text);
         const progress = dns.busy === 'upload' ? 'Saving and uploading logs…' : dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking Weather and RTTI…';
@@ -140,7 +141,7 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
     UI.panel(cv,346,0,609,520);
     UI.divider(cv,955,0,520);
     const logs=section==='logs', shutdown=section==='shutdown';
-    const title=shutdown?'Shut down':logs?'Upload logs':'Weather & traffic';
+    const title=shutdown?'Shut down':logs?'Diagnostic reports':'Weather & traffic';
     cv.text(title,380,67,42,T.text);
     UI.rule(cv,377,88,544);
     function button(x,y,w,label,key,action) {
@@ -451,7 +452,7 @@ function createPowerPage(ctx, visible, redraw, home) {
         if (mask !== nativeMask) {
             nativeMask = mask;
             ui.enabled('BTN_BATTERIES', showing || enabled.check);
-            ui.text('BTN_BATTERIES', showing ? section==='batteries'?'Cockpit Tools':'Back to vehicle power' : 'Battery monitor');
+            ui.text('BTN_BATTERIES', showing ? section==='batteries'?'Seven':'Back to vehicle services' : 'Battery monitor');
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
             ui.enabled('BTN_UPLOAD', !!enabled.upload);

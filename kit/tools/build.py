@@ -430,6 +430,13 @@ def build(app_id, language='en'):
         for shared in ('batteries.js', 'battery-share.js', 'night-share.js'):
             shutil.copy(os.path.join(ROOT, 'components', 'cluster-light-keeper-helper',
                                      'files', shared), os.path.join(src, 'javascript'))
+        # Embed the actual DPF Monitor without a second OAP entry point. Its
+        # park/road pictures are already in Seven's larger G12 pack.
+        for shared in ('catalog.js', 'demo.js', 'dpf.js', 'reader.js', 'sport.js', 'dpf-session.js'):
+            destination = os.path.join(src, 'javascript', shared)
+            if os.path.exists(destination):
+                raise ValueError('Embedded DPF Monitor name collision: ' + shared)
+            shutil.copy(os.path.join(APPS, 'dpf_monitor', shared), destination)
     # kit runtime
     if app_id == 'dtc_scanner' and language == 'zh-CN':
         from build_diagnostic_zh import catalog

@@ -42,14 +42,29 @@ class Reader {
     async init() {
         this.diag = new ReadOnlyDiag(this.ctx.signals, this.ctx.log, { gapMs: 120, silentAfter: 8 });
         await this.diag.init();
+        this.initialized = true;
+        this.startIfVisible();
+    }
+
+    // One subscription per app. Drop the polling timer off-screen and avoid
+    // starting a second pump if the user reopens during a pending read.
+    startIfVisible() {
+        if (!this.initialized || !this.visible || this.running) return;
         this.running = true;
-        this.pump().catch((e) => this.ctx.log.error('DPF reader: ' + e));
+        this.pump().then(() => {
+            this.running = false;
+            this.startIfVisible();
+        }, (e) => {
+            this.running = false;
+            this.ctx.log.error('DPF reader: ' + e);
+        });
     }
 
     setVisible(on) {
         this.visible = !!on;
         if (on && this.diag) this.diag.wake(0x12);
         if (!on && this.diag) this.diag.cancel();
+        this.startIfVisible();
     }
 
     setWanted(ids) {
@@ -117,9 +132,8 @@ class Reader {
     }
 
     async pump() {
-        while (this.running) {
-            const active = this.visible && this.ctx.settings.get('demo') !== 'on';
-            if (!active || !this.diag || !this.diag.available || !this.diag.ready) { await sleep(250); continue; }
+        while (this.visible) {
+            if (this.ctx.settings.get('demo') === 'on' || !this.diag.available || !this.diag.ready) { await sleep(250); continue; }
             if (!this.checked) {
                 if (!this.attempts.F150 || Date.now() - this.attempts.F150 > 5000) {
                     this.busy = true;

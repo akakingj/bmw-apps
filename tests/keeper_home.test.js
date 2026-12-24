@@ -30,7 +30,7 @@ async function run(){
         const words=[],text=cv.text.bind(cv);
         cv.text=(v,...args)=>{words.push(v);return text(v,...args);};
         nav.render(cv,cfg,{gong:'ready',mini:true});
-        assert.strictEqual(cv.targets.length,12);
+        assert.strictEqual(cv.targets.length,13);
         assert.strictEqual(cv.images.size,1);
         screen=cv;
         return words;
@@ -42,6 +42,15 @@ async function run(){
         fs.writeFileSync(path.join(process.argv[2],name+'.png'),c.png());
     }
     render(0);
+    const targets=screen.targets;
+    assert.strictEqual(new Set(targets.map(t=>t.key)).size,13);
+    for(const [i,t] of targets.entries()){
+        assert(t.x >= 0 && t.y >= 0 && t.x+t.w <= 1600 && t.y+t.h <= 520, t.key+' outside frame');
+        for(const other of targets.slice(i+1)){
+            assert(t.x+t.w<=other.x || other.x+other.w<=t.x || t.y+t.h<=other.y || other.y+other.h<=t.y,
+                t.key+' overlaps '+other.key);
+        }
+    }
     preview('driver');
     display.focusKey='tgt:HOME:climate';
     render(100);

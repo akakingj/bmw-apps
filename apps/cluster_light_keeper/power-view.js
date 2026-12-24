@@ -201,7 +201,7 @@ function render(cv,state,back,direct) {
     const {sample:s,age,reason,busy,retry,historical,issue}=state;
     UI.keyFace(cv,0,0,317,73,false);
     UI.arrow(cv,32,36,'left');
-    cv.text(direct?'Cockpit Tools':'Vehicle power',65,48,33,T.orange);
+    cv.text(direct?'Seven':'Vehicle services',65,48,33,T.orange);
     if(cv.own) cv.target(0,0,317,73,back,'BATTERIES',2);
     if(historical) cv.text('Last reading '+age+' s ago',350,48,31,T.amber);
     const status=reason?'Paused':retry?'Retry in '+retry+' s':historical?'Refreshing…':s?'Updated '+age+' s ago':busy?'Reading…':'Waiting';

@@ -25,8 +25,8 @@ if (action==='remove') {
 }
 const keeper=require(home+'/current/keeper.js');
 const pkg=keeper.keeperPackage(keeper.locations('/var/opt'));
-if (!pkg || !['0.7.1','0.7.2','0.7.3'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
-    throw Error('Update both Cockpit Tools packages first');
+if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
+    throw Error('Update both Seven packages first');
 if (action==='check') process.exit(0);
 if (action!=='install') process.exit(1);
 const key=fs.readFileSync(0,'utf8').trim();

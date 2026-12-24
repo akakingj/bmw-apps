@@ -1,7 +1,7 @@
 {
   "id": "dpf_monitor",
   "title": "DPF Monitor",
-  "description": "Sport gauges, DPF regeneration status, progress, history and next-regeneration estimates. Add Cockpit Tools for cluster and HUD alerts.",
+  "description": "Standalone Sport dashboard with regeneration progress, history and estimates. Also included in Seven, which adds cluster and HUD alerts.",
   "version": "0.5.0",
   "vendor": "alexp50",
   "loggingId": "OAA3",

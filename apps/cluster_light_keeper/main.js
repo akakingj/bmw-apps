@@ -66,12 +66,12 @@ function displayState(status, cfg) {
     const matches = d.config && FIELDS.every(([field]) => d.config[field] === cfg[field]);
     if (d.phase === 'unsupported') {
         switch (d.reason) {
-        case 'version': return ['Version not supported', T.amber, 'Check for a Cockpit Tools update in the Store.'];
+        case 'version': return ['Version not supported', T.amber, 'Check for a Seven update in the Store.'];
         case 'missing': return ['Files missing', T.amber, 'Reinstall Cluster Functions from the Store.'];
         case 'permissions': return ['File access blocked', T.amber, 'Check the Cluster Functions installation.'];
         case 'backup': return ['Backup mismatch', T.amber, 'Reinstall the original Cluster Functions build.'];
         case 'files': return ['Files do not match', T.amber, 'Check for changes to the original app files.'];
-        default: return ['Check required', T.amber, 'Update the Cockpit Tools background check.'];
+        default: return ['Check required', T.amber, 'Update the Seven background check.'];
         }
     }
     if (d.phase === 'error') return ['Check failed', T.amber, 'The background check will try again shortly.'];
@@ -156,7 +156,12 @@ function settingsPage(cv, cfg, status, cursor, focus, change) {
     if (field === 'enabled') {
         UI.fit(cv, 'Cluster Functions ' + version(status.version, ''), 995, 87, 27, 575, T.dim);
         UI.fit(cv, hint, 995, 120, 27, 575, T.dim);
-    } else UI.lines(cv,TIPS[cursor],995,87,27,575,T.dim);
+    } else {
+        const tip = field === 'regen' && !cfg.enabled
+            ? 'Turn on Cluster display to show regeneration alerts in the cluster and HUD.'
+            : TIPS[cursor];
+        UI.lines(cv,tip,995,87,27,575,T.dim);
+    }
     UI.cluster(cv,cfg,field);
     UI.segments(cv,988,353,580,80,names,values.indexOf(cfg[field]),
         i=>change(cursor,values[i]), i=>field+':'+values[i]);
@@ -170,7 +175,7 @@ mgu.run({start(ctx) {
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
     let testing = false, generation = 0, message = '', until = 0;
-    let page = 'home', barPage = '', power = null, rear = null, night = null;
+    let page = 'home', barPage = '', power = null, rear = null, night = null, dpf = null;
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     const nightAvailable = !!(ctx.spec && ctx.spec.config && ctx.spec.config.nightPanel === true);
     const goHome = () => selectPage('home');
@@ -206,9 +211,15 @@ mgu.run({start(ctx) {
         const fromHome = page==='home';
         home.stop();
         cancelTest();
+        if (ctx.display && ctx.display._focus) ctx.display._focus(null);
+        if (page === 'dpf') dpf.setActive(false);
         if (page === 'power') power.invalidate();
         if (page === 'rear') rear.reset();
         if (page === 'night') night.reset();
+        if (next === 'dpf' && !dpf) {
+            dpf = require('./dpf-page').createDpfPage(ctx,
+                () => page === 'dpf' && visible(), () => { dirty = true; }, goHome);
+        }
         if (next === 'night' && !night) {
             night = require('./night-page').createNightPage(ctx,
                 () => page === 'night' && visible(), () => { dirty = true; }, () => selectPage('status'), readStatus);
@@ -223,6 +234,7 @@ mgu.run({start(ctx) {
         }
         if (next === 'power' && !fromHome) power.open('overview');
         page = next;
+        if (page === 'dpf') dpf.open();
         if (page === 'rear') { rear.setActive(true); rear.open(0); }
         cursor = 0;
         lastRead = 0;
@@ -237,6 +249,7 @@ mgu.run({start(ctx) {
         // layout, not the page. Keep only the focused, read-only session.
         const keepMonitor = layoutOnly && page === 'power' && power.monitoring() && visible();
         if (power && !keepMonitor) power.invalidate();
+        if (dpf && (!layoutOnly || !visible())) dpf.setActive(false);
         if (rear) rear.setActive(false);
         if (night && !layoutOnly) night.reset();
     }
@@ -258,6 +271,7 @@ mgu.run({start(ctx) {
     function move(step) {
         if (!visible()) return;
         if (page === 'home') return home.move(step);
+        if (page === 'dpf') return dpf.native(step < 0 ? 'prev' : 'next');
         if (page === 'rear') return rear.native(step < 0 ? 'prev' : 'next');
         if (page !== 'display' || !visible()) return;
         focus((cursor + step + FIELDS.length) % FIELDS.length);
@@ -266,7 +280,14 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_VIEW', switchView);
     ui.onClick('BTN_POWER', switchPower);
     ui.onClick('BTN_REAR', () => selectPage(page === 'rear' ? 'status' : 'rear'));
-    ui.onClick('BTN_CABIN', () => page === 'rear' && rear.native('back'));
+    ui.onClick('BTN_CABIN', () => {
+        if (!visible()) return;
+        if (page === 'dpf') return dpf.native('back');
+        if (page === 'rear') return rear.native('back');
+    });
+    if (ctx.onTab) ctx.onTab(i => {
+        if (page === 'dpf' && visible()) return dpf.tab(i);
+    });
     ui.onClick('BTN_STOP', () => page === 'rear' && rear.native('stop'));
     ui.onClick('BTN_NIGHT', () => page === 'night' ? night.exit() : selectPage('night'));
     ui.onClick('BTN_NIGHT_TOGGLE', () => page === 'night' && night.primary());
@@ -281,6 +302,8 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_PREV', () => move(-1));
     ui.onClick('BTN_NEXT', () => move(1));
     ui.onClick('BTN_CHANGE', () => {
+        if (!visible()) return;
+        if (page === 'dpf') return dpf.native('change');
         if (page === 'home') return home.enter();
         if (page === 'rear') return rear.native('change');
         const [field, , values] = FIELDS[cursor];
@@ -298,11 +321,15 @@ mgu.run({start(ctx) {
     for (const id of ['BTN_NIGHT', 'BTN_NIGHT_TOGGLE', 'BTN_NIGHT_SHORTCUT']) ctx.hideButton(id);
     for (const id of ['BTN_HOME', 'BTN_VIEW', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
+        if (page === 'dpf' && visible()) dpf.setActive(true);
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
     }
     ctx.onLayout(() => { barPage = ''; invalidateView(true); resume(); });
-    ctx.app.on('shutdown', () => invalidateView());
+    ctx.app.on('shutdown', () => {
+        invalidateView();
+        if (dpf) return dpf.shutdown();
+    });
     ui.onVisible((name, on) => {
         if (name !== 'MAIN') return;
         if (!on) invalidateView();
@@ -324,23 +351,30 @@ mgu.run({start(ctx) {
         if (message && !testing && Date.now() >= until) { message = ''; dirty = true; }
         if (page === 'power') power.tick();
         if (page === 'night') night.tick();
+        if (page === 'dpf') dpf.tick();
         if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);
         const isRear = page === 'rear';
         const isNight = page === 'night', labels = isNight ? night.bar() : [];
         const subpage = isRear && rear.section();
-        const hasControls = isRear || page === 'display' || page === 'home';
+        const isDpf = page === 'dpf', dpfLabels = isDpf ? dpf.bar() : [];
+        // The kit retains the last page's header across canvas frames.
+        if (!isDpf) {
+            cv.tabInfo = { tabs: [], sel: -1, badges: [] };
+            if (cv.chrome) cv.chrome.tabs = cv.tabInfo;
+        }
+        const hasControls = isDpf || isRear || page === 'display' || page === 'home';
         const monitor = page === 'power' && power.monitoring();
         const section = page==='power' && power.section();
-        const barKey = section + ':' + page + ':' + subpage + ':' + cv.own + ':' + monitor + ':' + labels.join(':');
+        const barKey = section + ':' + page + ':' + subpage + ':' + cv.own + ':' + monitor + ':' + labels.concat(dpfLabels).join(':');
         if (barPage !== barKey) {
             barPage = barKey;
             // Keep the fallback button set current even when the native
             // bar is hidden. The runtime defers those writes until handoff.
             ui.visible('BTN_HOME', page !== 'home' && !isNight);
             ui.visible('BTN_NIGHT', nightAvailable);
-            for(const id of ['BTN_VIEW','BTN_REAR','BTN_POWER'])ui.visible(id,page !== 'home' && !isNight);
+            for(const id of ['BTN_VIEW','BTN_REAR','BTN_POWER'])ui.visible(id,page !== 'home' && !isNight && !isDpf);
             ui.visible('BTN_TEST', page === 'status');
             ui.visible('BTN_NIGHT_TOGGLE', isNight);
             ui.visible('BTN_NIGHT_SHORTCUT', isNight && !['Wake','Cancel','Restoring…'].includes(labels[0]));
@@ -350,7 +384,8 @@ mgu.run({start(ctx) {
                 ui.text('BTN_NIGHT_SHORTCUT', labels[1]);
             }
             for (const id of controls) ui.visible(id, hasControls);
-            ui.visible('BTN_CABIN', !!subpage);
+            ui.visible('BTN_CABIN', !!subpage || isDpf);
+            ui.text('BTN_CABIN', isDpf ? 'Back' : 'Cabin menu');
             ui.visible('BTN_STOP', subpage === 2);
             ui.visible('BTN_BATTERIES', !!monitor || section==='overview');
             for (const id of Object.keys(powerActions)) {
@@ -360,16 +395,19 @@ mgu.run({start(ctx) {
                 const route=id==='BTN_UPLOAD'?'logs':id==='BTN_DNS'?'weather':'shutdown';
                 ui.visible(id,!monitor && (section==='overview'||section===route));
             }
-            ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Display settings');
-            ui.text('BTN_POWER', page === 'power' ? 'Green light' : 'Vehicle power');
-            ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear control');
-            ui.text('BTN_CHANGE', isRear || page==='home' ? 'Select' : 'Change');
+            ui.text('BTN_VIEW', page === 'display' ? 'Green light' : 'Cluster display');
+            ui.text('BTN_POWER', page === 'power' ? 'Green light' : 'Vehicle services');
+            ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear cabin');
+            ui.text('BTN_PREV', isDpf ? dpfLabels[0] : 'Previous');
+            ui.text('BTN_NEXT', isDpf ? dpfLabels[1] : 'Next');
+            ui.text('BTN_CHANGE', isDpf ? dpfLabels[2] : isRear || page==='home' ? 'Select' : 'Change');
             for (const id of controls) ui.enabled(id, hasControls);
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
         ui.enabled('BTN_TEST', page === 'status' && !testing);
-        if (page!=='home' && !isNight && !subpage && !monitor) UI.menu(cv, page, selectPage);
+        if (page!=='home' && !isNight && !isDpf && !subpage && !monitor) UI.menu(cv, page, selectPage);
         if (page==='home') home.render(cv,cfg,status);
+        else if (isDpf) dpf.render(cv);
         else if (isNight) night.render(cv);
         else if (isRear) rear.render(cv);
         else if (page === 'power') power.render(cv);
