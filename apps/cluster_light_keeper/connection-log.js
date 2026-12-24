@@ -81,7 +81,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.3',timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.4',timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     // Keep every app in the inventory. Prefer recent events and drop the
@@ -160,14 +160,58 @@ function github(method,token,lookup,body,recent) {
         } catch (_) {done('network');}
     });
 }
-function credential() {
+function phoneDir() {
+    const uid=process.getuid();
+    const dir=ROOT+'/phone-'+uid;
+    const stat=fs.lstatSync(dir);
+    if (!uid || !stat.isDirectory() || stat.uid!==uid || (stat.mode&0o7777)!==0o700 ||
+        fs.realpathSync(dir)!==dir) throw Error('folder');
+    return dir;
+}
+function readKey(name) {
     try {
-        const name=ROOT+'/upload.token', stat=fs.lstatSync(name);
+        const stat=fs.lstatSync(name);
         if ((stat.mode&0o777)!==0o600 || stat.uid!==process.getuid() || stat.nlink!==1) return null;
         const value=read(name,256).trim();
         if (/^github_pat_[A-Za-z0-9_]{40,220}$/.test(value)) return value;
     } catch (_) {}
     return null;
+}
+function credential() {
+    try {
+        const key=readKey(phoneDir()+'/upload.token');
+        if (key) return key;
+    } catch (_) {}
+    return readKey(ROOT+'/upload.token');
+}
+function hasCredential() { return !!credential(); }
+async function verifyRepo(token,lookup) {
+    const meta=await github('GET',token,lookup);
+    if (!meta || meta.id!==1508482005 || meta.private!==true || meta.visibility!=='private' ||
+        meta.full_name!=='alexp50/bmw-connecteddrive-logs' || !meta.has_issues) throw Error('private');
+}
+function pairingLink(dir) {
+    try { phoneDir(); } catch (_) { throw Error('folder'); }
+    return uplink(dir);
+}
+async function installPhoneToken(token,lookup,active) {
+    if (!active() || !/^github_pat_[A-Za-z0-9_]{40,220}$/.test(token)) throw Error('input');
+    await verifyRepo(token,lookup);
+    if (!active()) throw Error('expired');
+    const dir=phoneDir();
+    const tmp=dir+'/.new-'+require('crypto').randomBytes(12).toString('hex');
+    const dest=dir+'/upload.token';
+    const fd=fs.openSync(tmp,'wx',0o600);
+    try {
+        try {
+            fs.fchmodSync(fd,0o600);
+            fs.writeFileSync(fd,token);
+            fs.fsyncSync(fd);
+        } finally { fs.closeSync(fd); }
+        if (!active() || dir!==phoneDir()) throw Error('expired');
+        fs.renameSync(tmp,dest);
+    } finally { try { fs.unlinkSync(tmp); } catch (_) {} }
+    if (readKey(dest)!==token) throw Error('storage');
 }
 const MODE='report-mode.json', DELIVERY='report-delivery.json';
 const now=()=>Math.floor(Date.now()/1000);
@@ -233,9 +277,7 @@ async function deliver(dir,auto,root) {
         const token=credential();
         if (!token) throw Error('setup');
         const lookup=uplink(dir);
-        const meta=await github('GET',token,lookup);
-        if (!meta || meta.id!==1508482005 || meta.private!==true || meta.visibility!=='private' ||
-            meta.full_name!=='alexp50/bmw-connecteddrive-logs' || !meta.has_issues) throw Error('private');
+        await verifyRepo(token,lookup);
         // If a POST lost its response, check the last issue in the dedicated
         // repo before retrying. Never log or persist the issue body.
         if (state.pending && typeof state.pending.title==='string') {
@@ -263,4 +305,4 @@ async function deliver(dir,auto,root) {
 }
 const upload=dir=>deliver(dir,false,ROOT);
 const automatic=dir=>deliver(dir,true,ROOT);
-module.exports={save,payload,upload,automatic,setAutomatic,reportStatus};
+module.exports={save,payload,upload,automatic,setAutomatic,reportStatus,hasCredential,pairingLink,installPhoneToken};

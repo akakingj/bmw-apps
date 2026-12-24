@@ -160,23 +160,44 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
     }
     if (logs) {
         const r=dns.summary || {};
-        const info=!r.paired?'Pair GitHub at home to send reports.':
+        if (dns.pair) {
+            const p=dns.pair;
+            if (p.phase==='scan') {
+                UI.lines(cv,'Scan with your iPhone camera. Open alexp50.github.io and match this code before pasting your token.',380,148,30,536,T.text);
+                cv.text(p.code,649,343,65,T.orange,UI.MID);
+                require('./pair-qr').draw(cv,p.url,1276,227,390);
+                const left=Math.max(0,Math.ceil((p.expires-Date.now())/1000));
+                cv.text('Code expires in '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'),1276,479,30,T.dim,UI.MID);
+            } else {
+                UI.lines(cv,p.phase==='checking'?'Checking private GitHub access…':'Opening a secure pairing session…',380,156,32,534,T.text);
+                UI.lines(cv,'Keep this screen open.',1002,155,33,548,T.dim);
+            }
+            button(378,375,543,'Cancel pairing','PAIR','pair');
+            return;
+        }
+        const info=!r.paired?'Pair your phone to send private reports.':
             r.error==='auth' || r.error==='private'?'Check private GitHub access.':
             r.error==='uplink'?'Offline. Reports saved in iDrive.':
             r.error==='pending'?'Waiting for GitHub confirmation.':
             r.error && r.error!=='unknown'?'Upload deferred. Logs saved.':
             r.enabled?'Automatic reports are on.':'Send a report now or enable automatic uploads.';
-        UI.lines(cv,dns.busy?'Saving and uploading logs…':dns.message || info,380,145,32,534,
+        UI.lines(cv,dns.busy?'Saving and uploading logs…':dns.message || info,380,130,30,534,
             dns.busy?T.text:dns.message?dns.ok?T.green:T.amber:!r.paired?T.amber:T.text);
-        button(378,267,543,'Automatic reports: '+(r.enabled?'On':'Off'),'AUTO_REPORT','autoReport');
-        button(378,375,543,'Upload now','UPLOAD','upload');
+        if (r.paired) {
+            button(378,196,543,'Upload now','UPLOAD','upload');
+            button(378,300,543,'Automatic reports: '+(r.enabled?'On':'Off'),'AUTO_REPORT','autoReport');
+            button(378,404,543,'Pair a new token','PAIR','pair');
+        } else {
+            UI.lines(cv,'A one-time QR code connects your iPhone and iDrive. No shared Wi-Fi needed.',380,248,29,530,T.dim);
+            button(378,375,543,'Pair with iPhone','PAIR','pair');
+        }
         cv.text('Private GitHub',1002,65,39,T.text);
         UI.rule(cv,1001,88,550);
         UI.fit(cv,r.total?r.readable+' of '+r.total+' apps with readable logs':'Waiting for the background check',1002,141,32,548,T.text);
         UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',1002,192,29,548,T.dim);
         UI.rule(cv,1001,229,550);
-        UI.lines(cv,'One daily report. Crashes are sent sooner, at most once an hour.',1002,285,30,548,T.text);
-        UI.lines(cv,'App errors and ConnectedDrive history only. No raw text, VIN or location.',1002,405,28,548,T.dim);
+        UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ntfy relay carries only the encrypted copy.',1002,280,29,548,T.text);
+        UI.lines(cv,'Reports go directly to GitHub. No raw text, VIN or location.',1002,424,28,548,T.dim);
         return;
     }
     if(dns.report) serviceResults(cv,dns.report);
@@ -196,6 +217,7 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
 function createPowerPage(ctx, visible, redraw, home) {
     let section='overview';
     function open(id){
+        stopPair();
         section=id;
         if (section==='logs') readStatus();
         nativeMask='';
@@ -301,6 +323,11 @@ function createPowerPage(ctx, visible, redraw, home) {
         catch (_) { dns.summary=null; }
     }
     function tick() {
+        if (dns.pair && !visible()) stopPair();
+        if (dns.pair && dns.pair.phase==='scan' && Math.floor(Date.now()/1000)!==pairTick) {
+            pairTick=Math.floor(Date.now()/1000);
+            update();
+        }
         if (section==='logs' && visible() && Date.now()-statusAt>=15000) {
             readStatus();
             update();
@@ -327,6 +354,47 @@ function createPowerPage(ctx, visible, redraw, home) {
     }
 
     const dns = { busy:null };
+    let pairing=null, pairTick=0;
+    function stopPair() {
+        if (pairing) pairing.stop();
+        if (dns.pair) require('./pair-qr').clear();
+        pairing=null;
+        dns.pair=null;
+    }
+    function togglePair() {
+        clearDns();
+        if (dns.pair) { stopPair(); update(); return; }
+        const ticket=session;
+        const current=()=>session===ticket && section==='logs' && visible() && !!dns.pair;
+        function changed(p) {
+            if (!current()) { stopPair(); return; }
+            if (p.phase==='scan' || p.phase==='checking') {
+                if (p.phase==='checking') require('./pair-qr').clear();
+                dns.pair=p;
+            } else {
+                stopPair();
+                readStatus();
+                dns.ok=p.phase==='paired';
+                dns.message=({
+                    paired:'Paired. Select Upload now to verify.',
+                    folder:'Update the background check or retry in one minute.',
+                    uplink:'No Internet uplink. Try again.',
+                    expired:'Code expired. Pair again for a new code.',
+                    private:'Token cannot access the private repo.',
+                    auth:'Check token access to the logs repo.',
+                    timeout:'GitHub timed out. Pair again.',
+                    network:'GitHub unavailable. Try again.',
+                    storage:'Could not save this token.',
+                    invalid:'Invalid pairing data. Pair again.'
+                })[p.phase] || 'Pairing link unavailable. Try again.';
+            }
+            update();
+        }
+        dns.pair={phase:'opening'};
+        try { pairing=require('./pair-phone').start(ctx.dataDir,current,changed); }
+        catch (e) { changed({phase:e.message}); }
+        update();
+    }
     function clearDns() {
         Object.assign(dns, {issue:null, message:'', mobile:'', ok:false, report:null});
     }
@@ -371,7 +439,7 @@ function createPowerPage(ctx, visible, redraw, home) {
                 const errors={
                     busy:'Upload already in progress.',
                     storage:'Could not save this check.',
-                    setup:'Logs saved. Pair GitHub at home.',
+                    setup:'Pair in Diagnostic reports first.',
                     auth:'Logs saved. Check GitHub access.',
                     private:'Upload stopped. Check private repo.',
                     uplink:'Logs saved. No Internet uplink.',
@@ -390,11 +458,13 @@ function createPowerPage(ctx, visible, redraw, home) {
 
     function allowed(s) {
         syncPhase(s.phase);
+        if (dns.pair) return {pair:section==='logs' && visible(),dns:false,fixDns:false,check:false,cancel:false,confirm:false};
         if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, fixDns: false, check: false, cancel: false, confirm: false };
         return {
             dns: (section==='overview'||section==='weather') && s.phase === 'idle',
-            autoReport:section==='logs' && s.phase==='idle',
-            upload:(section==='overview'||section==='logs') && s.phase === 'idle',
+            pair:section==='logs' && s.phase==='idle',
+            autoReport:section==='logs' && !!(dns.summary && dns.summary.paired) && s.phase==='idle',
+            upload:(section==='overview'||section==='logs' && !!(dns.summary && dns.summary.paired)) && s.phase === 'idle',
             fixDns: (section==='overview'||section==='weather') && s.phase === 'idle' && !!dns.issue,
             check: (section==='overview'||section==='shutdown'||section==='batteries') && (s.phase === 'idle' || s.phase === 'blocked'),
             cancel: s.phase === 'checking' || s.phase === 'ready' || s.phase === 'rechecking',
@@ -405,6 +475,7 @@ function createPowerPage(ctx, visible, redraw, home) {
     function invoke(action) {
         const enabled = allowed(controller.state());
         if (!enabled[action]) return;
+        if (action==='pair') return togglePair();
         if (action==='check' && section==='batteries') return;
         if (action==='autoReport') {
             clearDns();
@@ -432,6 +503,7 @@ function createPowerPage(ctx, visible, redraw, home) {
     }
 
     function invalidateView() {
+        stopPair();
         if (showing) log.info('Battery monitor: closed');
         if (section==='batteries') section='overview';
         clearDns();
@@ -456,6 +528,8 @@ function createPowerPage(ctx, visible, redraw, home) {
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
             ui.enabled('BTN_UPLOAD', !!enabled.upload);
+            ui.enabled('BTN_PAIR', !!enabled.pair);
+            ui.text('BTN_PAIR', dns.pair?'Cancel pairing':dns.summary && dns.summary.paired?'Pair a new token':'Pair with iPhone');
             ui.enabled('BTN_AUTO_REPORT', !!enabled.autoReport);
             ui.enabled('BTN_DNS_FIX', enabled.fixDns);
             ui.visible('BTN_DNS_FIX', enabled.fixDns);

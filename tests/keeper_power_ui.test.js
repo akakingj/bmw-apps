@@ -14,7 +14,8 @@ const spec = require(root + 'app.json');
 const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const imports = {
     './connection-log':{save(){},async upload(){return 42;},auto:false,
-        reportStatus(){return {total:19,readable:12,paired:true,enabled:this.auto,number:41,last:1797857000};},
+        paired:true,
+        reportStatus(){return {total:19,readable:12,paired:this.paired,enabled:this.auto,number:this.paired?41:null,last:1797857000};},
         setAutomatic(dir,on){this.auto=on;}},
     ...require('./keeper_home_fixture'),
     './kit/diag': require('../kit/runtime/diag'),
@@ -26,6 +27,13 @@ const imports = {
     './power-cabin': require(root + 'power-cabin'),
     './power-aux': require(root + 'power-aux'),
     './battery-share': {publish(){return true;}},
+    './pair-qr':require(root+'pair-qr'),
+    './pair-phone':{starts:0,stops:0,start(dir,current,notify){
+        this.starts++;
+        this.notify=notify;
+        this.current=current;
+        return {stop:()=>{this.stops++;}};
+    }},
     './batteries': require('../components/cluster-light-keeper-helper/files/batteries'),
 };
 function loadPower(requests) {
@@ -88,7 +96,7 @@ async function simulate(own) {
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
-    const powerKeys = ['DNS', 'UPLOAD', 'AUTO_REPORT', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
+    const powerKeys = ['DNS', 'UPLOAD', 'AUTO_REPORT', 'PAIR', 'DNS_FIX', 'CHECK', 'CANCEL', 'POWER_DOWN'];
     function checkTargets() {
         const keys = frame.targets.filter(t => powerKeys.includes(t.key)).map(t => t.key);
         assert.deepStrictEqual(keys.sort(), own ? powerKeys.filter(k => enabled['BTN_' + k]).sort() : [],
@@ -119,6 +127,34 @@ async function simulate(own) {
     buttons.BTN_POWER_DOWN();
     if(own){
         const initial=requests.length;
+        const reports=imports['./connection-log'], pairing=imports['./pair-phone'];
+        reports.paired=false;
+        await click('HOME:logs');
+        assert.strictEqual(pairing.starts,0);
+        assert(frame.labels.includes('Pair with iPhone') && !enabled.BTN_UPLOAD && !enabled.BTN_AUTO_REPORT);
+        preview('unpaired');
+        await click('PAIR');
+        assert(pairing.current());
+        const scan={phase:'scan',code:'123 456',expires:Date.now()+300000,
+            url:'https://alexp50.github.io/bmw-apps/#v1.0000000000000.'+'x'.repeat(87)};
+        pairing.notify(scan); tick();
+        assert(frame.labels.includes(scan.code) && frame.labels.includes('Cancel pairing'));
+        assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_UPLOAD && !enabled.BTN_CHECK);
+        preview('scan');
+        await click('PAIR');
+        assert(!pairing.current() && !frame.labels.includes(scan.code));
+        await click('PAIR');
+        pairing.notify(scan); tick();
+        await click('HOME');
+        assert(!pairing.current() && pairing.stops===2);
+        await click('HOME:logs');
+        await click('PAIR');
+        pairing.notify({phase:'checking'}); tick();
+        reports.paired=true;
+        pairing.notify({phase:'paired'}); tick();
+        assert(frame.labels.includes('Upload now') && frame.labels.includes('Pair a new token'));
+        assert.strictEqual(requests.length,initial,'pairing does not implicitly upload');
+        await click('HOME');
         for(const [route,key] of [['weather','DNS'],['logs','UPLOAD'],['shutdown','CHECK']]){
             await click('HOME:'+route);
             assert(frame.targets.some(t=>t.key===key),route);

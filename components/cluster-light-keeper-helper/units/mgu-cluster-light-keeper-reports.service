@@ -1,7 +1,6 @@
 [Unit]
 Description=Send paired THE 7 reports as the installed app
 ConditionPathIsDirectory=/var/opt/mgu-cluster-light-keeper/current
-ConditionPathExists=/var/opt/mgu-cluster-light-keeper/upload.token
 ConditionPathExists=/var/opt/mgu-cluster-light-keeper/app-history.json
 ConditionPathExists=!/var/opt/mgu-deploy/lock
 

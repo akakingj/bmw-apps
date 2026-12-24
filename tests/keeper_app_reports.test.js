@@ -155,7 +155,10 @@ async function background(version,owner) {
     };
     const deps={
         fs:io,path,'./keeper':{locations:()=>({tool:root}),keeperPackage:()=>({version,home:app,uid:12222})},
-        './connection-log':{automatic:async d=>{
+        './connection-log':{hasCredential:()=>{
+            assert.deepStrictEqual([uid,gid,...groups],[12222,12222,5050]);
+            return owner===uid;
+        },automatic:async d=>{
             assert.strictEqual(d,dir);
             assert.deepStrictEqual([uid,gid,...groups],[12222,12222,5050]);
             sends++;
@@ -191,7 +194,9 @@ async function run(){
         assert.strictEqual(await background('0.8.2',12222),1);
         assert.strictEqual(await background('0.8.3',12222),1);
         assert.strictEqual(await background('0.8.3',12223),0);
-        assert.strictEqual(await background('0.8.4',12222),0);
+        assert.strictEqual(await background('0.8.4',12222),1);
+        assert.strictEqual(await background('0.8.4',12223),0);
+        assert.strictEqual(await background('0.8.5',12222),0);
         assert.strictEqual(await background('0.7.0',12222),0);
         stress();
         console.log('Private reports: coverage, rotation, redaction, offline retry, crash limit and lost confirmation passed');

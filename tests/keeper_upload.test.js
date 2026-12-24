@@ -13,14 +13,38 @@ const lease=JSON.stringify({dns:['192.0.2.1']});
 async function mock(options) {
     const requests=[];
     const mod={};
+    const phone='/var/opt/mgu-cluster-light-keeper/phone-23';
+    const phoneKey=phone+'/upload.token';
+    let temp=null,stored=null,flushed=false;
     const io=Object.assign({},fs,{
         lstatSync(file){
+            if (file===phone && options.pair) return {isDirectory:()=>true,uid:23,mode:0o700};
             if (file.startsWith(dir)) return fs.lstatSync(file);
             if (file.endsWith('network-history.json')) throw Error('missing');
             return {size:100,isFile:()=>true,uid:23,mode:0o600,nlink:1};
         },
         realpathSync:x=>x,
+        openSync(file,flags,mode){
+            if(typeof file==='string' && file.startsWith(phone+'/.new-')){
+                assert(options.pair && flags==='wx' && mode===0o600);
+                temp=file; return 7654;
+            }
+            return fs.openSync(file,flags,mode);
+        },
+        fchmodSync(fd,mode){assert(fd===7654 && mode===0o600);},
+        writeFileSync(file,body,opts){
+            if(file===7654){assert.strictEqual(body,token); return;}
+            fs.writeFileSync(file,body,opts);
+        },
+        fsyncSync(fd){assert.strictEqual(fd,7654);flushed=true;},
+        closeSync(fd){assert.strictEqual(fd,7654);},
+        renameSync(src,dest){
+            if(dest===phoneKey){assert(flushed && src===temp);stored=token;return;}
+            fs.renameSync(src,dest);
+        },
+        unlinkSync(file){if(file!==temp)fs.unlinkSync(file);},
         readFileSync(file){
+            if(file===phoneKey)return stored || '';
             if (file.endsWith('upload.token')) return options.noKey?'':token;
             if (file.endsWith('uplink.json') || file.endsWith('lease.json')) return options.noLink?'{}':lease;
             return fs.readFileSync(file,'utf8');
@@ -48,9 +72,17 @@ async function mock(options) {
         };
         return req;
     }};
-    const imports={fs:io,https,path,net:require('net'),dns:require('dns'),'./dns-client':client};
+    const imports={fs:io,https,path,crypto:require('crypto'),net:require('net'),dns:require('dns'),'./dns-client':client};
     vm.runInNewContext(fs.readFileSync(require.resolve(root+'connection-log'),'utf8'),{
         module:mod,process:{getuid:()=>23},require:n=>imports[n],setTimeout,clearTimeout,Buffer});
+    if(options.pair){
+        const api=mod.exports;
+        const current=()=>!options.cancel || !requests.length;
+        const result=await api.installPhoneToken(token,api.pairingLink(dir),current).then(()=>true,e=>e.message);
+        assert.strictEqual(api.hasCredential(),result===true);
+        assert.strictEqual(!!temp,result===true);
+        if(result!==true)return [result,requests];
+    }
     const result=await mod.exports.upload(dir).catch(e=>e.message);
     return [result,requests];
 }
@@ -85,6 +117,9 @@ async function run(){
     assert(report.body.length<65536);
     assert.deepStrictEqual(await mock({}),[36,['GET','POST']]);
     assert.deepStrictEqual(await mock({noKey:true}),['setup',[]]);
+    assert.deepStrictEqual(await mock({pair:true,noKey:true}),[36,['GET','GET','POST']]);
+    assert.deepStrictEqual(await mock({pair:true,noKey:true,repo:{...meta,private:false}}),['private',['GET']]);
+    assert.deepStrictEqual(await mock({pair:true,noKey:true,cancel:true}),['expired',['GET']]);
     assert.deepStrictEqual(await mock({noLink:true}),['uplink',[]]);
     for (const change of [{private:false},{id:23},{visibility:'public'},{has_issues:false}])
         assert.deepStrictEqual(await mock({repo:Object.assign({},meta,change)}),['private',['GET']]);

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ntfy.sh; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0c0f">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Pair GitHub · THE 7</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="seal.js"></script>
+  <script defer src="phone.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="brand">THE <b>7</b></span>
+      <span>Diagnostic reports</span>
+    </header>
+    <section id="notice" role="status" aria-live="polite">
+      <h1 id="title">Start from iDrive</h1>
+      <p id="message">In THE 7, open Diagnostic reports and start phone pairing. Scan the new QR code with your iPhone camera.</p>
+      <noscript>Open in Safari with JavaScript enabled.</noscript>
+    </section>
+    <section id="compare" hidden>
+      <h1>Compare codes</h1>
+      <p>Check that iDrive shows these six digits.</p>
+      <div id="code" dir="ltr"></div>
+      <button id="match" type="button" disabled>Codes match</button>
+      <p class="hint">If they differ, cancel pairing in iDrive.</p>
+    </section>
+    <section id="entry" hidden>
+      <h1><label for="token">GitHub token</label></h1>
+      <p class="scope">Use a fine-grained token for <strong>alexp50/bmw-connecteddrive-logs</strong> with <strong>Issues: Read and write</strong> only.</p>
+      <input id="token" disabled type="password" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Paste token here" aria-describedby="error">
+      <p id="error" role="alert" hidden>Paste the full fine-grained token, including the github_pat_ prefix.</p>
+      <button id="send" type="button" disabled>Send to iDrive</button>
+      <p class="hint">Keep the pairing screen open in iDrive.</p>
+    </section>
+    <footer id="privacy" hidden>
+      <p>Your phone encrypts the token before sending it through ntfy.sh. Reports go directly from iDrive to your private GitHub repository.</p>
+    </footer>
+  </main>
+</body>
+</html>

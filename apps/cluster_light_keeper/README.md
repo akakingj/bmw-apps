@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.3** updates the DPF dashboard and cluster page, retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.4** adds [iPhone pairing](#private-app-and-connecteddrive-reports) for private diagnostic reports, retaining support for [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -78,7 +78,18 @@ Open **Diagnostic reports**. This page shows the number of apps with readable lo
 - Reports also include up to 160 resolver and Weather cache snapshots (on change and every 15 minutes), and up to 48 manual checks with DNS and mobile status. Weather cache write time is not the age of the forecast. There is no verified RTTI feed timestamp.
 - Only structured diagnostics go to the private repository. No raw messages, VIN, coordinates, forecast contents, resolved addresses or credentials are included. Large reports drop older samples before app coverage. No public Store uploads of diagnostic data. Reports remain in the private repository until removed separately.
 
-**One-time pairing at home (owner only)**
+**Pair with an iPhone (owner only)**
+
+Update **THE 7 background check**, then **THE 7**, both to 0.8.4. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+
+1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
+2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
+3. Tap **Codes match**, paste the token into the masked field and tap **Send to iDrive**. Stay on the iDrive pairing screen until it says **Paired**. Cancel, leaving the page or the five-minute timeout ends the session.
+4. Select **Upload now** and look for a private issue number. The pairing check confirms private repository access; the issue number verifies permission to upload. Enable **Automatic reports** if desired.
+
+The [phone page](../../phone-pair) uses a fresh P-256 key exchange, HKDF-SHA-256 and AES-GCM. The QR contains a public key and expiry, never a credential. The phone sends an encrypted envelope through [ntfy](https://docs.ntfy.sh/publish/) with caching and Firebase forwarding disabled. The relay can see connection metadata. Only the active iDrive session holds the receiving private key. iDrive checks the fixed private repository before saving the token outside app data, in a mode-0600 file in a mode-0700 directory. Reports go directly to GitHub. Revoke the old token on GitHub after replacement.
+
+**Alternative: pair or remove using a PC**
 
 1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=Cockpit%20Tools%20reports&target_name=alexp50&issues=write) restricted to **Only select repositories → bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Use an expiration date. Keep the token out of chat, Git, command arguments and shared files.
 2. With both packages updated, iDrive awake and the MGU SSH identity verified, run from the repo in an interactive PC terminal:
@@ -169,7 +180,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.3**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.4**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

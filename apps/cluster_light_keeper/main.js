@@ -310,7 +310,7 @@ mgu.run({start(ctx) {
         change(cursor, values[(values.indexOf(cfg[field]) + 1) % values.length]);
     });
     ui.onClick('BTN_BATTERIES', () => page === 'power' && power.batteries());
-    const powerActions = {BTN_DNS: 'dns', BTN_UPLOAD: 'upload', BTN_AUTO_REPORT: 'autoReport', BTN_DNS_FIX: 'fixDns', BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
+    const powerActions = {BTN_DNS: 'dns', BTN_UPLOAD: 'upload', BTN_PAIR:'pair', BTN_AUTO_REPORT: 'autoReport', BTN_DNS_FIX: 'fixDns', BTN_CHECK: 'check', BTN_CANCEL: 'cancel', BTN_POWER_DOWN: 'confirm'};
     for (const id of Object.keys(powerActions)) {
         ui.enabled(id, false);
         ui.onClick(id, () => {
@@ -391,7 +391,7 @@ mgu.run({start(ctx) {
             for (const id of Object.keys(powerActions)) {
                 // The power page shows Fix only for a current DNS finding.
                 if(id==='BTN_DNS_FIX' && page==='power')continue;
-                if(id==='BTN_AUTO_REPORT'){ui.visible(id,!monitor && section==='logs');continue;}
+                if(id==='BTN_AUTO_REPORT'||id==='BTN_PAIR'){ui.visible(id,!monitor && section==='logs');continue;}
                 const route=id==='BTN_UPLOAD'?'logs':id==='BTN_DNS'?'weather':'shutdown';
                 ui.visible(id,!monitor && (section==='overview'||section===route));
             }

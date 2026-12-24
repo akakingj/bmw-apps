@@ -294,6 +294,41 @@ function keeperPackage(p) {
     if (pkg.value.name !== 'cluster_light_keeper') throw new Error('Unexpected Keeper package');
     return { home, uid, version: pkg.value.version };
 }
+// Only create a new, empty app-owned directory under the protected helper.
+// Never adopt existing paths or open files inside the directory as root.
+function ensurePhoneDirectory(p, pkg) {
+    if (!pkg || pkg.version !== '0.8.4' || !Number.isInteger(pkg.uid) ||
+        pkg.uid < 12203 || pkg.uid > 12450 || inspect(p.deployLock)) return false;
+    const root = requireReal(p.tool, 'isDirectory');
+    if (root.uid !== 0 || (root.mode & 0o022)) return false;
+    const dir = path.join(p.tool, 'phone-' + pkg.uid);
+    const existing = inspect(dir);
+    if (existing) return existing.isDirectory() && existing.uid === pkg.uid &&
+        (existing.mode & 0o7777) === 0o700 && fs.realpathSync(dir) === dir;
+
+    // Re-check the installed app and its registry entry immediately before grant.
+    const reg = json(path.join(path.dirname(p.registry), 'cluster_light_keeper.json'), true);
+    const source = json(path.join(p.oap, 'oap_' + pkg.uid, 'source', 'package.json'), true);
+    if (!reg || reg.st.nlink !== 1 || ![0,12201].includes(reg.st.uid) || Number(reg.value.userId) !== pkg.uid ||
+        !source || source.st.nlink !== 1 || ![0,12201,pkg.uid].includes(source.st.uid) ||
+        source.value.name !== 'cluster_light_keeper' || source.value.version !== pkg.version || inspect(p.deployLock))
+        return false;
+    fs.mkdirSync(dir, 0o700);
+    const created = fs.lstatSync(dir);
+    const sameDir = s => s && s.isDirectory() && s.dev === created.dev && s.ino === created.ino && s.uid === 0;
+    let fd;
+    try {
+        if (!sameDir(created)) return false;
+        fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+        if (!sameDir(fs.fstatSync(fd)) || inspect(p.deployLock)) return false;
+        fs.fchmodSync(fd, 0o700);
+        fs.fchownSync(fd, pkg.uid, pkg.uid);
+        return true;
+    } finally {
+        if (fd !== undefined) fs.closeSync(fd);
+        if (sameDir(inspect(dir))) fs.rmdirSync(dir);
+    }
+}
 function displaySettings(p) {
     const pkg = keeperPackage(p);
     if (!pkg) return null;
@@ -318,7 +353,7 @@ function stageDpfPreferences(p, pkg) {
     }
     // The helper normally updates first, so prepare the handoff while
     // 0.7.3 is still installed. The app acknowledges it in its own settings.
-    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version)) return retire();
+    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4'].includes(pkg.version)) return retire();
     const local = displaySettings(p);
     if (local && local.value.dpfPreferences && local.value.dpfPreferences.imported === true) return retire();
     const registry = path.join(path.dirname(p.registry), 'dpf_monitor.json');
@@ -490,9 +525,11 @@ function run(p, ops) {
     if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
         try {
             const pkg = keeperPackage(p);
+            try { ensurePhoneDirectory(p, pkg); }
+            catch (_) { console.error('THE 7: phone pairing directory unavailable'); }
             try { stageDpfPreferences(p, pkg); }
             catch (_) { console.error('THE 7: DPF preference import unavailable'); }
-            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version)) {
+            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4'].includes(pkg.version)) {
                 try {
                     const history = require('./network-history');
                     const file = path.join(p.tool,'network-history.json');
@@ -501,7 +538,7 @@ function run(p, ops) {
                     if (next) record(p,file,{rows:next},0o644);
                 } catch (_) { console.error('ConnectedDrive history unavailable'); }
             }
-            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version)) {
+            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4'].includes(pkg.version)) {
                 try {
                     const file=path.join(p.tool,'app-history.json');
                     const old=json(file,true);
@@ -509,11 +546,11 @@ function run(p, ops) {
                     if (!inspect(p.deployLock)) record(p,file,next,0o440,pkg.uid);
                 } catch (_) { console.error('Application log collection unavailable'); }
             }
-            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3']); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3']); }
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4']); }
             catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     const ambient=ambientCheck(p);
@@ -594,4 +631,4 @@ if(require.main===module){
         if(s.gongPatched)console.log('Patched the Cluster Functions gong request for '+s.version);
     }catch(e){console.error('Cluster Light Keeper: '+e.message);process.exitCode=1;}
 }
-module.exports={locations,keeperPackage,run,learn,profileSupported,replaceSetting,replaceGong,stageDpfPreferences};
+module.exports={locations,keeperPackage,run,learn,profileSupported,replaceSetting,replaceGong,stageDpfPreferences,ensurePhoneDirectory};

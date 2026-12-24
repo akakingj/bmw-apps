@@ -19,15 +19,39 @@ if (!base.isDirectory() || base.uid!==0 || (base.mode&0o022) || fs.realpathSync(
     throw Error('Unexpected helper directory');
 const dest=home+'/upload.token';
 const action=process.argv[1];
+function inspect(name) {
+    try { return fs.lstatSync(name); }
+    catch (e) { if (e.code!=='ENOENT') throw e; return null; }
+}
+function phoneToken(uid) {
+    if (!Number.isInteger(uid) || uid<12203 || uid>12450) throw Error('Unexpected app UID');
+    const dir=home+'/phone-'+uid, owner=inspect(dir);
+    if (!owner) return null;
+    if (!owner.isDirectory() || owner.uid!==uid || (owner.mode&0o7777)!==0o700 ||
+        fs.realpathSync(dir)!==dir) throw Error('Unexpected phone directory');
+    const file=dir+'/upload.token', st=inspect(file);
+    if (!st) return null;
+    if (!st.isFile() || st.uid!==uid || (st.mode&0o7777)!==0o600 || st.nlink!==1)
+        throw Error('Unexpected phone credential');
+    return file;
+}
 if (action==='remove') {
-    if (fs.existsSync(dest)) fs.unlinkSync(dest);
+    // Include previous app slots after reinstall, even if THE 7 is no longer installed.
+    const tokens=fs.readdirSync(home).filter(name=>/^phone-1[0-9]{4}$/.test(name))
+        .map(name=>phoneToken(Number(name.slice(6)))).filter(Boolean);
+    if (inspect(dest)) fs.unlinkSync(dest);
+    // unlink removes only the directory entry, never a link target.
+    for (const file of tokens) fs.unlinkSync(file);
     process.exit(0);
 }
 const keeper=require(home+'/current/keeper.js');
 const pkg=keeper.keeperPackage(keeper.locations('/var/opt'));
-if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
+if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
     throw Error('Update both THE 7 packages first');
-if (action==='check') process.exit(0);
+if (action==='check') {
+    phoneToken(pkg.uid);
+    process.exit(0);
+}
 if (action!=='install') process.exit(1);
 const key=fs.readFileSync(0,'utf8').trim();
 if (!/^github_pat_[A-Za-z0-9_]{40,220}$/.test(key)) throw Error('Invalid credential format');
@@ -38,10 +62,13 @@ try {
     fs.fchmodSync(fd,0o600);
     fs.fchownSync(fd,pkg.uid,0);
     fs.fsyncSync(fd);
+    const phone=phoneToken(pkg.uid);
     fs.renameSync(tmp,dest);
+    // Do not discard a working phone credential if the replacement failed.
+    if (phone) fs.unlinkSync(phone);
 } finally {
     fs.closeSync(fd);
-    if(fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    if(inspect(tmp)) fs.unlinkSync(tmp);
 }
 """
 

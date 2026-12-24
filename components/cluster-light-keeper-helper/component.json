@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "title": "THE 7 background check",
   "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for THE 7",
   "mguHmi": ["ID7"],
