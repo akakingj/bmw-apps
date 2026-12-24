@@ -2,11 +2,11 @@
   "id": "cluster_light_keeper",
   "title": "Cockpit Tools",
   "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.7.2"},
+  "requires": {"mgu-cluster-light-keeper": "0.7.3"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",

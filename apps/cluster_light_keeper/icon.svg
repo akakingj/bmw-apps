@@ -5,32 +5,21 @@
       <rect x="4" y="4" width="132" height="132" rx="27" fill="white"/>
     </clipPath>
     <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#e4f2ff" stop-opacity=".74"/>
-      <stop offset="0.23" stop-color="#8192a3" stop-opacity=".46"/>
-      <stop offset="0.6" stop-color="#38485a" stop-opacity=".44"/>
-      <stop offset="1" stop-color="#9eb5c9" stop-opacity=".6"/>
+      <stop offset="0" stop-color="#ddcbc1" stop-opacity=".74"/>
+      <stop offset="0.23" stop-color="#b29e8f" stop-opacity=".46"/>
+      <stop offset="0.6" stop-color="#4d3930" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#998579" stop-opacity=".6"/>
     </linearGradient>
-    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#000000" stop-opacity=".92"/>
-      <stop offset="0.5" stop-color="#000000" stop-opacity=".57"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ch" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
-      <stop offset="0.38" stop-color="#e2eaf1" stop-opacity="1"/>
-      <stop offset="0.66" stop-color="#758392" stop-opacity="1"/>
-      <stop offset="1" stop-color="#dee9f5" stop-opacity="1"/>
+    <linearGradient id="mocha" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5c504a" stop-opacity="1"/>
+      <stop offset=".4" stop-color="#50423c" stop-opacity="1"/>
+      <stop offset=".85" stop-color="#443634" stop-opacity="1"/>
+      <stop offset="1" stop-color="#4a3e38" stop-opacity="1"/>
     </linearGradient>
-    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#28466a" stop-opacity="1"/>
-      <stop offset=".4" stop-color="#1f3859" stop-opacity="1"/>
-      <stop offset=".85" stop-color="#040b17" stop-opacity="1"/>
-      <stop offset="1" stop-color="#0a1623" stop-opacity="1"/>
-    </linearGradient>
-    <radialGradient id="electric" cx="0.69" cy="0.55" r="0.49">
-      <stop offset="0" stop-color="#206fff" stop-opacity=".58"/>
-      <stop offset="0.5" stop-color="#1b51a4" stop-opacity=".3"/>
-      <stop offset="1" stop-color="#002a6a" stop-opacity="0"/>
+    <radialGradient id="leatherLight" cx="0.69" cy="0.55" r="0.49">
+      <stop offset="0" stop-color="#685c54" stop-opacity=".23"/>
+      <stop offset="0.5" stop-color="#60544e" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#584c46" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="edge7" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#242934" stop-opacity="1"/>
@@ -67,30 +56,43 @@
       <stop offset=".89" stop-color="#3c4855" stop-opacity="1"/>
       <stop offset="1" stop-color="#28313e" stop-opacity="1"/>
     </linearGradient>
-    <linearGradient id="s1" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#0b72bd" stop-opacity="1"/>
-      <stop offset="1" stop-color="#54deff" stop-opacity="1"/>
+    <!-- G12 armrest: 24/12 spacing, 1:1.7 diamonds. Each stitch line sits in a leather crease. -->
+    <linearGradient id="crease" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="18" y2="18" spreadMethod="repeat">
+      <stop offset="0" stop-color="#110907" stop-opacity="0"/>
+      <stop offset="0.155" stop-color="#110907" stop-opacity="0"/>
+      <stop offset="0.229" stop-color="#110907" stop-opacity="0.072"/>
+      <stop offset="0.295" stop-color="#110907" stop-opacity="0.204"/>
+      <stop offset="0.32" stop-color="#110907" stop-opacity="0.312"/>
+      <stop offset="0.33333" stop-color="#110907" stop-opacity="0.444"/>
+      <stop offset="0.347" stop-color="#110907" stop-opacity="0.216"/>
+      <stop offset="0.367" stop-color="#ece0d6" stop-opacity="0.024"/>
+      <stop offset="0.411" stop-color="#ece0d6" stop-opacity="0.072"/>
+      <stop offset="0.474" stop-color="#ece0d6" stop-opacity="0.0186"/>
+      <stop offset="0.51" stop-color="#110907" stop-opacity="0"/>
+      <stop offset="0.567" stop-color="#110907" stop-opacity="0.045"/>
+      <stop offset="0.63" stop-color="#110907" stop-opacity="0.186"/>
+      <stop offset="0.655" stop-color="#110907" stop-opacity="0.288"/>
+      <stop offset="0.66667" stop-color="#110907" stop-opacity="0.444"/>
+      <stop offset="0.684" stop-color="#110907" stop-opacity="0.15"/>
+      <stop offset="0.701" stop-color="#ece0d6" stop-opacity="0.042"/>
+      <stop offset="0.746" stop-color="#ece0d6" stop-opacity="0.078"/>
+      <stop offset="0.846" stop-color="#ece0d6" stop-opacity="0.0198"/>
+      <stop offset="0.953" stop-color="#110907" stop-opacity="0"/>
+      <stop offset="1" stop-color="#110907" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="s2" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#002c8d" stop-opacity="1"/>
-      <stop offset="1" stop-color="#2465ff" stop-opacity="1"/>
-    </linearGradient>
-    <linearGradient id="s3" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#b80014" stop-opacity="1"/>
-      <stop offset="1" stop-color="#ff323c" stop-opacity="1"/>
-    </linearGradient>
-    <pattern id="tw" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(32)">
-      <path d="M0 0H6V6H12V12H6V6H0Z" fill="#80b5e3" opacity=".072"/>
-    </pattern>
+    <g id="armrest">
+      <rect x="-100" y="-48" width="200" height="132" fill="url(#crease)"/>
+      <path d="M-36 -48l-132 132 M-12 -48l-132 132 M0 -48l-132 132 M24 -48l-132 132 M36 -48l-132 132 M60 -48l-132 132 M72 -48l-132 132 M96 -48l-132 132 M108 -48l-132 132 M132 -48l-132 132 M144 -48l-132 132 M168 -48l-132 132 M180 -48l-132 132" fill="none" stroke="#d8c6b5" stroke-opacity="0.48" stroke-width=".465" stroke-linecap="round" stroke-dasharray="1.15 .76"/>
+    </g>
   </defs>
   <g clip-path="url(#tile)" stroke-linejoin="round">
-    <rect x="0" y="0" width="140" height="140" rx="0" fill="url(#night)"/>
-    <rect x="0" y="0" width="140" height="140" rx="0" fill="url(#tw)"/>
-    <rect x="0" y="0" width="140" height="140" rx="0" fill="url(#electric)"/>
-    <path d="M2 81L141 41V52L2 92Z" fill="url(#s1)"/>
-    <path d="M2 95L141 55V66L2 106Z" fill="url(#s2)"/>
-    <path d="M2 109L141 69V80L2 120Z" fill="url(#s3)"/>
-    <path d="M18.5 39.5 H126 L123.4 50.8 60.2 98 H23.8 L88.2 50.4 H38.9 L37.2 55.8 H14.4 Z" fill="#020913" transform="translate(0 5.2)" stroke="#020916" stroke-width="3.6" opacity=".8"/>
+    <rect x="0" y="0" width="140" height="140" rx="0" fill="url(#mocha)"/>
+    <rect x="0" y="0" width="140" height="140" rx="0" fill="url(#leatherLight)"/>
+    <g transform="translate(70 21) scale(1.04 1.768)">
+      <use xlink:href="#armrest"/>
+      <use xlink:href="#armrest" transform="scale(-1 1)"/>
+    </g>
+    <path d="M18.5 39.5 H126 L123.4 50.8 60.2 98 H23.8 L88.2 50.4 H38.9 L37.2 55.8 H14.4 Z" fill="#0f0a08" transform="translate(0 5.2)" stroke="#0a0606" stroke-width="3.6" opacity=".8"/>
     <path d="M18.5 39.5 H126 L123.4 50.8 60.2 98 H23.8 L88.2 50.4 H38.9 L37.2 55.8 H14.4 Z" fill="url(#edge7)" transform="translate(0 3.2)" stroke="#142231" stroke-width="1.8"/>
     <path d="M14.4 55.8H37.2V59L14.4 59Z M23.8 98H60.2V101.2H23.8Z" fill="#121921"/>
     <path d="M60.2 98L123.4 50.8V54L60.2 101.2Z" fill="#020306"/>

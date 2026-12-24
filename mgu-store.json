@@ -5,7 +5,7 @@
       "description": "Interactive 740Ld home screen with driver settings, rear comfort, battery monitor, private app reports and parked shutdown.",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
-      "iconSha256": "e7ef294dc8c80b8bf82f7f8a735403f5626043e9925c50fcbe4bd6ee513d8e48"
+      "iconSha256": "94eee9e3cb4376b2e3f5601c1f0835aa96796a5350e5ca514fe488b6ca82af4c"
     },
     "dpf_monitor": {
       "title": "DPF Monitor",
