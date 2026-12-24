@@ -297,7 +297,7 @@ def build_ui(spec, language='en'):
 def manifest_for(spec):
     proxies = dict(PLATFORM_PROXIES)
     for iface, fields in spec.get('signals', {}).items():
-        inst = fields.pop('_instances', '1') if isinstance(fields, dict) else '1'
+        inst = fields.get('_instances', '1') if isinstance(fields, dict) else '1'
         entry = {'instances': inst}
         if isinstance(fields, dict):
             attrs = {k: v for k, v in fields.items() if not k.startswith('_')}
@@ -308,6 +308,14 @@ def manifest_for(spec):
             if evts: entry['broadcasts'] = evts
         else:
             entry = '*'
+        # CurrentVehicleUnits reads and subscribes to both platform fields.
+        # An app requesting e.g. day/night must not replace the SDK's units
+        # declaration. Keep the requested access and instance on other fields.
+        if isinstance(entry, dict) and inst == '1' and iface in (
+                'de.bmw.infotainment.vehicle.Vehicle', 'de.bmw.infrastructure.EnvironmentalInformation'):
+            for name, access in PLATFORM_PROXIES[iface]['attributes'].items():
+                attrs = entry.setdefault('attributes', {})
+                attrs[name] = ''.join(dict.fromkeys(access + attrs.get(name, '')))
         proxies[iface] = entry
     return {'proxies': proxies, 'services': PLATFORM_SERVICES}
 
