@@ -9,7 +9,7 @@ async function run() {
     const p=keeper.locations('/var/opt');
     if (fs.existsSync(p.deployLock)) return;
     const pkg=keeper.keeperPackage(p);
-    if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1'].includes(pkg.version)) return;
+    if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2'].includes(pkg.version)) return;
     const key=fs.lstatSync(path.join(p.tool,'upload.token'));
     if (!key.isFile() || key.uid!==pkg.uid || key.nlink!==1 || (key.mode&0o777)!==0o600) return;
     const shared=/^mgu_persist:[^:]*:(\d+):/m.exec(fs.readFileSync('/etc/group','utf8'));

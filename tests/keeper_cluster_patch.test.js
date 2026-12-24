@@ -277,6 +277,26 @@ function run(release) {
         assert.strictEqual(restored.lastRestored, pkg.version);
         choose({ enabled: false });
         expect('off', stock);
+        // A Store update keeps THE 7's settings and old backup files. A
+        // partial install must not mix builds or restore the older originals.
+        const previous = path.join(path.dirname(release), 'robertn_waze_cluster@0.10.3');
+        if (pkg.version === '0.10.4' && fs.existsSync(previous)) {
+            const old = names.map(name => read(path.join(previous, 'javascript', name)));
+            const was = old.map((buf,i) => patch.build(names[i], buf, '0.10.3'));
+            put(clusterPkg, get(path.join(previous,'package.json')));
+            put(target('kit/spec.json'), read(path.join(previous,'javascript/kit/spec.json')));
+            install(old);
+            choose(pref);
+            expect('ready', was);
+            put(clusterPkg, pkg);
+            put(target('kit/spec.json'), input('kit/spec.json'));
+            put(target(names[0]), stock[0]);
+            expect('unsupported', [stock[0], was[1]]);
+            put(target(names[1]), stock[1]);
+            assert.deepStrictEqual(expect('ready', changed).display.config, pref);
+            choose({enabled:false});
+            expect('off', stock);
+        }
         console.log('Keeper patch lifecycle passed:', pkg.version);
     } finally {
         fs.fchownSync = chown;
@@ -286,7 +306,7 @@ function run(release) {
     }
 }
 const explicit = process.argv.slice(2);
-const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3']
+const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3', '0.10.4']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@' + v)).filter(fs.existsSync);
-if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 or 0.10.3 directories');
+if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked supported Cluster Functions directories');
 releases.forEach(run);

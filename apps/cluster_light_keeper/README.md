@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.1** renames Seven to **THE 7**. It updates Cockpit Tools or Seven in place. In AlexP50 BMW Apps, update **THE 7 background check** first, then **THE 7**. The app ID, existing settings and Shadow Black 7 badge stay the same.
+**0.8.2** supports [Cluster Functions 0.10.4](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.10.4). Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -149,7 +149,7 @@ Update the app and background check together. Restart iDrive and allow about 40 
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 or 0.10.3. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3 or 0.10.4. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
 
 **On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for updates to THE 7. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
@@ -165,7 +165,7 @@ The DPF page uses the engine's regeneration status when fresh D83 readings are a
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.1**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.2**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

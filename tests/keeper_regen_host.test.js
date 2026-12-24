@@ -104,7 +104,7 @@ async function run(folder) {
     console.log('Cluster and HUD playback passed:', path.basename(folder));
 }
 const dirs = process.argv.slice(2);
-if (!dirs.length) for (const v of ['0.9.162','0.9.163','0.9.166','0.9.167','0.10.3']) {
+if (!dirs.length) for (const v of ['0.9.162','0.9.163','0.9.166','0.9.167','0.10.3','0.10.4']) {
     const folder = path.resolve(__dirname, '../work/robertn_waze_cluster@'+v);
     if (fs.existsSync(folder)) dirs.push(folder);
 }

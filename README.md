@@ -22,7 +22,7 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 ### DPF Monitor Sport and alerts
 
-Update **THE 7 background check** first, then **THE 7** to 0.8.1. Choose **Driving → DPF Monitor** for the [Sport dashboard](apps/cluster_light_keeper#dpf-monitor). If you only want the gauges, **DPF Monitor 0.5.0** remains available separately. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+Update **THE 7 background check** first, then **THE 7** to 0.8.2 for Cluster Functions 0.10.4 support. Choose **Driving → DPF Monitor** for the [Sport dashboard](apps/cluster_light_keeper#dpf-monitor). If you only want the gauges, **DPF Monitor 0.5.0** remains available separately. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
 
 ## Archived apps
 

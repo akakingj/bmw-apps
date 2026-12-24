@@ -41,7 +41,8 @@ function run(file) {
     const source = fs.readFileSync(file, 'utf8');
     assert([
         '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
-        '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2'
+        '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
+        '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29'
     ].includes(createHash('sha256').update(source).digest('hex')));
     const version = require(path.resolve(path.dirname(file),'../package.json')).version;
     const patched = require('../components/cluster-light-keeper-helper/files/cluster-patch')
@@ -64,6 +65,20 @@ function run(file) {
     assert.deepStrictEqual(cr.layers.get(stockFont), stock.speedFonts().fill);
     assert.strictEqual(layer('speednum').text, '140');
     const stockShade = Buffer.from(fm.layers.speedshade.px);
+    if (version === '0.10.4') {
+        // The 0.10.4 signs switch now includes eDRIVE. Reuse the same
+        // renderer to catch a stale mask when the switch changes mid-drive.
+        for (const signs of [true, false, true]) {
+            update({feather:128, speed:'compact', x:-24, y:16}, {signs});
+            assert.deepStrictEqual(fm.geom.shape, stock.mapGeom(signs).shape);
+            assert.strictEqual(lastHost().feather, 128);
+            assert.strictEqual(layer('widget').x, stock.WIDGET_RECT.x - 24);
+            assert.strictEqual(layer('widget').y, stock.WIDGET_RECT.y + 16);
+            assert(!m.keepOutOf(layer('widget')));
+        }
+        update();
+        assert.deepStrictEqual(lastHost(), stockHost);
+    }
     // Exercise the real compositing code and its cache, including interrupted
     // night mode. The normal speed and assistance layers must remain usable.
     cr.hostLayers = cr.hostHide = true;
@@ -199,8 +214,8 @@ function run(file) {
 }
 
 const explicit = process.argv.slice(2);
-const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3']
+const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3', '0.10.4']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@' + v + '/javascript/full_map.js')).filter(fs.existsSync);
 assert.throws(() => transform('unrecognised'));
-if (!files.length) console.log('SKIP rendering: supply unpacked Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167 or 0.10.3 full_map.js');
+if (!files.length) console.log('SKIP rendering: supply supported Cluster Functions full_map.js files');
 files.forEach(run);

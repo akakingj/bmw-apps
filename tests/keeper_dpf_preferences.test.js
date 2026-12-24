@@ -55,9 +55,11 @@ try {
     assert.deepStrictEqual(read(), {schema:1,uid:12222,settings:prefs});
     const st = io.lstatSync(output);
     assert.deepStrictEqual([st.uid,st.gid,st.mode & 0o777,st.nlink], [0,12222,0o440,1]);
-    install(dst, 'cluster_light_keeper', '0.8.1');
-    offer();
-    assert.strictEqual(fs.statSync(output).ino, st.ino, 'no repeat rewrite');
+    for (const version of ['0.8.1','0.8.2']) {
+        install(dst, 'cluster_light_keeper', version);
+        offer();
+        assert.strictEqual(fs.statSync(output).ino, st.ino, 'no repeat rewrite on ' + version);
+    }
     assert.strictEqual(fs.readFileSync(sourceFile,'utf8'), JSON.stringify(old));
     put(sourceFile, {liveInterval:'2',regenTarget:9,tempUnit:'F',theme:'other'}, 12223);
     offer();
