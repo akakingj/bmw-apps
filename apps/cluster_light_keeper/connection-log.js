@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('fs'), path=require('path');
 const client=require('./dns-client');
+const {excerpt,retain}=require('./report-message');
 const ROOT='/var/opt/mgu-cluster-light-keeper';
 const SAMPLE='connecteddrive.json';
 const keys=['remote','loopback','system'];
@@ -51,6 +52,7 @@ function save(dir,action,reply,mobile) {
 }
 const count=n=>Number.isSafeInteger(n) && n>=0 && n<=9999999999?n:0;
 const codes=['crash','exit-error','rejection','units-read','units-subscribe','units-init',
+    'diagnostic','lamp-refused','lamp-probe','failure','system',
     'invalid-model','renderer','reset','refused','timeout','dns','unreachable',
     'permission','storage','javascript','battery','rhmi','display','rtti','weather','tasu',
     'socket','signal','gong','upload','startup','exit','recovered','renderer-online','other'];
@@ -72,9 +74,13 @@ function appHistory(root) {
     const ids=new Set(apps.map(a=>a[0]));
     for (const e of s.events.slice(-300)) {
         if (!Array.isArray(e) || !ids.has(e[1]) || !time(e[0])) continue;
-        events.push([e[0],e[1],choice(e[2],['info','warn','error','fatal']),choice(e[3],codes),count(e[4])]);
+        const row=[e[0],e[1],choice(e[2],['info','warn','error','fatal']),choice(e[3],codes),count(e[4])];
+        if (s.classifier===3) row.push(excerpt(e[5]),
+            typeof e[6]==='string' && /^\d{1,5}(\.\d{1,5}){1,3}$/.test(e[6])?e[6]:'',
+            choice(e[7],['log','scan']));
+        events.push(row);
     }
-    return {apps,events,fatal:count(s.fatal),classifier:s.classifier===2?2:1};
+    return {apps,events,fatal:count(s.fatal),classifier:[2,3].includes(s.classifier)?s.classifier:1};
 }
 function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const history=list(path.join(root,'network-history.json')).filter(x=>x && time(x.at)).slice(-160)
@@ -82,16 +88,18 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.6',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.7',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
+    if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
     // Keep every app in the inventory. Prefer recent events and drop the
     // oldest optional samples first when near GitHub's issue body limit.
     let json=JSON.stringify(data);
     while (json.length>60000) {
-        const rows=history.length>24?history:checks.length>8?checks:events;
+        const rows=history.length>24?history:checks.length>8?checks:data.events;
         if (!rows.length) throw Error('size');
-        rows.splice(0,Math.ceil(rows.length/4));
+        if (rows===data.events) data.events=retain(rows,Math.floor(rows.length*0.75));
+        else rows.splice(0,Math.ceil(rows.length/4));
         data.shortened=true;
         json=JSON.stringify(data);
     }

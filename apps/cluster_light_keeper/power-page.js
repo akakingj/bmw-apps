@@ -197,7 +197,7 @@ function shortcut(cv, section, expired, dns, enabled, invoke) {
         UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',1002,192,29,548,T.dim);
         UI.rule(cv,1001,229,550);
         UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ppng.io relay carries only the encrypted copy.',1002,280,29,548,T.text);
-        UI.lines(cv,'Reports go directly to GitHub. No raw text, VIN or location.',1002,424,28,548,T.dim);
+        UI.lines(cv,'Private reports include redacted app errors, not raw logs.',1002,424,28,548,T.dim);
         return;
     }
     if(dns.report) serviceResults(cv,dns.report);

@@ -72,7 +72,7 @@ async function mock(options) {
         };
         return req;
     }};
-    const imports={fs:io,https,path,crypto:require('crypto'),net:require('net'),dns:require('dns'),'./dns-client':client};
+    const imports={fs:io,https,path,crypto:require('crypto'),net:require('net'),dns:require('dns'),'./dns-client':client,'./report-message':require('../apps/cluster_light_keeper/report-message')};
     vm.runInNewContext(fs.readFileSync(require.resolve(root+'connection-log'),'utf8'),{
         module:mod,process:{getuid:()=>23},require:n=>imports[n],setTimeout,clearTimeout,Buffer});
     if(options.pair){

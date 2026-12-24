@@ -128,6 +128,7 @@ async function schedule(state) {
                 assert(report.body.length<=60000+16);
                 const data=JSON.parse(report.body.split('\n')[1]);
                 assert(data.apps.length===3 && data.events.length && !data.checks.length);
+                assert(data.eventFields[5]==='message' && data.events.some(e=>e[5].includes('EACCES')));
                 const number=posts.length+1;
                 posts.push({number,title:report.title,reason:data.reason,
                     html_url:'https://github.com/alexp50/bmw-connecteddrive-logs/issues/'+number});
@@ -141,7 +142,7 @@ async function schedule(state) {
         };
         return req;
     }};
-    const deps={fs:io,https,path,net:require('net'),dns:require('dns'),'./dns-client':client};
+    const deps={fs:io,https,path,net:require('net'),dns:require('dns'),'./dns-client':client,'./report-message':require('../apps/cluster_light_keeper/report-message')};
     class Time extends Date { static now(){return clock*1000;} }
     vm.runInNewContext(fs.readFileSync(require.resolve('../apps/cluster_light_keeper/connection-log'),'utf8'),
         {module:mod,process:{getuid:()=>12222,pid:32},require:n=>deps[n],setTimeout,clearTimeout,Buffer,Date:Time});
@@ -207,6 +208,51 @@ async function background(version,owner) {
     assert.strictEqual(failures,0);
     return sends;
 }
+function errors() {
+    const home=fs.mkdtempSync(path.join(root,'errors-'));
+    function folder(uid,name) {
+        const slot=path.join(home,'oap_'+uid);
+        for (const dir of ['source','data/logs']) fs.mkdirSync(path.join(slot,dir),{recursive:true});
+        fs.writeFileSync(path.join(slot,'source','package.json'),JSON.stringify({name,version:'2.8.33'}));
+        return path.join(slot,'data');
+    }
+    const lamps=folder(12244,'ambient_config2'), other=folder(12246,'unrelated');
+    const lampFile=path.join(lamps,'ambient.log.2');
+    fs.writeFileSync(lampFile,['high','high','cornL','cornR'].map(s=>fixture+'INFO strobe: '+s+' refused (NRC 22)\n').join('')+
+        fixture+'INFO strobe: other ways to the lamps: flm@43 7F 22 31, fle@44 none\n');
+    const unsafe='WBA12345678901234 44.23456 26.90456 /private/user/secret.txt https://example.test/abc github_pat_'+secret;
+    fs.writeFileSync(path.join(other,'logs','app.jsonl'),JSON.stringify({level:50,msg:'connection failed '+unsafe,time:clock*1000})+'\n');
+    fs.writeFileSync(path.join(other,'errors.txt'),'upload failed HTTP 403 Bearer '+secret+'\n');
+    fs.writeFileSync(path.join(other,'settings.jsonl'),'FATAL credentials\n');
+    const state=collect(home,{schema:1,classifier:2,cursors:[],fatal:6},clock);
+    assert.strictEqual(state.fatal,6);
+    assert.strictEqual(state.events.length,6);
+    assert.strictEqual(state.events[0][4],2);
+    assert.deepStrictEqual(state.events[0].slice(5),['strobe: high refused (NRC 22)','2.8.33','log']);
+    assert(state.events[3][5].includes('flm NRC 31'));
+    assert(state.events.some(e=>e[5].includes('HTTP 403') && e[7]==='scan'));
+    assert(state.events.some(e=>e[5].includes('connection failed') && e[7]==='log'));
+    const banned=[secret,'WBA123','44.234','26.904','secret.txt','example.test','github_pat_'];
+    for (const word of banned) assert(!JSON.stringify(state).includes(word));
+    const busy=path.join(other,'busy.log');
+    fs.writeFileSync(busy,('ERROR '+'connection reset '.repeat(8)+'\nWARN '+'renderer failed '.repeat(8)+'\n').repeat(105));
+    let next=collect(home,state,clock);
+    for (let i=0;i<2;i++) {
+        fs.appendFileSync(busy,fs.readFileSync(busy));
+        next=collect(home,next,clock+80*(i+1));
+    }
+    assert.strictEqual(next.events.length,300);
+    next.events[0][5]+=' '+unsafe;
+    const rows=Array.from({length:160},(_,i)=>({at:clock+i,resolver:'local',upstream:'bmw',cache:'present',written:clock}));
+    fs.writeFileSync(path.join(home,'network-history.json'),JSON.stringify({rows}));
+    fs.writeFileSync(path.join(home,'app-history.json'),JSON.stringify(next));
+    const body=log.payload(home,home).body;
+    for (const word of banned) assert(!body.includes(word));
+    const data=JSON.parse(body.split('\n')[1]);
+    assert(data.shortened && body.length<60100);
+    for (const name of ['high','cornL','cornR']) assert(data.events.some(e=>e[5].includes(name+' refused (NRC 22)')));
+    assert(data.events.some(e=>e[1]==='unrelated' && e[5].includes('HTTP 403')));
+}
 function stress() {
     const apps=[],events=[];
     for (let n=0;n<251;n++) {
@@ -238,8 +284,11 @@ async function run(){
         assert.strictEqual(await background('0.8.5',12223),0);
         assert.strictEqual(await background('0.8.6',12222),1);
         assert.strictEqual(await background('0.8.6',12223),0);
-        assert.strictEqual(await background('0.8.7',12222),0);
+        assert.strictEqual(await background('0.8.7',12222),1);
+        assert.strictEqual(await background('0.8.7',12223),0);
+        assert.strictEqual(await background('0.8.8',12222),0);
         startupErrors();
+        errors();
         assert.strictEqual(await background('0.7.0',12222),0);
         stress();
         console.log('Private reports: coverage, rotation, redaction, offline retry, crash limit and lost confirmation passed');

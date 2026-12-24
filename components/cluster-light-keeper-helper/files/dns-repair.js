@@ -247,13 +247,13 @@ function overlay(original) {
 const io = { busy:()=>fs.existsSync(LOCK), link, read, query, lookup:systemLookup, address:lookupAddress,
     fill, overlay, wait:delay, log:s=>console.error('ConnectedDrive DNS: '+s) };
 
-function validRequest(line,now,version='0.8.6') {
+function validRequest(line,now,version='0.8.7') {
     // A helper upgrade can precede the app upgrade. A bare fix must stop
     // working as soon as the client supports the two-step protocol.
     const legacy = ['0.6.16', '0.6.17', '0.6.18', '0.6.19'].includes(version);
-    if (!legacy && !['0.6.20','0.6.21','0.6.22','0.6.23','0.6.24','0.6.25','0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6'].includes(version)) return false;
+    if (!legacy && !['0.6.20','0.6.21','0.6.22','0.6.23','0.6.24','0.6.25','0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7'].includes(version)) return false;
     const pattern = legacy ? /^fix (\d{13})\n$/ : /^(?:check|fix (?:override|missing|both)) (\d{13})\n$/;
-    const match = ['0.6.25','0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6'].includes(version) && /^services (\d{13})\n$/.exec(line) || pattern.exec(line);
+    const match = ['0.6.25','0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7'].includes(version) && /^services (\d{13})\n$/.exec(line) || pattern.exec(line);
     return !!match && Math.abs(now-Number(match[1])) < 3000;
 }
 function authorizedVersion() {
