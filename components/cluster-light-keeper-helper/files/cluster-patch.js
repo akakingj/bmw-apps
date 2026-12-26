@@ -5,48 +5,23 @@
 const crypto = require('crypto');
 const vm = require('vm');
 const layout = require('./cluster-layout');
-const originalPair = {
-    'full_map.js': '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
-    'app.js': '52595fe3132b26c5f3f5fdbc4e5590c7519441ff07126b2d71c8fbb1baeffaea'
-};
-const releases = {
-    '0.9.162': originalPair,
-    '0.9.163': originalPair,
-    '0.9.166': {
-        'full_map.js': '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
-        'app.js': 'a7f7ba795fff4c024553f9a48e5a15ca941d76172e29cd31c313c038f89319a1'
-    },
-    '0.9.167': {
-        'full_map.js': '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
-        'app.js': 'ad0aec82d63cdf42b17f92080c00a48650bfd8c82c839648e9328da773e6b092'
-    },
-    '0.10.3': {
-        'full_map.js': '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
-        'app.js': '0fe397dc2f97402ae3b6691fb54c4746976dd1d3288c50c597d94fa4ca0ec892'
-    },
-    '0.10.4': {
-        'full_map.js': '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
-        'app.js': '987b3cff68ec608fd2ce38b1de865df990dd024b4524a98087a286b05258a83d'
-    },
-    '0.10.5': {
-        'full_map.js': '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
-        'app.js': '987b3cff68ec608fd2ce38b1de865df990dd024b4524a98087a286b05258a83d'
-    },
-    '0.10.6': {
-        'full_map.js': '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
-        'app.js': '6a99a20f688a92b48579ef82d62e19133c3c9d5f9c883d016fdc46d88ca9402a'
-    },
-    '0.10.7': {
-        'full_map.js': '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
-        'app.js': '0ece1430526d724462bf48a329ff9fe9768d43dccf3f8819240f8f21a288dc57'
-    },
-    '0.11.0': {
-        'full_map.js': '71005f3770b148f4477e6eac41ff8f20619a26d5da49fc0dd7834f93d249ba24',
-        'app.js': '191715ee60166274af38d3b0ab3781ee750086bb28db43d731165ba5db957476'
-    }
-};
+const releases = require('./cluster-releases.json');
 function hashesFor(version) {
     return Object.prototype.hasOwnProperty.call(releases, version) ? releases[version] : null;
+}
+// A newer stable tag may reuse a complete, replayed display build. Never
+// reinterpret a pinned version, a prerelease or a mixture of two releases.
+const displayFiles = ['full_map.js', 'app.js'];
+function resolveVersion(version, fingerprints) {
+    const matches = v => Object.keys(releases[v]).every(k => releases[v][k] === fingerprints[k]);
+    if (hashesFor(version)) return matches(version) ? version : null;
+    if (!/^(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})$/.test(version)) return null;
+    const [major, minor, fix] = version.split('.').map(Number);
+    if (!major && (minor < 11 || (minor === 11 && !fix))) return null;
+    return Object.keys(releases).find(matches) || null;
+}
+function knownOriginal(name, digest) {
+    return Object.keys(releases).some(v => releases[v][name] === digest);
 }
 function once(text, anchor, next) {
     if (text.split(anchor).length !== 2) throw new Error('Unrecognized anchor: ' + anchor);
@@ -224,11 +199,11 @@ function withHostFeedback(text) {
 function hash(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function build(name, original, version) {
     const hashes = hashesFor(version);
-    if (!hashes || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
+    if (!displayFiles.includes(name) || !hashes || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
     const text = original.toString('utf8');
     const next = name === 'app.js' ? withNightFeedback(nightApp(withRegen(transformApp(text)))) :
         withHostFeedback(nightMap(transformMap(text)));
     new vm.Script(next, { filename: name });
     return Buffer.from(next, 'utf8');
 }
-module.exports = { hashesFor, hash, build, isPrevious };
+module.exports = { hashesFor, hash, build, isPrevious, displayFiles, resolveVersion, knownOriginal };

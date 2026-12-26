@@ -131,6 +131,8 @@ function run(release) {
         put(clusterPkg, pkg);
         put(clusterData, green);
         put(target('kit/spec.json'), input('kit/spec.json'));
+        const hud = input('hud_overlay.js');
+        put(target('hud_overlay.js'), hud);
         put(target('green_light.js'), gong);
         // The gong interface is supplied by the MGU, not the release tarball.
         put(path.join(home, 'someipInterfaces', 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json'),
@@ -161,6 +163,29 @@ function run(release) {
         expect('unsupported', [stock[0], altered]);
         for (const n of names) assert(!fs.existsSync(original(n)));
         install(stock);
+
+        // A new release tag with the same renderer must survive both the
+        // first patch and the next check with an already patched pair.
+        put(clusterPkg, Object.assign({}, pkg, {version:'999.0.0-beta'}));
+        expect('unsupported', stock);
+        put(clusterPkg, Object.assign({}, pkg, {version:'999.0.0'}));
+        put(target('hud_overlay.js'), Buffer.concat([hud, Buffer.from(' ')]));
+        expect('unsupported', stock);
+        put(target('hud_overlay.js'), hud);
+        put(target(names[1]), altered);
+        expect('unsupported', [stock[0], altered]);
+        for (const n of names) assert(!fs.existsSync(original(n)));
+        install(stock);
+        assert.strictEqual(expect('ready', changed).version, '999.0.0');
+        assert.deepStrictEqual(expect('ready', changed).display.config, pref);
+        put(target(names[1]), altered);
+        expect('unsupported', [changed[0], altered]);
+        install(changed);
+        choose({enabled:false});
+        expect('off', stock);
+        assert(read(target('hud_overlay.js')).equals(hud));
+        choose(pref);
+        put(clusterPkg, pkg);
 
         const priorStatus = read(p.status);
         put(p.deployLock, {});
@@ -286,11 +311,13 @@ function run(release) {
             const was = old.map((buf,i) => patch.build(names[i], buf, from));
             put(clusterPkg, get(path.join(previous,'package.json')));
             put(target('kit/spec.json'), read(path.join(previous,'javascript/kit/spec.json')));
+            put(target('hud_overlay.js'), read(path.join(previous,'javascript/hud_overlay.js')));
             install(old);
             choose(pref);
             expect('ready', was);
             put(clusterPkg, pkg);
             put(target('kit/spec.json'), input('kit/spec.json'));
+            put(target('hud_overlay.js'), hud);
             put(target(names[0]), stock[0]);
             expect('unsupported', [stock[0], was[1]]);
             put(target(names[1]), stock[1]);
@@ -307,7 +334,7 @@ function run(release) {
     }
 }
 const explicit = process.argv.slice(2);
-const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.10.7', '0.11.0']
+const releases = explicit.length ? explicit.map((f) => path.resolve(f)) : Object.keys(require('../components/cluster-light-keeper-helper/files/cluster-releases.json'))
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@' + v)).filter(fs.existsSync);
 if (!releases.length) console.log('SKIP patch lifecycle: supply unpacked supported Cluster Functions directories');
 releases.forEach(run);

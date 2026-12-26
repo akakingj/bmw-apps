@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import glob
 import hashlib
+import io
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import tarfile
 import urllib.parse
+import urllib.request
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -71,6 +74,67 @@ def version_key(value: str) -> tuple:
     return numbers, 1 if not separator else 0, prerelease
 
 
+def current_cluster():
+    """Read the exact package offered by the upstream Store, without installing it."""
+    origin = "https://github.com/TheoneLT83/Cluster-apps/releases/download"
+    app = "robertn_waze_cluster"
+
+    def fetch(relative, limit):
+        with urllib.request.urlopen(f"{origin}/{relative}", timeout=20) as reply:
+            data = reply.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("Oversized upstream response")
+        return data
+
+    catalog = json.loads(fetch("catalog/catalog.json", 2**20))
+    entry, = [c for c in catalog["components"] if c["id"] == app]
+    version = entry["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Unexpected Cluster Functions version")
+    tag = f"{app}%40{version}"
+    data = fetch(f"{tag}/{tag}.tgz", 16 * 2**20)
+    artifact = entry["artifact"]
+    if len(data) != artifact["size"] or hashlib.sha256(data).hexdigest() != artifact["sha256"]:
+        raise ValueError("Cluster Functions archive differs from the upstream Store catalog")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        def read(name):
+            member = archive.getmember(name)
+            if not member.isfile() or member.size > 160 * 1024:
+                raise ValueError(f"Unexpected upstream file: {name}")
+            return archive.extractfile(member).read()
+        pkg = json.loads(read("package.json"))
+        if (pkg["name"], pkg["version"]) != (app, version):
+            raise ValueError("Cluster Functions package identity mismatch")
+        return version, {name: read("javascript/" + name).decode("utf-8")
+                         for name in ("app.js", "full_map.js", "hud_overlay.js")}
+
+
+def check_cluster(app, helper_path, helper):
+    source = Path(ROOT, "apps/cluster_light_keeper/app.json")
+    required = json.loads(source.read_text(encoding="utf-8"))["requires"][helper["id"]]
+    if not (app["version"] == helper["version"] == required
+            == app.get("requires", {}).get(helper["id"], required)):
+        raise ValueError("THE 7 and its background check must ship together")
+    folder = Path(ROOT, STORE_TOOLS[helper["id"]], "files")
+    with tarfile.open(helper_path, "r:gz") as package:
+        for name in ("keeper.js", "cluster-patch.js", "cluster-layout.js", "cluster-releases.json"):
+            if package.extractfile("files/" + name).read() != (folder / name).read_bytes():
+                raise ValueError(f"Rebuild THE 7 background check: stale {name}")
+    version, files = current_cluster()
+    # Run the installed matcher's compile-only transforms. Never execute upstream code.
+    subprocess.run(["node", "-e", """
+        const patch = require('./cluster-patch');
+        const {version, files} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+        const fingerprints = {};
+        for (const name of Object.keys(files)) fingerprints[name] = patch.hash(files[name]);
+        const verified = patch.resolveVersion(version, fingerprints);
+        if (!verified) throw Error('Replay and review Cluster Functions ' + version + ' before publishing THE 7');
+        for (const name of patch.displayFiles) patch.build(name, Buffer.from(files[name]), verified);
+        console.log('Cluster Functions ' + version + ' verified against ' + verified);
+    """], cwd=folder, input=json.dumps(dict(version=version, files=files)).encode(),
+        check=True, timeout=15)
+
+
 def main() -> None:
     package_paths = sorted(glob.glob(os.path.join(PACKAGES, "*.tgz")))
     if not package_paths:
@@ -94,6 +158,7 @@ def main() -> None:
     missing = published - latest.keys()
     if missing:
         raise ValueError(f"Missing Store packages: {sorted(missing)}")
+    check_cluster(latest["cluster_light_keeper"][1], *latest["mgu-cluster-light-keeper"])
     selected = sorted(latest.values(), key=lambda item: item[1]["id"])
 
     components = []

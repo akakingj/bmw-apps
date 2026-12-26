@@ -297,7 +297,7 @@ function keeperPackage(p) {
 // Only create a new, empty app-owned directory under the protected helper.
 // Never adopt existing paths or open files inside the directory as root.
 function ensurePhoneDirectory(p, pkg) {
-    if (!pkg || !['0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10'].includes(pkg.version) || !Number.isInteger(pkg.uid) ||
+    if (!pkg || !['0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11'].includes(pkg.version) || !Number.isInteger(pkg.uid) ||
         pkg.uid < 12203 || pkg.uid > 12450 || inspect(p.deployLock)) return false;
     const root = requireReal(p.tool, 'isDirectory');
     if (root.uid !== 0 || (root.mode & 0o022)) return false;
@@ -353,7 +353,7 @@ function stageDpfPreferences(p, pkg) {
     }
     // The helper normally updates first, so prepare the handoff while
     // 0.7.3 is still installed. The app acknowledges it in its own settings.
-    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10'].includes(pkg.version)) return retire();
+    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11'].includes(pkg.version)) return retire();
     const local = displaySettings(p);
     if (local && local.value.dpfPreferences && local.value.dpfPreferences.imported === true) return retire();
     const registry = path.join(path.dirname(p.registry), 'dpf_monitor.json');
@@ -394,26 +394,39 @@ function displayCheck(p, t, stable) {
         const report = phase => ({ phase, config, night });
         const unsupported = reason => ({ phase: 'unsupported', reason, config });
         const patch = require('./cluster-patch');
-        const hashes = patch.hashesFor(t.version);
-        if (!hashes) return unsupported('version');
+        const pinned = patch.hashesFor(t.version);
+        const folder = path.dirname(t.gongSource);
+        const readHud = () => fileSnapshot(path.join(folder, 'hud_overlay.js'), 160 * 1024, true);
+        const hud = readHud();
+        if (!hud) return unsupported('missing');
+        const fingerprints = {'hud_overlay.js': patch.hash(hud.raw)};
         const zip = require('zlib');
+        const sources = [];
         const plan = [];
-        for (const name of Object.keys(hashes)) {
-            const file = path.join(path.dirname(t.gongSource), name);
+        for (const name of patch.displayFiles) {
+            const file = path.join(folder, name);
             const read = () => fileSnapshot(file, 160 * 1024, true);
             const current = read();
             if (!current) return unsupported('missing');
             if (process.platform !== 'win32' &&
                 ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid))) return unsupported('permissions');
-            const stock = patch.hash(current.raw) === hashes[name];
-            if (stock && !wanted) continue;
+            const digest = patch.hash(current.raw);
+            const stock = patch.knownOriginal(name, digest);
+            if (pinned && stock && digest !== pinned[name]) return unsupported('files');
             const backup = path.join(p.tool, 'original-' + name + '.json');
-            const saved = json(backup, true);
+            const saved = stock ? null : json(backup, true);
             if (saved && process.platform !== 'win32' && saved.st.uid !== 0) return report('error');
-            if (!stock && !saved) return unsupported('files');
+            if (!stock && !saved) return unsupported(pinned ? 'files' : 'version');
             const original = stock ? current.raw : zip.gunzipSync(Buffer.from(saved.value.gzip, 'base64'));
-            if (patch.hash(original) !== hashes[name]) return unsupported('backup');
-            const patched = patch.build(name, original, t.version);
+            fingerprints[name] = stock ? digest : patch.hash(original);
+            if (!stock && pinned && fingerprints[name] !== pinned[name]) return unsupported('backup');
+            sources.push({name, file, read, current, backup, original, stock});
+        }
+        const verified = patch.resolveVersion(t.version, fingerprints);
+        if (!verified) return unsupported(pinned ? 'files' : 'version');
+        for (const {name, file, read, current, backup, original, stock} of sources) {
+            if (stock && !wanted) continue;
+            const patched = patch.build(name, original, verified);
             const upgrade = !stock && !current.raw.equals(patched);
             if (upgrade && !patch.isPrevious(name, original, current.raw)) return unsupported('files');
             if (upgrade || stock === wanted) plan.push({file, read, current, backup, original,
@@ -421,7 +434,7 @@ function displayCheck(p, t, stable) {
         }
         // Both originals validated before any edits. Map first, app last;
         // shutdown reverses that order. A half-applied pair is inert and retryable.
-        const safe = () => stable() && same(settings, displaySettings(p));
+        const safe = () => stable() && same(settings, displaySettings(p)) && same(hud, readHud());
         if (!wanted) plan.reverse();
         if (plan.length && !safe()) return report('retry');
         if (wanted) plan.forEach(item => record(p, item.backup,
@@ -529,7 +542,7 @@ function run(p, ops) {
             catch (_) { console.error('THE 7: phone pairing directory unavailable'); }
             try { stageDpfPreferences(p, pkg); }
             catch (_) { console.error('THE 7: DPF preference import unavailable'); }
-            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10'].includes(pkg.version)) {
+            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11'].includes(pkg.version)) {
                 try {
                     const history = require('./network-history');
                     const file = path.join(p.tool,'network-history.json');
@@ -538,14 +551,14 @@ function run(p, ops) {
                     if (next) record(p,file,{rows:next},0o644);
                 } catch (_) { console.error('ConnectedDrive history unavailable'); }
             }
-            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10'].includes(pkg.version)) {
+            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11'].includes(pkg.version)) {
                 try {
                     const file=path.join(p.tool,'app-history.json');
                     const old=json(file,true);
                     const slots=[], now=Math.floor(Date.now()/1000);
                     const next=require('./app-logs').collect(p.oap,old && old.value,now,slots);
                     if (!inspect(p.deployLock)) record(p,file,next,0o440,pkg.uid);
-                    if (['0.8.8','0.8.9','0.8.10'].includes(pkg.version) && !inspect(p.deployLock)) {
+                    if (['0.8.8','0.8.9','0.8.10','0.8.11'].includes(pkg.version) && !inspect(p.deployLock)) {
                         let inventory;
                         try {
                             const sourceFile=path.join(p.tool,'log-sources.json');
@@ -553,7 +566,7 @@ function run(p, ops) {
                             inventory=require('./source-inventory').discover(p.oap,slots,now,saved && saved.value);
                             if (!inspect(p.deployLock)) record(p,sourceFile,inventory,0o440,pkg.uid);
                         } catch (_) { console.error('Log source discovery unavailable'); }
-                        if (['0.8.9','0.8.10'].includes(pkg.version) && !inspect(p.deployLock)) {
+                        if (['0.8.9','0.8.10','0.8.11'].includes(pkg.version) && !inspect(p.deployLock)) {
                             try {
                                 const file=path.join(p.tool,'system-history.json');
                                 const saved=json(file,true);
@@ -564,11 +577,11 @@ function run(p, ops) {
                     }
                 } catch (_) { console.error('Application log collection unavailable'); }
             }
-            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10']); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10']); }
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11']); }
             catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     const ambient=ambientCheck(p);

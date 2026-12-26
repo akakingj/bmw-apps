@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.10** supports Cluster Functions 0.10.5, 0.10.6, 0.10.7 and [0.11.0](https://github.com/TheoneLT83/Cluster-apps/releases/tag/robertn_waze_cluster%400.11.0). If a build is unsupported, all display settings now show its version and the next step. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.11** recognizes new stable Cluster Functions releases automatically when the app, map and HUD files match one tested build. This works offline. Changed display code still needs a compatibility review. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -89,7 +89,7 @@ Open **Diagnostic reports**. The page shows how many slots have readable log fil
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.10. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.11. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -173,7 +173,7 @@ Update the app and background check together. Restart iDrive and allow about 40 
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. It accepts only the matching pair of app.js and full_map.js tested offline for TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7 or 0.11.0. Other builds, mixed versions and modified files are skipped. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7 or 0.11.0. Stable releases after 0.11.0 can reuse any one of these exact file sets. Mixed sets, unknown changes and prereleases are skipped. Existing settings are retained. The camera and POC checks are independent.
 
 **On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for updates to THE 7. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
@@ -189,7 +189,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.10**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.11**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

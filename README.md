@@ -22,7 +22,7 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 ### DPF Monitor Sport and alerts
 
-Update **THE 7 background check** first, then **THE 7**, both to **0.8.10**. Open **Diagnostic reports → Pair with iPhone** to set up [private reports](apps/cluster_light_keeper#private-app-and-connecteddrive-reports) without a PC. Open **Driving → DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+Update **THE 7 background check** first, then **THE 7**, both to **0.8.11**. Open **Diagnostic reports → Pair with iPhone** to set up [private reports](apps/cluster_light_keeper#private-app-and-connecteddrive-reports) without a PC. Open **Driving → DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
 
 Between regenerations, **Sport** shows distance and engine running time since the last successful cycle. **Regeneration** compares that distance with the historical average. The average does not predict when the engine will start another cycle. During regeneration, the dashboard estimates progress, time and distance remaining.
 
@@ -98,6 +98,8 @@ node kit/tools/test_controller.js
 python tools/build_components.py
 python tools/prepare_release.py
 ```
+
+Before writing any catalog, prepare_release.py requires matching THE 7 and background check versions and checks the helper against the current TheoneLT83 Cluster Functions Store archive. This step requires Node and GitHub access. If the code changed, review the new release and replay keeper_cluster_patch, keeper_cluster_layout and keeper_regen_host before adding its three file hashes to cluster-releases.json.
 
 The GitHub workflow publishes the active packages, plus `catalog.json`, `mgu-store.json`, and the app icons, as a Store-compatible release.
 
