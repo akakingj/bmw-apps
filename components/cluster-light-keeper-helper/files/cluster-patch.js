@@ -27,6 +27,22 @@ const releases = {
     '0.10.4': {
         'full_map.js': '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
         'app.js': '987b3cff68ec608fd2ce38b1de865df990dd024b4524a98087a286b05258a83d'
+    },
+    '0.10.5': {
+        'full_map.js': '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
+        'app.js': '987b3cff68ec608fd2ce38b1de865df990dd024b4524a98087a286b05258a83d'
+    },
+    '0.10.6': {
+        'full_map.js': '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
+        'app.js': '6a99a20f688a92b48579ef82d62e19133c3c9d5f9c883d016fdc46d88ca9402a'
+    },
+    '0.10.7': {
+        'full_map.js': '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
+        'app.js': '0ece1430526d724462bf48a329ff9fe9768d43dccf3f8819240f8f21a288dc57'
+    },
+    '0.11.0': {
+        'full_map.js': '71005f3770b148f4477e6eac41ff8f20619a26d5da49fc0dd7834f93d249ba24',
+        'app.js': '191715ee60166274af38d3b0ab3781ee750086bb28db43d731165ba5db957476'
     }
 };
 function hashesFor(version) {

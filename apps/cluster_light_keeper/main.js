@@ -153,7 +153,7 @@ function settingsPage(cv, cfg, status, cursor, focus, change) {
     const [field,title,values,names]=FIELDS[cursor];
     UI.divider(cv,955,0,520);
     cv.text(title,994,47,37,T.text);
-    if (field === 'enabled') {
+    if (field === 'enabled' || (status.display && status.display.phase === 'unsupported')) {
         UI.fit(cv, 'Cluster Functions ' + version(status.version, ''), 995, 87, 27, 575, T.dim);
         UI.fit(cv, hint, 995, 120, 27, 575, T.dim);
     } else {

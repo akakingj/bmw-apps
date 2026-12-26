@@ -9,7 +9,7 @@ async function run() {
     const p=keeper.locations('/var/opt');
     if (fs.existsSync(p.deployLock)) return;
     const pkg=keeper.keeperPackage(p);
-    if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9'].includes(pkg.version)) return;
+    if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10'].includes(pkg.version)) return;
     const shared=/^mgu_persist:[^:]*:(\d+):/m.exec(fs.readFileSync('/etc/group','utf8'));
     if (!shared || +shared[1]===0 || fs.statSync(p.oap).gid!==+shared[1]) return;
     process.setgroups([+shared[1]]);

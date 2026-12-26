@@ -11,7 +11,7 @@
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.8.9"
+        "mgu-cluster-light-keeper": "0.8.10"
       },
       "build": {
         "python": "kit/tools/build.py",

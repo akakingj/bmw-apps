@@ -172,6 +172,14 @@ assert.deepStrictEqual(ui.writes[6], {enabled: true, feather: 96, speed: 'bold',
 ui.press('FIELD:regen');
 assert(ui.shows('DPF alerts') && ui.shows('Regeneration active') && ui.shows('HUD'));
 ui.preview('keeper-regen');
+ui.status.version = '0.11.0';
+ui.status.display = {phase:'unsupported', reason:'version'};
+ui.refresh();
+assert(ui.shows('Cluster Functions 0.11.0') && ui.shows('Version not supported') && ui.shows('Store'));
+assert.strictEqual(ui.writes.length, 7);
+ui.status.display = {phase:'ready', config:ui.writes[6]};
+ui.refresh();
+assert(ui.shows('Ready') && ui.shows('HUD') && !ui.shows('Version not supported'));
 ui.press('regen:false');
 assert(!ui.shows('Regeneration active'));
 assert.deepStrictEqual(ui.writes[7], Object.assign({}, ui.writes[6], {regen:false}));

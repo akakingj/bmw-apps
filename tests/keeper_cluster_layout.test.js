@@ -42,7 +42,9 @@ function run(file) {
     assert([
         '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
         '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
-        '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29'
+        '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
+        '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
+        '71005f3770b148f4477e6eac41ff8f20619a26d5da49fc0dd7834f93d249ba24'
     ].includes(createHash('sha256').update(source).digest('hex')));
     const version = require(path.resolve(path.dirname(file),'../package.json')).version;
     const patched = require('../components/cluster-light-keeper-helper/files/cluster-patch')
@@ -65,7 +67,7 @@ function run(file) {
     assert.deepStrictEqual(cr.layers.get(stockFont), stock.speedFonts().fill);
     assert.strictEqual(layer('speednum').text, '140');
     const stockShade = Buffer.from(fm.layers.speedshade.px);
-    if (version === '0.10.4') {
+    if (['0.10.4','0.10.5','0.10.6','0.10.7','0.11.0'].includes(version)) {
         // The 0.10.4 signs switch now includes eDRIVE. Reuse the same
         // renderer to catch a stale mask when the switch changes mid-drive.
         for (const signs of [true, false, true]) {
@@ -214,7 +216,7 @@ function run(file) {
 }
 
 const explicit = process.argv.slice(2);
-const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3', '0.10.4']
+const files = explicit.length ? explicit.map((f) => path.resolve(f)) : ['0.9.162', '0.9.163', '0.9.166', '0.9.167', '0.10.3', '0.10.4', '0.10.5', '0.10.6', '0.10.7', '0.11.0']
     .map((v) => path.resolve(__dirname, '../work/robertn_waze_cluster@' + v + '/javascript/full_map.js')).filter(fs.existsSync);
 assert.throws(() => transform('unrecognised'));
 if (!files.length) console.log('SKIP rendering: supply supported Cluster Functions full_map.js files');
