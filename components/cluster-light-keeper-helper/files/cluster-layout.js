@@ -69,7 +69,8 @@ function transform(sourceText) {
     }
 
     const begin = source.indexOf('let digitWidth = null;');
-    const end = source.indexOf('/* The steering wheel symbol', begin);
+    const scaled = source.includes('const g = this.geomOf;');
+    const end = source.indexOf(scaled ? "/* The assistance's symbols" : '/* The steering wheel symbol', begin);
     if (begin < 0 || end <= begin || source.includes('function keeperUpdate(')) {
         throw new Error('Unrecognised or patched full_map.js');
     }
@@ -80,14 +81,22 @@ function transform(sourceText) {
     once('cv.text(c.ch, x + SPEED_PAD', 'atlasDigit(cv, c.ch, x + SPEED_PAD');
     once('outlined(cv, ch, NUM_RIGHT', 'canvasDigit(cv, ch, NUM_RIGHT');
     once('function speedDark(n)', "function speedDark(n, style = 'standard')");
-    once('digitW(new Canvas(1, 1))', 'keeperStyles[style].digitW(new Canvas(1, 1))');
+    if (scaled) {
+        once('MLOOK.NUM_RIGHT - n * digitW(new Canvas(1, 1))',
+            'MLOOK.NUM_RIGHT - n * keeperStyles[this.keeperStyle].digitW(new Canvas(1, 1))');
+        once('outlined(cv, ch, MLOOK.NUM_RIGHT', 'canvasDigit(cv, ch, MLOOK.NUM_RIGHT');
+        once("'speed' + [n, !!setup", "'speed' + [this.keeperStyle, n, !!setup");
+    }
+    once('n * digitW(new Canvas(1, 1))', 'n * keeperStyles[style].digitW(new Canvas(1, 1))');
     once('[speedDark(n)]', '[speedDark(n, this.keeperStyle)]');
     once('const f = speedFonts();', 'const f = keeperStyles[this.keeperStyle].speedFonts();');
     once('(cv) => drawSpeed(cv, w)', '(cv) => keeperStyles[this.keeperStyle].drawSpeed(cv, w)');
 
     once('class FullMap {', keeperMove.toString() + '\n' + keeperUpdate.toString() + '\nclass FullMap {');
-    const geom = 'const g = mapGeom(w.signs, w.edge, w.bites);';
-    once(geom, geom + '\n        keeperUpdate(this, w, g);');
+    // 0.13 caches geometry. Do not append the blend width to the same key
+    // each frame or mutate the previous host before its key is compared.
+    const geom = scaled ? 'const g = this.geomOf;' : 'const g = mapGeom(w.signs, w.edge, w.bites);';
+    once(geom, (scaled ? 'const g = Object.assign({}, this.geomOf);' : geom) + '\n        keeperUpdate(this, w, g);');
     once('smooth(MAP_FEATHER, -roundBox', 'smooth(g.feather || MAP_FEATHER, -roundBox');
     once('S.bite_feather || MAP_FEATHER', 'S.bite_feather || g.feather || MAP_FEATHER');
     once("target: 'map', feather: MAP_FEATHER", "target: 'map', feather: this.geom.feather");
@@ -95,11 +104,20 @@ function transform(sourceText) {
     // Widget artwork uses local coordinates. Translate only panel placements,
     // including the two GPU power bars and the separately paced song layers.
     for (const [prefix, rect] of [
-        ["_paced('widget', WIDGET_HZ, ", 'WIDGET_RECT'],
-        ["_paced('pvals', POWER_HZ, ", 'POWER_VALUES'],
+        ["_paced('widget', WIDGET_HZ, ", scaled ? 'smaller(WIDGET_RECT, small)' : 'WIDGET_RECT'],
+        ["_paced('pvals', POWER_HZ, ", scaled ? 'smaller(POWER_VALUES, small)' : 'POWER_VALUES'],
         ["_layer('timeline', ", 'TIME_NUM'],
         ["_layer('tbar', ", 'TIME_BAR']
     ]) once(prefix + rect, prefix + 'keeperMove(' + rect + ', this)');
+    if (scaled) {
+        // Offsets are panel pixels: move each layer after the host scales it.
+        const band = 'smaller({ x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y, w: box.w, h: box.h }, o)';
+        once(band, 'keeperMove(' + band + ', this)');
+        once('function glowCells(cv, rects, o)', 'function glowCells(cv, rects, o, owner = {})');
+        once('to = smaller(WIDGET_RECT, o)', 'to = keeperMove(smaller(WIDGET_RECT, o), owner)');
+        once('glowCells(from, extra, small)', 'glowCells(from, extra.map((r) => keeperMove(r, this)), small, this)');
+        return source;
+    }
     once('x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y',
         'x: WIDGET_RECT.x + this.keeperX + box.x, y: WIDGET_RECT.y + this.keeperY + box.y');
     once('function glowCells(cv, rects)', 'function glowCells(cv, rects, widget = WIDGET_RECT)');

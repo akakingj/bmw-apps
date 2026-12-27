@@ -59,6 +59,19 @@ const codes=['crash','exit-error','rejection','units-read','units-subscribe','un
 function local(file,max) {
     try { return JSON.parse(read(file,max)) || {}; } catch (_) { return {}; }
 }
+// This is the helper's last file check, not proof the running host reloaded.
+function displayCheck(root) {
+    const snapshot=local(path.join(root,'status.json'),4096);
+    const d=snapshot.display;
+    if (!d || typeof snapshot.version!=='string' || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(snapshot.version)) return null;
+    const check={version:snapshot.version, phase:choice(d.phase,['off','ready','unsupported','error','retry'])};
+    if (check.phase==='unsupported')
+        check.reason=choice(d.reason,['version','missing','files','backup','permissions']);
+    for (const k of ['enabled','health','dpf','regen']) {
+        if (d.config && typeof d.config[k]==='boolean') check[k]=d.config[k];
+    }
+    return check;
+}
 // Rebuild the report from an allowlist, using indexes into the existing
 // app inventory. No path, UID, arbitrary file name or unit name is sent.
 function sources(root,apps) {
@@ -138,10 +151,12 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.11',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.12',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
+    const display=displayCheck(root);
+    if (display) data.clusterDisplay=display;
     const inventory=sources(root,apps);
     if (inventory) data.sources=inventory;
     const system=systemHistory(root,apps);

@@ -108,9 +108,17 @@ async function run(){
     const sample={remote:'refused',loopback:'ok',system:'ok',ip:'PRIVATE'};
     for(let i=0;i<53;i++) logger.save(dir,'check',{result:'localonly',cache:current,
         weather:sample,rtti:sample},i%2?'PRIVATE':'BMW mobile data: connected  /  LTE');
+    const displayStatus=path.join(dir,'status.json');
+    fs.writeFileSync(displayStatus, JSON.stringify({version:'0.13.0',display:{phase:'unsupported',
+        reason:'version',config:{enabled:true,health:true,dpf:false,regen:'PRIVATE',secret:'PRIVATE'}}}));
     const report=logger.payload(dir,dir);
     assert(!report.body.includes('PRIVATE') && report.body.includes('LTE'));
     const parsed=JSON.parse(report.body.split('\n')[1]);
+    assert.deepStrictEqual(parsed.clusterDisplay,{version:'0.13.0',phase:'unsupported',
+        reason:'version',enabled:true,health:true,dpf:false});
+    fs.writeFileSync(displayStatus, 'incomplete');
+    assert(!JSON.parse(logger.payload(dir,dir).body.split('\n')[1]).clusterDisplay);
+    fs.unlinkSync(displayStatus);
     assert.strictEqual(parsed.checks.length,48);
     assert.strictEqual(parsed.history.length,160);
     assert.strictEqual(parsed.checks[0].weather.remote,'refused');

@@ -49,7 +49,9 @@ function transformApp(text) {
         "            !!ctl.renderStatus && ctl.renderStatus.state === 'showing' && !car.data().demo);",
         "        const wd = extra || fullWidget(full.alert ? 'tyres' : full.page, real);"
     ].join('\n'));
-    text = once(text, 'edge: edgeOf(settings), bites:', 'keeperLayout: keeperExtras && keeperExtras.layout(), edge: edgeOf(settings), bites:');
+    const mapOptions = text.includes('shapeOf(settings), sketchShown(settings)')
+        ? 'widgetKey: JSON.stringify(wd.key),' : 'edge: edgeOf(settings), bites:';
+    text = once(text, mapOptions, 'keeperLayout: keeperExtras && keeperExtras.layout(), ' + mapOptions);
     return once(text, "rpm: screenShown || has('rpm') || power || guess || auto,",
         "rpm: screenShown || has('rpm') || power || guess || auto || fullPage('keeperHealth') || fullPage('keeperDpf'),");
 }
@@ -60,7 +62,10 @@ function isPrevious(name, original, current) {
     const source = original.toString('utf8');
     if (name === 'full_map.js') {
         const map = transformMap(source);
-        return current.equals(Buffer.from(map)) || current.equals(Buffer.from(nightMap(map)));
+        const night = nightMap(map);
+        return current.equals(Buffer.from(map)) || current.equals(Buffer.from(night)) ||
+            (source.includes('const TITLE_RECT') && !source.includes('const g = this.geomOf;') &&
+             current.equals(Buffer.from(withHostFeedback(night))));
     }
     if (name !== 'app.js') return false;
     const beforeAlerts = transformApp(source), alerts = withRegen(beforeAlerts);
@@ -196,13 +201,20 @@ function withHostFeedback(text) {
     return once(text, end, end + "\n            if (hostMode === 'night' && accepted === false) this.keeperHideRefused = true;");
 }
 
+// Apply last so the exact 0.8.11 map can still be recognized on upgrade.
+function moveTitle(text) {
+    if (!text.includes('const TITLE_RECT')) return text;
+    text = once(text, 'owner.keeperX = x;', "owner._title('');\n        owner.keeperX = x;");
+    text = once(text, "this._clearOf('title', TITLE_RECT)", "this._clearOf('title', keeperMove(TITLE_RECT, this))");
+    return once(text, 'fs: titleFs(cv.w) }, TITLE_RECT)', 'fs: titleFs(cv.w) }, keeperMove(TITLE_RECT, this))');
+}
 function hash(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function build(name, original, version) {
     const hashes = hashesFor(version);
     if (!displayFiles.includes(name) || !hashes || hash(original) !== hashes[name]) throw new Error('Unknown original ' + name);
     const text = original.toString('utf8');
     const next = name === 'app.js' ? withNightFeedback(nightApp(withRegen(transformApp(text)))) :
-        withHostFeedback(nightMap(transformMap(text)));
+        moveTitle(withHostFeedback(nightMap(transformMap(text))));
     new vm.Script(next, { filename: name });
     return Buffer.from(next, 'utf8');
 }

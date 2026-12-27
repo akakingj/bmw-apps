@@ -25,6 +25,9 @@ class Renderer extends EventEmitter {
     host(target, spec) { assert.strictEqual(target, 'panel'); this.hosts.push(spec); }
     cutout(target, rect) { assert.strictEqual(target, 'panel'); this.window = rect; }
     image(spec) { this.layers.set(++this.seq, spec); return this.seq; }
+    asset(spec) { return this.image(spec); }
+    bind() {}
+    animate() {}
     effect(spec) { return this.image(spec); }
     font(spec) { return this.image(spec); }
     text(spec) { return this.image(spec); }
@@ -37,6 +40,57 @@ class Renderer extends EventEmitter {
     }
 }
 
+// Run the donor's actual button handler and widget dispatch with no car,
+// transport or diagnostic session. Check the real pixel buffer, not just
+// the settings flags or the list of registered page names.
+function checkBc(file, version, m) {
+    const patch = require('../components/cluster-light-keeper-helper/files/cluster-patch');
+    const app = patch.build('app.js',fs.readFileSync(path.join(path.dirname(file),'app.js')),version).toString();
+    const cfg = {enabled:true,health:true,dpf:true,feather:128,speed:'compact',x:-24,y:16};
+    const keeperExtras = require('../components/cluster-light-keeper-helper/files/cluster-cards').create({
+        settings:()=>cfg,readNight:()=>0
+    });
+    const cr = new Renderer(true), map = new m.FullMap({cr});
+    const full = {map, page:'power', bcAt:0};
+    const noop = ()=>{}, off = ()=>false;
+    let now = 1000;
+    const context = {
+        full, keeperExtras, FULL_ITEMS:[['power','fullPower']], fullItemOn:()=>true,
+        Date:{now:()=>now}, BC_MS:220, log:{info:noop}, settings:{get:k=>k==='clusterFull'},
+        more:{left:off}, call:{watch:noop,busy:off}, ctl:{clusterOn:()=>true,renderStatus:{state:'showing'},hideGuidance:off},
+        dest:{watch:noop,now:noop}, bcWatch:noop, tvSlot:noop, fuelWatch:noop,
+        car:{data:()=>({speed:12})}, G:{isNum:Number.isFinite}, powerKw:noop, fullAlert:noop,
+        keeperQuiet:off, camShows:off, diag:null, kind:()=> 'ice', hv:{installed:off},
+        mLogoShows:noop, assist:{state:noop}, mSetupOn:off, shapeOf:()=>({}), sketchShown:()=>({}),
+        fullWidget:()=>({key:'empty',data:{}}), edgeOf:noop, peakNote:noop
+    };
+    context.more.checkControl = off;
+    const block = pattern => { const match=app.match(pattern); assert(match, String(pattern)); return match[0]; };
+    const press = new Function(...Object.keys(context),[
+        block(/    const fullPages = .*?;/),
+        block(/    const fullOn = \(\) => \{[\s\S]*?\n    \};/),
+        block(/    function bcPress\(from\) \{[\s\S]*?\n    \}/),
+        block(/    function toFull\(\) \{[\s\S]*?\n    \}/),
+        'return bcPress;'
+    ].join('\n'))(...Object.values(context));
+    const frames = [];
+    for (const page of ['keeperHealth','keeperDpf','none']) {
+        now += 500;
+        press('stalk');
+        assert.strictEqual(full.page,page);
+        assert.strictEqual(cr.hosts.length,1);
+        if (page === 'none') { assert(!map.layers.widget); break; }
+        assert.strictEqual(map.want.page,page);
+        assert.strictEqual(typeof map.want.widget.keeperDraw,'function');
+        const pixels = Buffer.from(map.layers.widget.px);
+        assert(pixels.some(v=>v));
+        frames.push(pixels);
+    }
+    assert(!frames[0].equals(frames[1]),'battery and DPF must draw different cards');
+    map.close();
+    console.log('BC: battery, DPF, map only passed:',version);
+}
+
 function run(file) {
     const source = fs.readFileSync(file, 'utf8');
     assert([
@@ -44,16 +98,18 @@ function run(file) {
         '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
         '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
         '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
-        '71005f3770b148f4477e6eac41ff8f20619a26d5da49fc0dd7834f93d249ba24'
+        '71005f3770b148f4477e6eac41ff8f20619a26d5da49fc0dd7834f93d249ba24',
+        '7531eab671b0a423cf9c6ab8d1f529cb41193b4402d249e38c2c46c200b05e01'
     ].includes(createHash('sha256').update(source).digest('hex')));
     const version = require(path.resolve(path.dirname(file),'../package.json')).version;
     const patched = require('../components/cluster-light-keeper-helper/files/cluster-patch')
         .build('full_map.js',Buffer.from(source),version).toString();
     assert.throws(() => transform(patched));
-    assert.throws(() => transform(source.replace('glowCells(from, extra)', 'changed()')));
+    assert.throws(() => transform(source.replace('glowCells(from, extra', 'changed(')));
     const mod = { exports: {} };
     new Function('module', 'require', patched)(mod, createRequire(file));
     const m = mod.exports, stock = require(file);
+    if (m.TITLE_RECT) checkBc(file,version,m);
     const cr = new Renderer(true), fm = new m.FullMap({ cr });
     const layer = (name) => cr.layers.get(fm.layers[name].ref);
     const state = { unit: 'km/h', speed: 139.8, page: 'media', widgetKey: 'same',
@@ -67,11 +123,24 @@ function run(file) {
     assert.deepStrictEqual(cr.layers.get(stockFont), stock.speedFonts().fill);
     assert.strictEqual(layer('speednum').text, '140');
     const stockShade = Buffer.from(fm.layers.speedshade.px);
-    if (['0.10.4','0.10.5','0.10.6','0.10.7','0.11.0'].includes(version)) {
+    if (m.TITLE_RECT) {
+        const media = {page:'media',widget:{media:{title:'A long scrolling media title '.repeat(5)}},widgetKey:'scroll'};
+        for (const x of [-24,24,0]) {
+            update({x, y:16, speed:'compact'},Object.assign({m:x===24, cuts:{limit:true,edrive:false}},media));
+            assert.strictEqual(layer('title').x,m.TITLE_RECT.x+x);
+            assert.strictEqual(layer('title').y,m.TITLE_RECT.y+16);
+            assert(!m.keepOutOf(layer('title')));
+            assert.strictEqual(layer('speednum').text,'140');
+        }
+        update({}, {page:'none'});
+        assert(!fm.layers.title && !fm.titleRef);
+        update();
+    }
+    if (['0.10.4','0.10.5','0.10.6','0.10.7','0.11.0','0.12.0','0.12.1','0.13.0'].includes(version)) {
         // The 0.10.4 signs switch now includes eDRIVE. Reuse the same
         // renderer to catch a stale mask when the switch changes mid-drive.
         for (const signs of [true, false, true]) {
-            update({feather:128, speed:'compact', x:-24, y:16}, {signs});
+            update({feather:128, speed:'compact', x:-24, y:16}, {signs, cuts:signs});
             assert.deepStrictEqual(fm.geom.shape, stock.mapGeom(signs).shape);
             assert.strictEqual(lastHost().feather, 128);
             assert.strictEqual(layer('widget').x, stock.WIDGET_RECT.x - 24);

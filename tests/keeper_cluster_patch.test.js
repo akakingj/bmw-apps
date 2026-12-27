@@ -205,6 +205,16 @@ function run(release) {
         assert.strictEqual(check().phase, 'deploying');
         fs.unlinkSync(p.deployLock);
         assert.deepStrictEqual(expect('ready', changed).display.config, pref);
+        if (stock[0].includes('const TITLE_RECT') && !stock[0].includes('const g = this.geomOf;')) {
+            const helper = require.resolve('../components/cluster-light-keeper-helper/files/cluster-patch');
+            const previousMap = new Function('module','require',read(helper).toString() +
+                '\nreturn raw=>withHostFeedback(nightMap(transformMap(raw)));')(
+                    {exports:{}},require('module').createRequire(helper));
+            const oldMap = Buffer.from(previousMap(stock[0].toString()));
+            assert(!oldMap.equals(changed[0]));
+            install([oldMap, changed[1]]);
+            expect('ready', changed);
+        }
         // A 0.6.20 install keeps its original backup across an in-place upgrade.
         // Recreate the prior app and check it against the known deployed hash.
         if (pkg.version === '0.10.3') {
@@ -306,7 +316,7 @@ function run(release) {
         // partial install must not mix builds or restore the older originals.
         const from = pkg.version === '0.10.4' ? '0.10.3' : '0.10.4';
         const previous = path.join(path.dirname(release), 'robertn_waze_cluster@' + from);
-        if (['0.10.4','0.10.6','0.10.7','0.11.0'].includes(pkg.version) && fs.existsSync(previous)) {
+        if (['0.10.4','0.10.6','0.10.7','0.11.0','0.12.0','0.12.1','0.13.0'].includes(pkg.version) && fs.existsSync(previous)) {
             const old = names.map(name => read(path.join(previous, 'javascript', name)));
             const was = old.map((buf,i) => patch.build(names[i], buf, from));
             put(clusterPkg, get(path.join(previous,'package.json')));
