@@ -316,7 +316,7 @@ function run(release) {
         // partial install must not mix builds or restore the older originals.
         const from = pkg.version === '0.10.4' ? '0.10.3' : '0.10.4';
         const previous = path.join(path.dirname(release), 'robertn_waze_cluster@' + from);
-        if (['0.10.4','0.10.6','0.10.7','0.11.0','0.12.0','0.12.1','0.13.0'].includes(pkg.version) && fs.existsSync(previous)) {
+        if (pkg.version !== '0.10.5' && fs.existsSync(previous) && (pkg.version === '0.10.4' || stock[0].includes('const TITLE_RECT'))) {
             const old = names.map(name => read(path.join(previous, 'javascript', name)));
             const was = old.map((buf,i) => patch.build(names[i], buf, from));
             put(clusterPkg, get(path.join(previous,'package.json')));

@@ -63,5 +63,60 @@
     "full_map.js": "7531eab671b0a423cf9c6ab8d1f529cb41193b4402d249e38c2c46c200b05e01",
     "app.js": "43f87021c8e3bed2104f4ad6f483e06b1f95362387afbe777f1753de7417bacb",
     "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.13.1": {
+    "full_map.js": "7531eab671b0a423cf9c6ab8d1f529cb41193b4402d249e38c2c46c200b05e01",
+    "app.js": "43f87021c8e3bed2104f4ad6f483e06b1f95362387afbe777f1753de7417bacb",
+    "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.13.2": {
+    "full_map.js": "7531eab671b0a423cf9c6ab8d1f529cb41193b4402d249e38c2c46c200b05e01",
+    "app.js": "43f87021c8e3bed2104f4ad6f483e06b1f95362387afbe777f1753de7417bacb",
+    "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.14.0": {
+    "full_map.js": "35f6ab2b61dab0ccbc7fce63d2b516047aebcca95bac4f8f539c6b9270d07bf3",
+    "app.js": "8508dc99c0f1509d13f13db000a076187ec37343405b8d6138101f2a744839a8",
+    "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.14.1": {
+    "full_map.js": "2029dca1849b8b3cd78eec0fed8353969db0f46cc8d51dc8e1ec30ad2d4d3c81",
+    "app.js": "f026c1cf5704cd6e0de4d756ac9d3f7839319b2f8f5e361c72c7a15d1e3c3894",
+    "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.15.0": {
+    "full_map.js": "a5f318d13272676c7554933b91fa316d6105dafa4b39a015b53a836de8575167",
+    "app.js": "a3fec29745817e83a46d011131254ce52c33a8e4032b1327e3cc1daf2016d893",
+    "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.15.1": {
+    "full_map.js": "11f4953390a515b5147a2b163953355d3e53ad6abdcd289932b0304650d5ffc5",
+    "app.js": "0b2ede440b66e5af636bd0a21775e40776d15f2872c831a1eaff676f065f4b9c",
+    "hud_overlay.js": "d3a5ef78c507cf773cecde8b8926d208c27580405e1262f9c8f1c82d87fdd2eb"
+  },
+  "0.15.2": {
+    "full_map.js": "11f4953390a515b5147a2b163953355d3e53ad6abdcd289932b0304650d5ffc5",
+    "app.js": "ec159f10f80fa2baac348e671ff6e8193860b2d53fac5c8db3894bfb7b8baa7a",
+    "hud_overlay.js": "d075c804d1848093d1e3c7870dbe1f551b38b739f2d4835deddf4143eaf81ebb"
+  },
+  "0.15.3": {
+    "full_map.js": "c8514ab4f4bf081da0dbad5a163493b3c1405d18bdc8927429a570980f6f3788",
+    "app.js": "1f339b055c52c557ef99ed7feabe877d667a9df83a63fcf841841a39e63d7362",
+    "hud_overlay.js": "db435f70a6111cdb949c18cc20324e36fc0f5bbaecccd69f09a54faa4da67263"
+  },
+  "0.15.4": {
+    "full_map.js": "57ef86e6c8b1643a3bcd939faf59fd363fc0caaad8d5e170697b0d0fd85b2d58",
+    "app.js": "ca0b8e1215f5a2bdbcc36fc1483f9a0a6bfa42c5ec6a1f402c4fadbd8a79e9c2",
+    "hud_overlay.js": "db435f70a6111cdb949c18cc20324e36fc0f5bbaecccd69f09a54faa4da67263"
+  },
+  "0.15.5": {
+    "full_map.js": "57ef86e6c8b1643a3bcd939faf59fd363fc0caaad8d5e170697b0d0fd85b2d58",
+    "app.js": "ca0b8e1215f5a2bdbcc36fc1483f9a0a6bfa42c5ec6a1f402c4fadbd8a79e9c2",
+    "hud_overlay.js": "db435f70a6111cdb949c18cc20324e36fc0f5bbaecccd69f09a54faa4da67263"
+  },
+  "0.15.6": {
+    "full_map.js": "57ef86e6c8b1643a3bcd939faf59fd363fc0caaad8d5e170697b0d0fd85b2d58",
+    "app.js": "ca0b8e1215f5a2bdbcc36fc1483f9a0a6bfa42c5ec6a1f402c4fadbd8a79e9c2",
+    "hud_overlay.js": "db435f70a6111cdb949c18cc20324e36fc0f5bbaecccd69f09a54faa4da67263"
   }
 }

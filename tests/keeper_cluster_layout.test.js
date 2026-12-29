@@ -19,6 +19,7 @@ class Renderer extends EventEmitter {
         this.hosts = [];
         this.seq = 0;
     }
+    set(ref, values) { Object.assign(this.layers.get(ref), values); }
     connect() {}
     close() {}
     unhost() {}
@@ -61,7 +62,7 @@ function checkBc(file, version, m) {
         dest:{watch:noop,now:noop}, bcWatch:noop, tvSlot:noop, fuelWatch:noop,
         car:{data:()=>({speed:12})}, G:{isNum:Number.isFinite}, powerKw:noop, fullAlert:noop,
         keeperQuiet:off, camShows:off, diag:null, kind:()=> 'ice', hv:{installed:off},
-        mLogoShows:noop, assist:{state:noop}, mSetupOn:off, shapeOf:()=>({}), sketchShown:()=>({}),
+        mLook:off, t:s=>s, mView:off, callsYield:()=>true, fullSpeed:()=>12, mLogoShows:noop, assist:{state:noop}, mSetupOn:off, shapeOf:()=>({}), sketchShown:()=>({}),
         fullWidget:()=>({key:'empty',data:{}}), edgeOf:noop, peakNote:noop
     };
     context.more.checkControl = off;
@@ -81,6 +82,13 @@ function checkBc(file, version, m) {
         assert.strictEqual(cr.hosts.length,1);
         if (page === 'none') { assert(!map.layers.widget); break; }
         assert.strictEqual(map.want.page,page);
+        if (typeof map._reveal === 'function') {
+            if (page === 'keeperHealth') {
+                assert.strictEqual(cr.layers.get(map.layers.widget.ref).visible,false);
+                cr.emit('target','panel','shown');
+            }
+            assert(map.shown && cr.layers.get(map.layers.widget.ref).visible !== false);
+        }
         assert.strictEqual(typeof map.want.widget.keeperDraw,'function');
         const pixels = Buffer.from(map.layers.widget.px);
         assert(pixels.some(v=>v));
@@ -93,15 +101,9 @@ function checkBc(file, version, m) {
 
 function run(file) {
     const source = fs.readFileSync(file, 'utf8');
-    assert([
-        '053c8678e6d6e6dc3741b3174db38221ed2eb1322c69b281aed336e73adec782',
-        '5829597c7594524cfd98265b79d28001de01d37ac5a1eab953fcedff20b095c2',
-        '6f7cfd984f2e6de0b37b030a721e35eb93a2c037a3aaf797c86bfd753b173d29',
-        '67fd93ab981b80bbf2413d4532dd55124379ac4310a858d4c5f4b43101182515',
-        '71005f3770b148f4477e6eac41ff8f20619a26d5da49fc0dd7834f93d249ba24',
-        '7531eab671b0a423cf9c6ab8d1f529cb41193b4402d249e38c2c46c200b05e01'
-    ].includes(createHash('sha256').update(source).digest('hex')));
     const version = require(path.resolve(path.dirname(file),'../package.json')).version;
+    const releases = require('../components/cluster-light-keeper-helper/files/cluster-releases.json');
+    assert.strictEqual(createHash('sha256').update(source).digest('hex'), releases[version]['full_map.js']);
     const patched = require('../components/cluster-light-keeper-helper/files/cluster-patch')
         .build('full_map.js',Buffer.from(source),version).toString();
     assert.throws(() => transform(patched));
@@ -110,7 +112,7 @@ function run(file) {
     new Function('module', 'require', patched)(mod, createRequire(file));
     const m = mod.exports, stock = require(file);
     if (m.TITLE_RECT) checkBc(file,version,m);
-    const cr = new Renderer(true), fm = new m.FullMap({ cr });
+    const cr = new Renderer(true), fm = new m.FullMap({ cr, log:{info(){},warn(){}} });
     const layer = (name) => cr.layers.get(fm.layers[name].ref);
     const state = { unit: 'km/h', speed: 139.8, page: 'media', widgetKey: 'same',
         widget: { media: { title: 'Example' }, power: { torqueMax: 600, torque: 120, powerMax: 200, power: 40 } },
@@ -136,7 +138,7 @@ function run(file) {
         assert(!fm.layers.title && !fm.titleRef);
         update();
     }
-    if (['0.10.4','0.10.5','0.10.6','0.10.7','0.11.0','0.12.0','0.12.1','0.13.0'].includes(version)) {
+    if (version === '0.10.4' || version === '0.10.5' || m.TITLE_RECT) {
         // The 0.10.4 signs switch now includes eDRIVE. Reuse the same
         // renderer to catch a stale mask when the switch changes mid-drive.
         for (const signs of [true, false, true]) {

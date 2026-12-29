@@ -52,8 +52,10 @@ function transformApp(text) {
     const mapOptions = text.includes('shapeOf(settings), sketchShown(settings)')
         ? 'widgetKey: JSON.stringify(wd.key),' : 'edge: edgeOf(settings), bites:';
     text = once(text, mapOptions, 'keeperLayout: keeperExtras && keeperExtras.layout(), ' + mapOptions);
-    return once(text, "rpm: screenShown || has('rpm') || power || guess || auto,",
-        "rpm: screenShown || has('rpm') || power || guess || auto || fullPage('keeperHealth') || fullPage('keeperDpf'),");
+    // Keep the host's warm-up / turbo subscriptions intact.
+    const rpm = text.match(/rpm: screenShown \|\| has\('rpm'(?:, '(?:warm|turbo)')?\) \|\| power \|\| guess \|\| auto,/);
+    if (!rpm) throw new Error('Unrecognized RPM subscription');
+    return once(text, rpm[0], rpm[0].slice(0, -1) + " || fullPage('keeperHealth') || fullPage('keeperDpf'),");
 }
 
 // Recognize exact pre-alert, alert and 0.6.23 builds for in-place upgrades.
@@ -130,7 +132,9 @@ function nightMap(text) {
     // Keep an unmodified frame for redraw, so normal widgets and the original
     // host return on the next update. Never create an opaque panel layer.
     text = once(text, '        const w = this.want;', '        let w = this.want;');
-    text = once(text, "        if (this.hosted !== (cam ? 'cam' : 'map')) {", [
+    const away = text.includes("} else if (this.hosted !== (cam ? 'cam' : 'map')) {");
+    const start = away ? '        if (away) {' : "        if (this.hosted !== (cam ? 'cam' : 'map')) {";
+    text = once(text, start, [
         "        const quiet = w.keeperNight === true && !w.cam && !w.alert && !w.checkControl && !this.cr.quarantine;",
         "        const hostMode = cam ? 'cam' : quiet && this.cr.ready && this.cr.hostHide && this.cr.hostLayers ? 'night' : 'map';",
         "        if (this.keeperQuiet !== quiet) {",
@@ -139,8 +143,9 @@ function nightMap(text) {
         "        }",
         "        if (quiet) w = Object.assign({}, w, {page:'none', widget:null, song:null, oil:null, coolant:null,",
         "            soc:null, grid:false, sketch:null, dest:null});",
-        "        if (this.hosted !== hostMode) {"
+        away ? start : "        if (this.hosted !== hostMode) {"
     ].join('\n'));
+    if (away) text = once(text, "} else if (this.hosted !== (cam ? 'cam' : 'map')) {", "} else if (this.hosted !== hostMode) {");
     text = once(text, "this.hosted = cam ? 'cam' : 'map';", "this.hosted = hostMode;");
     return once(text, "this.geom.src, this.geom.shape));",
         "this.geom.src, this.geom.shape, hostMode === 'night' ? {shown:false,hide:true} : {}));");
@@ -174,7 +179,11 @@ function withNightFeedback(text) {
 // renderer's host event confirms that the producer has been hidden. Never
 // cover the panel or hide a different client's graphics to force a result.
 function withHostFeedback(text) {
-    text = once(text, "        this.cr.on('ready', () => this._draw());", [
+    // Preserve the host's own lock handling and delayed reveal after reconnect.
+    const legacy = "        this.cr.on('ready', () => this._draw());";
+    const ready = "        this.cr.on('ready', () => {";
+    const simple = text.includes(legacy);
+    text = once(text, simple ? legacy : ready, [
         "        this.cr.on('host', (target, ev) => {",
         "            if (target === 'map') this.keeperMapHidden = this.hosted === 'night' &&",
         "                ev.into === 'panel' && (ev.shown === 0 || ev.shown === false);",
@@ -186,8 +195,7 @@ function withHostFeedback(text) {
         "        this.cr.on('ready', () => {",
         '            if (this.keeperHideRefused) this.hosted = null;',
         '            this.keeperHideRefused = false;',
-        '            this._draw();',
-        '        });'
+        simple ? '            this._draw();\n        });' : ''
     ].join('\n'));
     // Restore the ordinary host after a refusal instead of caching an
     // imaginary hidden host until the end of the session.

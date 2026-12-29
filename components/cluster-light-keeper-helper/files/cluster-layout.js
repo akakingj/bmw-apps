@@ -69,8 +69,10 @@ function transform(sourceText) {
     }
 
     const begin = source.indexOf('let digitWidth = null;');
-    const scaled = source.includes('const g = this.geomOf;');
-    const end = source.indexOf(scaled ? "/* The assistance's symbols" : '/* The steering wheel symbol', begin);
+    const cached = source.includes('const g = this.geomOf;');
+    // 0.15.1 kept the geometry cache and M fonts but removed widget scaling.
+    const scaled = source.includes('smaller(WIDGET_RECT, small)');
+    const end = source.indexOf(cached ? "/* The assistance's symbols" : '/* The steering wheel symbol', begin);
     if (begin < 0 || end <= begin || source.includes('function keeperUpdate(')) {
         throw new Error('Unrecognised or patched full_map.js');
     }
@@ -81,7 +83,7 @@ function transform(sourceText) {
     once('cv.text(c.ch, x + SPEED_PAD', 'atlasDigit(cv, c.ch, x + SPEED_PAD');
     once('outlined(cv, ch, NUM_RIGHT', 'canvasDigit(cv, ch, NUM_RIGHT');
     once('function speedDark(n)', "function speedDark(n, style = 'standard')");
-    if (scaled) {
+    if (cached) {
         once('MLOOK.NUM_RIGHT - n * digitW(new Canvas(1, 1))',
             'MLOOK.NUM_RIGHT - n * keeperStyles[this.keeperStyle].digitW(new Canvas(1, 1))');
         once('outlined(cv, ch, MLOOK.NUM_RIGHT', 'canvasDigit(cv, ch, MLOOK.NUM_RIGHT');
@@ -95,8 +97,8 @@ function transform(sourceText) {
     once('class FullMap {', keeperMove.toString() + '\n' + keeperUpdate.toString() + '\nclass FullMap {');
     // 0.13 caches geometry. Do not append the blend width to the same key
     // each frame or mutate the previous host before its key is compared.
-    const geom = scaled ? 'const g = this.geomOf;' : 'const g = mapGeom(w.signs, w.edge, w.bites);';
-    once(geom, (scaled ? 'const g = Object.assign({}, this.geomOf);' : geom) + '\n        keeperUpdate(this, w, g);');
+    const geom = cached ? 'const g = this.geomOf;' : 'const g = mapGeom(w.signs, w.edge, w.bites);';
+    once(geom, (cached ? 'const g = Object.assign({}, this.geomOf);' : geom) + '\n        keeperUpdate(this, w, g);');
     once('smooth(MAP_FEATHER, -roundBox', 'smooth(g.feather || MAP_FEATHER, -roundBox');
     once('S.bite_feather || MAP_FEATHER', 'S.bite_feather || g.feather || MAP_FEATHER');
     once("target: 'map', feather: MAP_FEATHER", "target: 'map', feather: this.geom.feather");
