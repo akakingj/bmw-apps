@@ -298,7 +298,7 @@ function keeperPackage(p) {
 // Only create a new, empty app-owned directory under the protected helper.
 // Never adopt existing paths or open files inside the directory as root.
 function ensurePhoneDirectory(p, pkg) {
-    if (!pkg || !['0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version) || !Number.isInteger(pkg.uid) ||
+    if (!pkg || !['0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version) || !Number.isInteger(pkg.uid) ||
         pkg.uid < 12203 || pkg.uid > 12450 || inspect(p.deployLock)) return false;
     const root = requireReal(p.tool, 'isDirectory');
     if (root.uid !== 0 || (root.mode & 0o022)) return false;
@@ -354,7 +354,7 @@ function stageDpfPreferences(p, pkg) {
     }
     // The helper normally updates first, so prepare the handoff while
     // 0.7.3 is still installed. The app acknowledges it in its own settings.
-    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version)) return retire();
+    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version)) return retire();
     const local = displaySettings(p);
     if (local && local.value.dpfPreferences && local.value.dpfPreferences.imported === true) return retire();
     const registry = path.join(path.dirname(p.registry), 'dpf_monitor.json');
@@ -383,6 +383,54 @@ function stageDpfPreferences(p, pkg) {
     record(p, file, {schema: 1, uid: pkg.uid, settings}, 0o440, pkg.uid);
 }
 
+
+// PrivateNetwork stays enabled on the display service. Only the existing
+// online service can fulfill a pending request, once per installed version.
+// Its worker drops privileges before any networking; only three digests cross
+// back. No private report credentials, car identifier or installed files sent.
+const receipt = p => path.join(p.tool,'cluster-release.json');
+function validHashes(h) {
+    return h && Object.keys(h).length === 3 && ['app.js','full_map.js','hud_overlay.js'].every(k =>
+        typeof h[k] === 'string' && /^[a-f0-9]{64}$/.test(h[k]));
+}
+function verifiedRelease(p,version) {
+    const saved = json(receipt(p),true);
+    if (!saved) return null;
+    if (saved.st.nlink !== 1 || (process.platform !== 'win32' && (saved.st.uid !== 0 || (saved.st.mode & 0o077))))
+        throw Error('Invalid release receipt');
+    const v = saved.value;
+    if (v.version !== version) return null;
+    if (!v.failed && !validHashes(v.hashes)) throw Error('Invalid release fingerprints');
+    return v;
+}
+function verifyPending(p, pkg, group, worker) {
+    const tool = requireReal(p.tool,'isDirectory');
+    if ((process.platform !== 'win32' && (tool.uid !== 0 || tool.mode & 0o022)) || inspect(p.deployLock)) return;
+    const pending = json(p.status,true);
+    if (!pending || (process.platform !== 'win32' && pending.st.uid !== 0)) return;
+    const {version,display} = pending.value;
+    if (!display || display.reason !== 'verify' || !require('./cluster-patch').candidate(version) ||
+        verifiedRelease(p,version)) return;
+    const applicable = () => {
+        if (inspect(p.deployLock)) return false;
+        const t = target(p), settings = displaySettings(p), k = keeperPackage(p);
+        return t && t.version === version && k && k.uid === pkg.uid && k.version === pkg.version &&
+            settings && settings.value.keeperExtras && settings.value.keeperExtras.enabled === true;
+    };
+    if (!applicable()) return;
+    let entry = {version,failed:true};
+    try {
+        const runWorker = worker || cp.execFileSync;
+        const answer = runWorker(process.execPath,[path.join(__dirname,'cluster-verify.js'),version,String(pkg.uid),String(group)],
+            {maxBuffer:2048,timeout:30000,killSignal:'SIGKILL',encoding:'utf8',stdio:['ignore','pipe','ignore'],env:{}});
+        const hashes = JSON.parse(answer);
+        if (validHashes(hashes)) entry = {version,hashes};
+    } catch (e) {
+        if (e.status === 2) return; // no Internet lease; no request was made
+    }
+    if (applicable() && !verifiedRelease(p,version)) record(p,receipt(p),entry,0o600);
+}
+
 function displayCheck(p, t, stable) {
     try {
         const settings = displaySettings(p);
@@ -395,11 +443,26 @@ function displayCheck(p, t, stable) {
         const report = phase => ({ phase, config, night });
         const unsupported = reason => ({ phase: 'unsupported', reason, config });
         const patch = require('./cluster-patch');
-        const pinned = patch.hashesFor(t.version);
+        const future = patch.candidate(t.version);
+        const receiptData = future && verifiedRelease(p,t.version);
+        if (!wanted && receiptData && receiptData.failed && stable()) {
+            fs.unlinkSync(receipt(p));
+            return report('off');
+        }
+        const dynamic = receiptData && receiptData.hashes;
+        const pinned = patch.hashesFor(t.version) || dynamic;
+        function unmatched() {
+            if (future && !wanted) return report('off');
+            if (!future || !config.enabled) return unsupported('version');
+            return unsupported(receiptData && receiptData.failed ? 'offline' : 'verify');
+        }
         const folder = path.dirname(t.gongSource);
         const readHud = () => fileSnapshot(path.join(folder, 'hud_overlay.js'), 160 * 1024, true);
         const hud = readHud();
         if (!hud) return unsupported('missing');
+        if (future && process.platform !== 'win32' &&
+            (hud.st.nlink !== 1 || (hud.st.mode & 0o7002) || ![0,12201,t.uid].includes(hud.st.uid)))
+            return unsupported('permissions');
         const fingerprints = {'hud_overlay.js': patch.hash(hud.raw)};
         const zip = require('zlib');
         const sources = [];
@@ -412,24 +475,31 @@ function displayCheck(p, t, stable) {
             if (process.platform !== 'win32' &&
                 ((current.st.mode & 0o7002) || ![0, 12201, t.uid].includes(current.st.uid))) return unsupported('permissions');
             const digest = patch.hash(current.raw);
-            const stock = patch.knownOriginal(name, digest);
+            const stock = patch.knownOriginal(name, digest) || !!(dynamic && digest === dynamic[name]);
             if (pinned && stock && digest !== pinned[name]) return unsupported('files');
             const backup = path.join(p.tool, 'original-' + name + '.json');
             const saved = stock ? null : json(backup, true);
             if (saved && process.platform !== 'win32' && saved.st.uid !== 0) return report('error');
-            if (!stock && !saved) return unsupported(pinned ? 'files' : 'version');
+            if (!stock && !saved) return pinned ? unsupported('files') : unmatched();
             const original = stock ? current.raw : zip.gunzipSync(Buffer.from(saved.value.gzip, 'base64'));
             fingerprints[name] = stock ? digest : patch.hash(original);
             if (!stock && pinned && fingerprints[name] !== pinned[name]) return unsupported('backup');
             sources.push({name, file, read, current, backup, original, stock});
         }
         const verified = patch.resolveVersion(t.version, fingerprints);
-        if (!verified) return unsupported(pinned ? 'files' : 'version');
+        let adapted;
+        if (dynamic) {
+            if (!Object.keys(dynamic).every(k=>dynamic[k] === fingerprints[k])) return unsupported('files');
+            const files = {'hud_overlay.js':hud.raw};
+            sources.forEach(s=>{files[s.name]=s.original;});
+            try { adapted = patch.adapt(files,dynamic); }
+            catch (_) { return unsupported('interface'); }
+        } else if (!verified) return pinned ? unsupported('files') : unmatched();
         for (const {name, file, read, current, backup, original, stock} of sources) {
             if (stock && !wanted) continue;
-            const patched = patch.build(name, original, verified);
+            const patched = adapted ? adapted[name] : patch.build(name, original, verified);
             const upgrade = !stock && !current.raw.equals(patched);
-            if (upgrade && !patch.isPrevious(name, original, current.raw)) return unsupported('files');
+            if (upgrade && (adapted || !patch.isPrevious(name, original, current.raw))) return unsupported('files');
             if (upgrade || stock === wanted) plan.push({file, read, current, backup, original,
                 next: wanted ? patched : original});
         }
@@ -443,7 +513,13 @@ function displayCheck(p, t, stable) {
         for (const item of plan) {
             if (!replaceFile(p, t.uid, item.file, item.current, item.next, safe, item.read)) return report('retry');
         }
-        return report(wanted ? 'ready' : 'off');
+        const result = report(wanted ? 'ready' : 'off');
+        if (adapted && wanted) {
+            result.adapted = true;
+            result.layout = adapted.layout;
+            result.alerts = adapted.alerts;
+        }
+        return result;
     } catch (e) {
         console.error('Cluster Light Keeper: display check failed: ' + (e.code || e.message));
         return { phase:'error' };
@@ -543,7 +619,7 @@ function run(p, ops) {
             catch (_) { console.error('THE 7: phone pairing directory unavailable'); }
             try { stageDpfPreferences(p, pkg); }
             catch (_) { console.error('THE 7: DPF preference import unavailable'); }
-            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version)) {
+            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version)) {
                 try {
                     const history = require('./network-history');
                     const file = path.join(p.tool,'network-history.json');
@@ -552,14 +628,14 @@ function run(p, ops) {
                     if (next) record(p,file,{rows:next},0o644);
                 } catch (_) { console.error('ConnectedDrive history unavailable'); }
             }
-            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version)) {
+            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version)) {
                 try {
                     const file=path.join(p.tool,'app-history.json');
                     const old=json(file,true);
                     const slots=[], now=Math.floor(Date.now()/1000);
                     const next=require('./app-logs').collect(p.oap,old && old.value,now,slots);
                     if (!inspect(p.deployLock)) record(p,file,next,0o440,pkg.uid);
-                    if (['0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version) && !inspect(p.deployLock)) {
+                    if (['0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version) && !inspect(p.deployLock)) {
                         let inventory;
                         try {
                             const sourceFile=path.join(p.tool,'log-sources.json');
@@ -567,7 +643,7 @@ function run(p, ops) {
                             inventory=require('./source-inventory').discover(p.oap,slots,now,saved && saved.value);
                             if (!inspect(p.deployLock)) record(p,sourceFile,inventory,0o440,pkg.uid);
                         } catch (_) { console.error('Log source discovery unavailable'); }
-                        if (['0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version) && !inspect(p.deployLock)) {
+                        if (['0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version) && !inspect(p.deployLock)) {
                             try {
                                 const file=path.join(p.tool,'system-history.json');
                                 const saved=json(file,true);
@@ -578,11 +654,11 @@ function run(p, ops) {
                     }
                 } catch (_) { console.error('Application log collection unavailable'); }
             }
-            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13']); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13']); }
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14']); }
             catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     const ambient=ambientCheck(p);
@@ -663,4 +739,4 @@ if(require.main===module){
         if(s.gongPatched)console.log('Patched the Cluster Functions gong request for '+s.version);
     }catch(e){console.error('Cluster Light Keeper: '+e.message);process.exitCode=1;}
 }
-module.exports={locations,keeperPackage,run,learn,profileSupported,replaceSetting,replaceGong,stageDpfPreferences,ensurePhoneDirectory};
+module.exports={locations,verifyPending,keeperPackage,run,learn,profileSupported,replaceSetting,replaceGong,stageDpfPreferences,ensurePhoneDirectory};

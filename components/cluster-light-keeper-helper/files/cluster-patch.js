@@ -28,7 +28,13 @@ function once(text, anchor, next) {
     return text.replace(anchor, () => next);
 }
 
-function transformApp(text) {
+function addLayout(text) {
+    const mapOptions = text.includes('shapeOf(settings), sketchShown(settings)')
+        ? 'widgetKey: JSON.stringify(wd.key),' : 'edge: edgeOf(settings), bites:';
+    return once(text, mapOptions, 'keeperLayout: keeperExtras && keeperExtras.layout(), ' + mapOptions);
+}
+
+function transformApp(text, basic) {
     const start = "    const car = new Car(Object.assign({}, bg, { log }),";
     text = once(text, start, [
         "    let keeperExtras = null;",
@@ -49,9 +55,7 @@ function transformApp(text) {
         "            !!ctl.renderStatus && ctl.renderStatus.state === 'showing' && !car.data().demo);",
         "        const wd = extra || fullWidget(full.alert ? 'tyres' : full.page, real);"
     ].join('\n'));
-    const mapOptions = text.includes('shapeOf(settings), sketchShown(settings)')
-        ? 'widgetKey: JSON.stringify(wd.key),' : 'edge: edgeOf(settings), bites:';
-    text = once(text, mapOptions, 'keeperLayout: keeperExtras && keeperExtras.layout(), ' + mapOptions);
+    if (!basic) text = addLayout(text);
     // Keep the host's warm-up / turbo subscriptions intact.
     const rpm = text.match(/rpm: screenShown \|\| has\('rpm'(?:, '(?:warm|turbo)')?\) \|\| power \|\| guess \|\| auto,/);
     if (!rpm) throw new Error('Unrecognized RPM subscription');
@@ -96,10 +100,7 @@ function withRegen(text) {
 }
 
 function transformMap(text) {
-    const anchor = "    else if (page === 'power') drawPower(cv, d.power || {});";
-    return once(layout.transform(text), anchor,
-        "    else if ((page === 'keeperHealth' || page === 'keeperDpf') && typeof d.keeperDraw === 'function') d.keeperDraw(cv);\n" + anchor) +
-        '\nmodule.exports.keeperCards = true;\n';
+    return cardMap(layout.transform(text));
 }
 
 // Preserve the exact 0.6.21/22 transformations above for verified in-place
@@ -223,7 +224,73 @@ function build(name, original, version) {
     const text = original.toString('utf8');
     const next = name === 'app.js' ? withNightFeedback(nightApp(withRegen(transformApp(text)))) :
         moveTitle(withHostFeedback(nightMap(transformMap(text))));
-    new vm.Script(next, { filename: name });
-    return Buffer.from(next, 'utf8');
+    return compile(name, next);
 }
-module.exports = { hashesFor, hash, build, isPrevious, displayFiles, resolveVersion, knownOriginal };
+
+// Keep the trusted release identity separate from interface compatibility.
+// Only stable 0.x releases newer than our last fixture may take this path.
+function candidate(version) {
+    if (!/^0\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})$/.test(version)) return false;
+    const [,minor,fix] = version.split('.').map(Number);
+    return Object.keys(releases).every(v => {
+        const [a,b,c] = v.split('.').map(Number);
+        return a === 0 && (minor > b || minor === b && fix > c);
+    });
+}
+function compile(name, text) {
+    new vm.Script(text, { filename: name });
+    return Buffer.from(text, 'utf8');
+}
+function cardMap(source) {
+    const anchor = "    else if (page === 'power') drawPower(cv, d.power || {});";
+    return once(source, anchor,
+        "    else if ((page === 'keeperHealth' || page === 'keeperDpf') && typeof d.keeperDraw === 'function') d.keeperDraw(cv);\n" + anchor) +
+        '\nmodule.exports.keeperCards = true;\n';
+}
+
+// Parse only. No require/eval of installed code in the privileged helper.
+// Optional styling and HUD changes must not take down independent BC pages.
+function adapt(files, hashes) {
+    for (const name of displayFiles.concat('hud_overlay.js')) {
+        const bytes = files[name];
+        if (!Buffer.isBuffer(bytes) || hash(bytes) !== hashes[name] ||
+            !bytes.equals(Buffer.from(bytes.toString('utf8')))) throw Error('Release mismatch');
+    }
+    const app = files['app.js'].toString(), map = files['full_map.js'].toString();
+    const hud = files['hud_overlay.js'].toString();
+    const has = (src, list) => list.every(item => src.includes(item));
+    if (!has(app, ['function bcPress(from)', 'const pages = fullPages()', 'function toFull()',
+        "page: full.page, pages, alert: full.alert, widget: wd.data", 'const fullPage = (p) =>',
+        'const diag = new Diag(', 'const more = new MoreData(', 'const camShows =', 'call.busy()',
+        'ctl.clusterOn()', 'car.data()', 'more.left()', 'widgetKey: JSON.stringify(wd.key)']) ||
+        !has(map, ['function drawWidget(cv, page, data, alert)', 'const d = data || {};',
+        'if (alert) drawTyres(', 'class FullMap {', "this._paced('widget', WIDGET_HZ,",
+        'const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 }', 'FullMap,']) ||
+        /keeperExtras|keeperCards|keeperDraw|keeperUpdate/.test(app + map)) throw Error('Display interface changed');
+    compile('hud_overlay.js',hud);
+    let next = transformApp(app, true);
+    let alerts = false;
+    if (has(hud, ['_layer(name, rect, draw, key, where)', '_drop(name) {','_draw() {',
+        'function dataRect(map, arrowSize)', 'function drawData(cv, x, y, w, items',
+        'this.panelItems', 'this.goWant', 'this.panelOnPanel','this.panelAlone',
+        'dataRect,', 'drawData,']) &&
+        has(app,['const panelOn =', 'const hudOk =','const given =','more.checkControl()', 'const hud = new HudOverlay('])) {
+        try {
+            const withAlerts = withRegen(next);
+            compile('app.js',withAlerts);
+            next = withAlerts;
+            alerts = true;
+        } catch (_) { /* incompatible alert hook: do not touch the HUD */ }
+    }
+    const output = (a,m,layout) => ({
+        'app.js': compile('app.js',a), 'full_map.js': compile('full_map.js',m), layout, alerts
+    });
+    try {
+        const styled = addLayout(next);
+        return output(withNightFeedback(nightApp(styled)),moveTitle(withHostFeedback(nightMap(transformMap(map)))),true);
+    } catch (_) {
+        // Only add the two pages, preserving the host's own map and fonts.
+        return output(next,cardMap(map),false);
+    }
+}
+module.exports = { candidate, adapt, hashesFor, hash, build, isPrevious, displayFiles, resolveVersion, knownOriginal };

@@ -117,7 +117,7 @@ def check_cluster(app, helper_path, helper):
         raise ValueError("THE 7 and its background check must ship together")
     folder = Path(ROOT, STORE_TOOLS[helper["id"]], "files")
     with tarfile.open(helper_path, "r:gz") as package:
-        for name in ("keeper.js", "cluster-patch.js", "cluster-layout.js", "cluster-releases.json"):
+        for name in ("keeper.js", "cluster-patch.js", "cluster-layout.js", "cluster-releases.json", "cluster-verify.js", "send-reports.js"):
             if package.extractfile("files/" + name).read() != (folder / name).read_bytes():
                 raise ValueError(f"Rebuild THE 7 background check: stale {name}")
     version, files = current_cluster()

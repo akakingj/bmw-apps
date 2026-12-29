@@ -180,6 +180,10 @@ assert.strictEqual(ui.writes.length, 7);
 ui.status.display = {phase:'ready', config:ui.writes[6]};
 ui.refresh();
 assert(ui.shows('Ready') && ui.shows('HUD') && !ui.shows('Version not supported'));
+ui.status.display = {phase:'ready',config:ui.writes[6],adapted:true,layout:false,alerts:false};
+ui.refresh();
+assert(ui.shows('Stock layout, no alerts'));
+ui.status.display = {phase:'ready',config:ui.writes[6]};
 ui.press('regen:false');
 assert(!ui.shows('Regeneration active'));
 assert.deepStrictEqual(ui.writes[7], Object.assign({}, ui.writes[6], {regen:false}));
@@ -187,7 +191,7 @@ ui.press('FIELD:enabled');
 ui.status.display.phase = 'unsupported';
 ui.status.version = '0.9.999';
 for (const [reason, label] of [['version', 'not supported'], ['files', 'Files do not match'],
-    ['missing', 'Files missing'], ['backup', 'Backup mismatch'], ['permissions', 'File access blocked'],
+    ['missing', 'Files missing'], ['backup', 'Backup mismatch'], ['verify','Verifying release'], ['interface','Display changed'], ['offline','Verification failed'], ['permissions', 'File access blocked'],
     [undefined, 'Check required']]) {
     ui.status.display.reason = reason;
     ui.refresh();

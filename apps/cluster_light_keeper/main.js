@@ -66,6 +66,9 @@ function displayState(status, cfg) {
     const matches = d.config && FIELDS.every(([field]) => d.config[field] === cfg[field]);
     if (d.phase === 'unsupported') {
         switch (d.reason) {
+        case 'verify': return ['Verifying release', T.dim, 'Keep the Store online. Allow about 5 minutes.'];
+        case 'offline': return ['Verification failed', T.amber, 'Go online. Switch off, wait for Off, then on.'];
+        case 'interface': return ['Display changed', T.amber, 'This build needs a THE 7 update.'];
         case 'version': return ['Version not supported', T.amber, 'Check the Store for updates to THE 7.'];
         case 'missing': return ['Files missing', T.amber, 'Reinstall Cluster Functions from the Store.'];
         case 'permissions': return ['File access blocked', T.amber, 'Check the Cluster Functions installation.'];
@@ -81,8 +84,13 @@ function displayState(status, cfg) {
         return ['Off', T.dim, 'Turn on to apply your display settings.'];
     if (!cfg.enabled && (!d.phase || d.phase === 'off'))
         return ['Off', T.dim, 'Turn on to apply your display settings.'];
-    if (cfg.enabled && d.phase === 'ready' && matches)
+    if (cfg.enabled && d.phase === 'ready' && matches) {
+        if (d.adapted && (!d.layout || (!d.alerts && cfg.regen))) {
+            const note = d.layout ? 'No alerts' : d.alerts || !cfg.regen ? 'Stock layout' : 'Stock layout, no alerts';
+            return ['Ready: ' + note, T.amber, 'Restart Cluster Functions to load the pages.'];
+        }
         return ['Ready', T.green, 'Restart Cluster Functions to load changes.'];
+    }
     return ['Waiting for the next check', T.amber, 'The check can take up to 40 seconds.'];
 }
 

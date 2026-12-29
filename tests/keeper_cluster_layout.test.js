@@ -44,9 +44,9 @@ class Renderer extends EventEmitter {
 // Run the donor's actual button handler and widget dispatch with no car,
 // transport or diagnostic session. Check the real pixel buffer, not just
 // the settings flags or the list of registered page names.
-function checkBc(file, version, m) {
+function checkBc(file, version, m, fallback) {
     const patch = require('../components/cluster-light-keeper-helper/files/cluster-patch');
-    const app = patch.build('app.js',fs.readFileSync(path.join(path.dirname(file),'app.js')),version).toString();
+    const app = fallback || patch.build('app.js',fs.readFileSync(path.join(path.dirname(file),'app.js')),version).toString();
     const cfg = {enabled:true,health:true,dpf:true,feather:128,speed:'compact',x:-24,y:16};
     const keeperExtras = require('../components/cluster-light-keeper-helper/files/cluster-cards').create({
         settings:()=>cfg,readNight:()=>0
@@ -112,6 +112,22 @@ function run(file) {
     new Function('module', 'require', patched)(mod, createRequire(file));
     const m = mod.exports, stock = require(file);
     if (m.TITLE_RECT) checkBc(file,version,m);
+    if (version === '0.15.6') {
+        // Styling and HUD API drift: render the real BC cards with stock styling.
+        const patch = require('../components/cluster-light-keeper-helper/files/cluster-patch');
+        const files = {}, hashes = {};
+        for (const n of Object.keys(releases[version])) {
+            const raw = fs.readFileSync(path.join(path.dirname(file),n),'utf8');
+            files[n] = Buffer.from(raw.replace('let digitWidth = null;', 'let digitWidth=null;')
+                .replace('_layer(name, rect, draw, key, where)', '_layer(name,rect,draw,key,where)'));
+            hashes[n] = patch.hash(files[n]);
+        }
+        const basic = patch.adapt(files,hashes);
+        assert(!basic.layout && !basic.alerts);
+        const other = {exports:{}};
+        new Function('module','require',basic['full_map.js'].toString())(other,createRequire(file));
+        checkBc(file, 'stock fallback', other.exports, basic['app.js'].toString());
+    }
     const cr = new Renderer(true), fm = new m.FullMap({ cr, log:{info(){},warn(){}} });
     const layer = (name) => cr.layers.get(fm.layers[name].ref);
     const state = { unit: 'km/h', speed: 139.8, page: 'media', widgetKey: 'same',

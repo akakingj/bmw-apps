@@ -66,7 +66,10 @@ function displayCheck(root) {
     if (!d || typeof snapshot.version!=='string' || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(snapshot.version)) return null;
     const check={version:snapshot.version, phase:choice(d.phase,['off','ready','unsupported','error','retry'])};
     if (check.phase==='unsupported')
-        check.reason=choice(d.reason,['version','missing','files','backup','permissions']);
+        check.reason=choice(d.reason,['version','missing','files','backup','permissions','verify','offline','interface']);
+    if (d.adapted === true) {
+        check.adapted=true; check.layout=d.layout===true; check.alerts=d.alerts===true;
+    }
     for (const k of ['enabled','health','dpf','regen']) {
         if (d.config && typeof d.config[k]==='boolean') check[k]=d.config[k];
     }
@@ -151,7 +154,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
     if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.13',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.14',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
@@ -393,4 +396,4 @@ async function deliver(dir,auto,root) {
 }
 const upload=dir=>deliver(dir,false,ROOT);
 const automatic=dir=>deliver(dir,true,ROOT);
-module.exports={save,payload,upload,automatic,setAutomatic,reportStatus,hasCredential,pairingLink,installPhoneToken};
+module.exports={uplink,save,payload,upload,automatic,setAutomatic,reportStatus,hasCredential,pairingLink,installPhoneToken};

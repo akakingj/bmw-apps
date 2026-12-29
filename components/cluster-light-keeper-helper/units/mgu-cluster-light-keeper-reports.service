@@ -1,5 +1,5 @@
 [Unit]
-Description=Send paired THE 7 reports as the installed app
+Description=Verify pending Cluster Functions installs and send paired THE 7 reports
 ConditionPathIsDirectory=/var/opt/mgu-cluster-light-keeper/current
 ConditionPathExists=/var/opt/mgu-cluster-light-keeper/app-history.json
 ConditionPathExists=!/var/opt/mgu-deploy/lock
@@ -7,7 +7,7 @@ ConditionPathExists=!/var/opt/mgu-deploy/lock
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/send-reports.js
-TimeoutStartSec=50s
+TimeoutStartSec=85s
 Nice=12
 IOSchedulingClass=idle
 UMask=0077

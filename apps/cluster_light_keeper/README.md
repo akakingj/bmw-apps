@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.13** restores Battery and DPF pages and DPF alerts through Cluster Functions 0.15.6. It supports the new fullscreen map startup, widget positioning and green-light gong format. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.14** adapts the Battery and DPF pages to compatible Cluster Functions updates. It can keep both pages even when the map styling or alert interface changes. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -90,7 +90,7 @@ Open **Diagnostic reports**. The page shows how many slots have readable log fil
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.13. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.14. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -174,7 +174,11 @@ Update the app and background check together. Restart iDrive and allow about 40 
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7, 0.11.0, 0.12.0, 0.12.1, 0.13.0–0.13.2, 0.14.0–0.14.1 and 0.15.0–0.15.6. Stable releases after 0.11.0 can reuse any one of these exact file sets. Mixed sets, unknown changes and prereleases are skipped. Existing settings are retained. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7, 0.11.0, 0.12.0, 0.12.1, 0.13.0–0.13.2, 0.14.0–0.14.1, 0.15.0–0.15.6 and 0.16.0. Stable releases after 0.11.0 can reuse any one of these exact file sets. Existing settings are retained. The camera and POC checks are independent.
+
+With Cluster display enabled, a newer stable 0.x install with changed files shows **Verifying release**. Leave iDrive online for about five minutes. The existing background service fetches the exact installed public tag from TheoneLT83/Cluster-apps and checks the package digest and all three local files. It does not search for updates, use the private reports token or upload files. Only the fingerprints are cached. No network is needed for a known set or after successful verification. If verification fails, reconnect, switch Cluster display off, wait for **Off**, then switch it on again.
+
+THE 7 checks the BC page, renderer and HUD interfaces separately. If optional hooks change, **Ready: Stock layout** or **Ready: No alerts** indicates which features are unavailable. A breaking page change shows **Display changed** and requires a THE 7 update. Mixed or modified files, prereleases and unknown major versions are not adapted. Turn Cluster display off and wait for **Off** to restore the verified original files.
 
 **On** is your saved preference. **Ready** confirms that the background check applied it. The Cluster display row shows the detected Cluster Functions version. If it says **Version not supported**, check the Store for updates to THE 7. File, permission and backup problems are reported separately; the helper will not overwrite unrecognized files.
 
@@ -190,7 +194,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.13**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.14**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

@@ -335,6 +335,86 @@ function run(release) {
             choose({enabled:false});
             expect('off', stock);
         }
+        // Simulate an installation with no knowledge of this or any later
+        // release. Compare the entire result with the independently pinned
+        // lifecycle above, including a stale backup from a different build.
+        if (/^0\.(13|14|15|16)\./.test(pkg.version) && pkg.version !== '0.13.0') {
+            const pins = require('../components/cluster-light-keeper-helper/files/cluster-releases.json');
+            const prior = Object.assign({},pins), proof = pins[pkg.version];
+            const receipt = path.join(p.tool,'cluster-release.json');
+            const companion = path.join(app,'source','package.json');
+            put(companion,{name:'cluster_light_keeper',version:'0.8.14'});
+            const pkg7 = keeper.keeperPackage(p);
+            let calls = 0;
+            const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{
+                assert.strictEqual(args[1],pkg.version);
+                calls++;
+                return JSON.stringify(hashes);
+            });
+            try {
+                for (const v in pins) if (/^0\.(13|14|15|16)\./.test(v) && v !== '0.13.0') delete pins[v];
+                assert(patch.candidate(pkg.version));
+                choose(pref);
+                if (proof['app.js'] !== pins['0.13.0']['app.js']) {
+                    assert.strictEqual(expect('unsupported',stock).display.reason,'verify');
+                    put(p.deployLock,{});
+                    verify(proof);
+                    assert.strictEqual(calls,0);
+                    fs.unlinkSync(p.deployLock);
+                    verify({});
+                    assert.strictEqual(expect('unsupported',stock).display.reason,'offline');
+                    verify(proof);
+                    assert.strictEqual(calls,1);
+                    choose({enabled:false});
+                    expect('off',stock);
+                    choose(pref);
+                    assert.strictEqual(expect('unsupported',stock).display.reason,'verify');
+                    verify(proof);
+                    verify(proof);
+                    assert.strictEqual(calls,2);
+                    put(target('hud_overlay.js'),Buffer.concat([hud,Buffer.from(' ')]));
+                    expect('unsupported',stock);
+                    put(target('hud_overlay.js'),hud);
+                    assert.strictEqual(expect('ready',changed).display.adapted,true);
+                    install([changed[0],stock[1]]);
+                    expect('ready',changed);
+                    install([changed[0],altered]);
+                    expect('unsupported',[changed[0],altered]);
+                    install(changed);
+                }
+                expect('ready',changed);
+                choose({enabled:false});
+                expect('off',stock);
+                if (pkg.version === '0.15.6') {
+                    // Simulate a verified upstream change to just the style
+                    // hook and HUD; neither should cost the user BC pages.
+                    const map = Buffer.from(stock[0].toString().replace('let digitWidth = null;', 'let digitWidth=null;'));
+                    const other = Buffer.from(hud.toString().replace('_drop(name) {','_drop(name){'));
+                    const minimal = [map,stock[1]];
+                    put(target('hud_overlay.js'),other);
+                    install(minimal);
+                    choose(pref);
+                    function authenticate() {
+                        fs.unlinkSync(receipt);
+                        assert.strictEqual(expect('unsupported',minimal).display.reason,'verify');
+                        verify({'app.js':patch.hash(minimal[1]),'full_map.js':patch.hash(map),'hud_overlay.js':patch.hash(other)});
+                    }
+                    authenticate();
+                    const d = check().display;
+                    assert(d.phase === 'ready' && !d.layout && !d.alerts);
+                    assert(read(target('full_map.js')).includes('keeperDraw'));
+                    assert(read(target('app.js')).includes('keeperExtras.pages()'));
+                    assert(!read(target('app.js')).includes('keeperRegen'));
+                    choose({enabled:false});
+                    expect('off',minimal);
+                    minimal[1] = Buffer.from(stock[1].toString().replace('function bcPress(from)', 'function anotherButton(from)'));
+                    install(minimal);
+                    choose(pref);
+                    authenticate();
+                    assert.strictEqual(expect('unsupported',minimal).display.reason,'interface');
+                }
+            } finally { Object.assign(pins,prior); }
+        }
         console.log('Keeper patch lifecycle passed:', pkg.version);
     } finally {
         fs.fchownSync = chown;

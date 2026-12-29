@@ -53,23 +53,23 @@
     {
       "id": "cluster_light_keeper",
       "kind": "app",
-      "version": "0.8.13",
+      "version": "0.8.14",
       "title": "THE 7",
       "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "cluster_light_keeper@0.8.13.tgz",
-        "size": 6342788,
-        "sha256": "96a1cf40bec4cee4833777961b034b77846611e8a73a769d67255c914fe7776b",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.8.13/cluster_light_keeper@0.8.13.tgz"
+        "name": "cluster_light_keeper@0.8.14.tgz",
+        "size": 6343116,
+        "sha256": "4b4fb0d81928f25c3ed004aa97cbbed6bf4acd663f79a210bfba1c7b10e939bf",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/cluster_light_keeper@0.8.14/cluster_light_keeper@0.8.14.tgz"
       },
       "uninstallable": true,
       "requires": {
         "idrive7-renderd": "2.1.7",
         "mgu-inputgate": "1.0.0",
-        "mgu-cluster-light-keeper": "0.8.13"
+        "mgu-cluster-light-keeper": "0.8.14"
       },
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
@@ -78,17 +78,17 @@
     {
       "id": "mgu-cluster-light-keeper",
       "kind": "tool",
-      "version": "0.8.13",
+      "version": "0.8.14",
       "title": "THE 7 background check",
       "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for THE 7",
       "mguHmi": [
         "ID7"
       ],
       "artifact": {
-        "name": "mgu-cluster-light-keeper@0.8.13.tgz",
-        "size": 70521,
-        "sha256": "15d30ff45d5a11ae0a16238101a6ca4493528d2f8f37af1cab7a208935920b78",
-        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.8.13/mgu-cluster-light-keeper@0.8.13.tgz"
+        "name": "mgu-cluster-light-keeper@0.8.14.tgz",
+        "size": 74642,
+        "sha256": "ed51b608f16514715a8a367dee37aeae2161f94139a4e4c7847ce4c4bd01512a",
+        "url": "https://github.com/alexp50/bmw-apps/releases/download/mgu-cluster-light-keeper@0.8.14/mgu-cluster-light-keeper@0.8.14.tgz"
       },
       "uninstallable": true,
       "requires": {
