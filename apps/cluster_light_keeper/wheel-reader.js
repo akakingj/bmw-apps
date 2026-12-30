@@ -7,6 +7,7 @@ const ttl={speed:850,front:850,rear:850,damper:1700,pedal:1250,
 
 // No background job. One TASU request at a time, no retries in Diag,
 // at most ten requests total per second, back off stalled or refused DIDs.
+const stopped=v=>v && v.length===4 && v.every(w=>w && w.speed===0 && w.direction===0);
 function create(ctx,visible,changed,damperTab,now=Date.now){
     let current=null;
     function stop(){
@@ -24,20 +25,32 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
     function start(){
         if(current || !visible())return;
         const s=current={links:[],data:{},when:{},meter:estimate.create(),reported:estimate.create('reported'),
-            previous:{},trusted:[],issue:{},due:{},fail:{},step:0};
+            previous:{},trusted:[],issue:{},due:{},fail:{},step:0,lastMotion:-Infinity};
         const active=()=>current===s && visible();
-        const parked=t=>t>=s.when.speed && t-s.when.speed<400 && s.data.speed &&
-            s.data.speed.every(w=>w && w.speed===0 && w.direction===0);
+        const timely=(a,b,limit=400)=>b>=a && b-a<=limit;
+        let zero=null,attempts=0,retryAt=0;
+        // Passive feeds can veto a standstill check, never authorize one.
+        // Latch even a short excursion followed by another zero notification.
+        function observeMotion(key,value,t){
+            const moving=key==='centre'?Number.isFinite(value) && value!==0:
+                value && value.some(n=>Number.isFinite(n) && n!==0);
+            if(moving)s.lastMotion=Math.max(s.lastMotion,t);
+            if(zero){
+                if(t<zero.last)zero.stale=true;
+                zero.last=Math.max(zero.last,t);
+                if(moving)zero.motion=true;
+            }
+        }
         function canReadRates(t){
-            if(!s.checked)return parked(t);
             const age=t-s.when.speed;
-            return s.data.speed && age>=0 && age<600 &&
+            return s.checked && s.data.speed && age>=0 && age<600 &&
                 s.data.speed.every(w=>w && w.direction===1 && w.speed>=40);
         }
         function put(key,value,stamp){
             if(!active())return;
             const t=now();
             const when=stamp===undefined?t:stamp;
+            if(key==='road' || key==='centre')observeMotion(key,value,when);
             if(when<s.when[key])return;
             s.data[key]=value;s.when[key]=when;
             if(key==='front' || key==='rear'){
@@ -80,7 +93,7 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
             }else if(key==='speed'){
                 s.reported.add(snapshot(t,true),t);
                 if(!value || value.some(w=>!w))s.meter.reject('Waiting for wheel speeds');
-                else if(!s.checked)s.meter.reject(parked(t)?'Checking wheel rotation':
+                else if(!s.checked)s.meter.reject(stopped(value)?'Checking wheel rotation':
                     value.every(w=>w.speed===0)?'Waiting for standstill confirmation':'Zero check pending until parked');
                 else if(value.some(w=>w.direction!==1 || w.speed<40))s.meter.reject('Waiting for steady travel above 40 km/h');
             }
@@ -125,6 +138,42 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
             if(active())s.refresh=setTimeout(refresh,5000);
         }
         s.refresh=setTimeout(refresh,5000);
+        // DBE4 -> DA1D -> DBE4. Bound each reply and the gaps independently.
+        // A slow but timely DA1D must not expire the *first* speed sample.
+        function finishZero(speed,start,end,quality){
+            const z=zero;
+            zero=null;
+            const moving=z.motion || !!(speed && speed.some(w=>w && (w.speed!==0 || w.direction!==0)));
+            const fresh=!z.stale && z.last<=end && timely(z.end,start,200) &&
+                timely(start,end) && timely(z.start,end,ttl.ticks) && timely(z.before,end,1400);
+            const confirmed=!moving && fresh && !!stopped(speed);
+            const valid=z.value && z.value.every(n=>n===0);
+            const issue=z.error || (moving?'Motion detected':!confirmed?'Stop check stale':
+                valid?null:z.raw.every(n=>n===0)?'All-zero raw words':'Nonzero at standstill');
+            s.issue.ticks=issue;
+            s.summary=null;
+            // Do not feed the candidate to either the estimator or display
+            // until both real stopped frames have arrived in this session.
+            if(!issue){
+                s.meter.add({speed,ticks:z.value},end);
+                s.checked=true;
+                s.due.ticks=z.start+300;
+            }else{
+                s.meter.reject('Rotation: '+issue);
+                const retry=issue==='Stop check stale' && valid && attempts===1;
+                retryAt=retry?end+2000:Infinity;
+                ctx.log.warn('Wheels: ticks: '+issue);
+            }
+            if(ctx.dataDir)try{
+                require('./connection-log').saveZero(ctx.dataDir,{
+                    outcome:issue || 'Verified',bytes:z.bytes,nrc:z.nrc,
+                    raw:confirmed?z.raw:null,stopped:confirmed,quality,
+                    replyMs:z.end-z.start,speedAgeMs:end-start,beforeMs:z.beforeEnd-z.before,
+                    beforeQuality:z.quality,beforeGapMs:z.start-z.beforeEnd,
+                    afterGapMs:start-z.end,bracketMs:end-z.before,attempt:attempts
+                });
+            }catch(_){ctx.log.warn('Wheels: could not save zero check');}
+        }
         const drive=['rear','speed','ticks','pedal','rear','speed','ticks'];
         let nextRequest=0;
         function schedule(ms){
@@ -137,24 +186,46 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
             if(t<nextRequest){schedule(nextRequest-t);return;}
             const sequence=damperTab()?['damper','valves']:drive;
             let key,earliest=t+250;
-            for(let i=0;i<sequence.length;i++){
+            if(zero && zero.read){
+                if(damperTab() || !timely(zero.end,t,200) || t<zero.last){
+                    finishZero(null,t,t,null);
+                }else if(t<s.due.speed){
+                    schedule(s.due.speed-t);return;
+                }else key='speed';
+            }else if(zero){
+                if(!damperTab() && !zero.motion && !zero.stale && t>=zero.last &&
+                    timely(zero.beforeEnd,t,200)){
+                    key='ticks';
+                    zero.start=t;
+                    zero.last=t;
+                    attempts++;
+                    s.issue.ticks=null;
+                }else zero=null;
+            }
+            for(let i=0;!key && i<sequence.length;i++){
                 const k=sequence[s.step++%sequence.length];
                 if(k==='ticks' && !canReadRates(t))continue;
                 if(!s.due[k] || s.due[k]<=t){key=k;break;}
                 earliest=Math.min(earliest,s.due[k]);
             }
             if(!key){schedule(earliest-t);return;}
+            if(key==='speed' && !s.checked && !zero && t>=retryAt && t-s.lastMotion>400 &&
+                (s.when.speed===undefined || t>s.when.speed))
+                zero={before:t,last:t};
+            const post=key==='speed' && zero && zero.read;
+            if(post)zero.last=t;
             nextRequest=t+100;
             const [ecu,did,decode]=reads[key],hi=did>>8,lo=did&255;
-            let value=null,issue='Timed out',reply=null;
+            let value=null,issue='Timed out',reply=null,quality=null,end;
             try{
                 const b=await s.diag.physical(ecu,0x22,[hi,lo],400,
                     b=>(b[0]===0x62 && b[1]===hi && b[2]===lo) || (b[0]===0x7f && b[1]===0x22),
                     {maxRetries:0,callTimeoutMs:550,hardTimeoutMs:600});
                 if(!active())return;
+                end=now();
                 reply=b;
-                if(b && b[0]===0x62 && b[1]===hi && b[2]===lo && now()-t<=400){
-                    if(key==='speed' && b.length===22)s.quality=Array.from(b.slice(18,22));
+                if(b && b[0]===0x62 && b[1]===hi && b[2]===lo && timely(t,end)){
+                    if(key==='speed' && b.length===22)quality=Array.from(b.slice(18,22));
                     value=decode(b.slice(3));
                     issue='Invalid response';
                 }else if(b && b[0]===0x7f){
@@ -162,33 +233,21 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
                     issue=[0x11,0x31].includes(code)?'Unsupported':code===0x33?'Access denied':'Request refused';
                     if([0x11,0x31,0x33].includes(code))s.due[key]=Infinity;
                 }
-            }catch(_){issue='Connection error';}
+            }catch(_){end=now();issue='Connection error';}
             if(!active())return;
-            // M-specific on some gearboxes: one availability check per
-            // visit, strictly at rest. Never retry a failed capability check.
             if(key==='ticks' && !s.checked){
-                const end=now(),stopped=!!parked(end);
+                // Keep one candidate private until the next serialized speed
+                // reply. A failed gearbox response is terminal for this visit.
                 const positive=reply && reply[0]===0x62 && reply[1]===hi && reply[2]===lo;
                 const bytes=positive?reply.length-3:null;
-                const raw=stopped && bytes===8 && end-t<=400?
-                    [3,5,7,9].map(i=>256*reply[i]+reply[i+1]):null;
-                if(stopped && value && value.every(n=>n===0))s.checked=true;
-                else {
-                    if(value)issue=!stopped?'Stop not confirmed':
-                        raw.every(n=>n===0)?'All-zero raw words':'Nonzero at standstill';
-                    else if(positive && issue==='Invalid response')
-                        issue=bytes===8?'Invalid rotation word':'Unexpected reply length';
-                    value=null;s.due.ticks=Infinity;
-                }
-                // One bounded standstill record per visit. Never log a moving
-                // reply, whole diagnostic frame or an arbitrary payload.
-                if(ctx.dataDir)try{
-                    require('./connection-log').saveZero(ctx.dataDir,{
-                        outcome:s.checked?'Verified':issue,bytes,raw,stopped,
-                        nrc:reply && reply[0]===0x7f?reply[2]:null,
-                        replyMs:end-t,speedAgeMs:end-s.when.speed,quality:s.quality
-                    });
-                }catch(_){ctx.log.warn('Wheels: could not save zero check');}
+                if(positive && issue==='Invalid response' && !value)
+                    issue=bytes===8?'Invalid rotation word':'Unexpected reply length';
+                if(end<zero.last)zero.stale=true;
+                Object.assign(zero,{read:true,end,last:end,bytes,value,error:value?null:issue,
+                    raw:bytes===8 && timely(t,end)?[3,5,7,9].map(i=>256*reply[i]+reply[i+1]):null,
+                    nrc:reply && reply[0]===0x7f?reply[2]:null});
+                schedule(Math.max(15,nextRequest-end));
+                return;
             }
             s.issue[key]=value===null?issue:null;
             if(value===null){
@@ -200,6 +259,12 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
                 s.due[key]=t+({pedal:700,speed:250,rear:220,damper:290,valves:650}[key]||300);
             }
             put(key,value,t);
+            if(key==='speed' && zero){
+                if(post)finishZero(value,t,end,quality);
+                else if(!stopped(value) || !timely(t,end) || end<zero.last || zero.motion || zero.stale)
+                    zero=null;
+                else Object.assign(zero,{beforeEnd:end,last:end,quality});
+            }
             if(active())schedule(Math.max(15,nextRequest-now()));
         }
         const {Diag}=require('./kit/diag');
@@ -248,7 +313,16 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         v.result=Object.assign({},s.summary.rotation);
         v.reported=s.summary.reported;
         if(s.issue.ticks)v.result.reason='Rotation: '+s.issue.ticks;
-        else if(!s.checked && !s.when.speed)v.result.reason='Rotation not sampled';
+        else if(!s.checked && s.when.speed===undefined)v.result.reason='Rotation not sampled';
+        // Steering or braking while parked must not hide the verified zero.
+        // This is a label only: the meters still reject every interruption.
+        if(stopped(v.speed) && t-s.lastMotion>400){
+            v.reported=Object.assign({},v.reported,{reason:'Waiting for steady travel above 40 km/h'});
+            if(!s.issue.ticks){
+                v.result.reason=s.checked?'Zero verified. Waiting for steady travel':'Checking wheel rotation';
+                if(!v.result.n)delete v.result.detail;
+            }
+        }
         if(s.issue.ticks)delete v.result.detail;
         return v;
     }

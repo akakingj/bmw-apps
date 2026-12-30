@@ -116,6 +116,11 @@ function feeds(put,now=Date.now){
         'de.bmw.infotainment.vehicle.TPMS':{
             statusTyrePressure:tyres('bar','Pressure'),statusTyreTemperature:tyres('temp','Temperature')
         },
+        'de.bmw.infotainment.vehicle.Vehicle2':{
+            // Same 1/64 km/h centre speed as the DPF page, passive veto only.
+            statusCarSpeed2:v=>put('centre',v && u16(v.speedVehicleCentreOfGravity)?
+                v.speedVehicleCentreOfGravity/64:null)
+        },
         'de.bmw.infotainment.vehicle.CDS2':{
             statusYawVelocityVehicle:decode('yaw','yawVelocityVehicle',0.005,-163.84),
             statusLongitudinalAccelerationMassCenter:decode('acc','longitudinalAccelerationCentreOfGravity',0.002,-65),

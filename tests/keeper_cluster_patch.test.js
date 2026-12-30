@@ -367,7 +367,7 @@ function run(release) {
             const prior = Object.assign({},pins), proof = pins[pkg.version];
             const receipt = path.join(p.tool,'cluster-release.json');
             const companion = path.join(app,'source','package.json');
-            put(companion,{name:'cluster_light_keeper',version:'0.8.18'});
+            put(companion,{name:'cluster_light_keeper',version:'0.8.19'});
             const pkg7 = keeper.keeperPackage(p);
             let calls = 0;
             const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{

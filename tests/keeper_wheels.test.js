@@ -222,7 +222,7 @@ async function integration(dir){
                 setTimeout(()=>{
                     if(did===0xdbe4){speedCount++;received=Date.now();}
                     reply({udsResponse:[0,0,0,0,0,0,ecu,0,0,0x62,...v.udsData,...payload]});
-                },stalled && did===0xdbe4?320:12);
+                },did===0xda1d?294:stalled && did===0xdbe4?320:12);
                 return 'NO_ERROR';
             }
         }
@@ -298,24 +298,46 @@ async function integration(dir){
         await wait(850);
         assert(!text.includes('Target'));
         assert(text.includes('1.200 A') && events.slice(before).every(e=>[0x400f,0xdc75].includes(e[1])));
+        // Drive the actual bundled screen with slow stopped DBE4 samples
+        // bracketing the reported DA1D latency. No movement or UI requests.
+        fake[0xdbe4]=Buffer.alloc(19);
+        fake[0xdbe4].fill(100,15);
+        fake[0xda1d]=Buffer.from([128,0,128,0,128,0,128,0]);
+        subs.statusCarSpeed2({speedVehicleCentreOfGravity:0});
+        subs.ActualValueRPMWheel(rpm);
+        stalled=true;
         actions.BTN_NEXT();tick();assert(text.includes('Rolling circumference'));
+        await wait(1850);
+        const probe=events.findIndex(e=>e[1]===0xda1d);
+        assert(probe>0 && events.filter(e=>e[1]===0xda1d).length===1);
+        assert.deepStrictEqual(events.slice(probe-1,probe+2).map(e=>e[1]),[0xdbe4,0xda1d,0xdbe4]);
+        assert(text.includes('Zero verified. Waiting for steady travel'),text);
+        assert(text.includes('Waiting for steady travel above 40 km/h'));
+        assert(!text.includes('Turning'));
+        assert.strictEqual(text.filter(t=>t==='No estimate yet').length,2);
+        console.log('Packaged stopped check: single 294ms rotation reply bracketed by 320ms stopped frames');
+        stalled=false;
         actions.BTN_NEXT();tick();assert(text.includes('Front left'));
         tap('WHEEL:home');
         const n=events.length;
         await wait(260);
-        assert(text.includes('Wheels & xDrive') && closed===6 && events.length===n);
+        assert(text.includes('Wheels & xDrive') && closed===7 && events.length===n);
         tap('HOME:wheels');await wait(65);
         ctx.focus=false;focus('MAIN',false);
         const m=events.length;await wait(250);
         assert.strictEqual(events.length,m);
-        assert.strictEqual(closed,12);
+        assert.strictEqual(closed,14);
         console.log('Packaged entry, dial, touch, tab navigation, home and focus teardown passed');
     }finally{clearInterval(clock);ctx.focus=false;focus('MAIN',false);}
 }
 // Simulate full in-focus sessions with a deterministic clock; no hardware.
 async function session(mode){
     const from=require('module').createRequire(require.resolve('../apps/cluster_light_keeper/wheel-reader'));
-    let now=0,id=0,probes=0,gets=0;
+    let now=0,id=0,probes=0,gets=0,pending=false;
+    const verified=['supported','carTiming','maxTime','retry'].includes(mode);
+    const motion=['native','corner','direction','roll'].includes(mode);
+    const trace=[],attemptTimes=[];
+    const travelAt=mode==='retry' || mode==='drop' || mode==='clock'?7000:2000;
     const queue=new Map(),events={};
     const dir=fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(),'the7-stop-')));
     const ctx={dataDir:dir,log:{warn(){}},signals:{
@@ -337,16 +359,46 @@ async function session(mode){
         async init(){}
         async physical(ecu,sid,bytes){
             assert.strictEqual(sid,34);
-            const did=bytes[0]*256+bytes[1],moving=now>=2000;
+            const did=bytes[0]*256+bytes[1],moving=now>=travelAt;
+            trace.push([did,now]);
+            if(did===0xdbe4 && !moving){
+                now+=mode==='carTiming'?297:mode==='maxTime'?400:250;
+                if(pending){
+                    pending=false;
+                    if(mode==='drop' || mode==='retry' && probes===1)return null;
+                }
+            }
             const b=Buffer.alloc(19);
             for(let i=0;i<4;i++){
                 b[15+i]=100;b[10+i]=moving?1:0;
                 b.writeInt16BE(moving?6700:0,2*i);
             }
+            if(did===0xdbe4 && probes && !moving){
+                if(mode==='direction')b[11]=2;
+                if(mode==='roll')b.writeInt16BE(1,6);
+                if(mode==='weak')b[18]=50;
+            }
             const frame={0xdbe4:b,0xd9ef:[0],0xdb33:[128,0,1,0,0,0,0,0,0,0,0]};
             if(did===0xda1d){
                 if(!probes)assert(!moving);
                 probes++;
+                if(!moving){
+                    attemptTimes.push(now);
+                    pending=true;
+                    now+=mode==='carTiming'?294:mode==='maxTime'?400:250;
+                    if(mode==='native'){
+                        events.statusCarSpeed2({speedVehicleCentreOfGravity:1});
+                        events.statusCarSpeed2({speedVehicleCentreOfGravity:0});
+                    }
+                    if(mode==='corner'){
+                        events.ActualValueRPMWheel({...rpm,actualValueRPMWheelRRH:swap(32767-1)});
+                        events.ActualValueRPMWheel(rpm);
+                    }
+                    if(mode==='clock'){
+                        events.statusCarSpeed2({speedVehicleCentreOfGravity:0});
+                        now-=100;
+                    }
+                }
                 if(mode==='unsupported' || mode==='lost')return [127,34,49];
                 if(mode==='timeout')return null;
                 if(mode==='empty')return [98,...bytes,...Buffer.alloc(8)];
@@ -366,7 +418,7 @@ async function session(mode){
     reader.start();await new Promise(setImmediate);
     while(now<18000){
         const [i,task]=Array.from(queue).sort((a,b)=>a[1].t-b[1].t)[0];
-        queue.delete(i);now=task.t;
+        queue.delete(i);now=Math.max(now,task.t);
         if(mode!=='lost' || now<3500)events.SteeringAngleFrontAxleEffective(steer(0xff7f));
         events.statusYawVelocityVehicle({yawVelocityVehicle:32768});
         events.statusLongitudinalAccelerationMassCenter({longitudinalAccelerationCentreOfGravity:32500});
@@ -375,24 +427,47 @@ async function session(mode){
     }
     const v=reader.snapshot(now);
     assert(v.temp[3]>17 && v.bar[1]>3 && gets===3);
-    if(mode==='supported'){
+    const retries=['retry','drop','clock'].includes(mode);
+    assert.strictEqual(attemptTimes.length,retries?2:1,mode);
+    if(retries)assert(attemptTimes[1]-attemptTimes[0]>2000);
+    for(let i=1;i<trace.length;i++){
+        assert(trace[i][1]-trace[i-1][1]>=100,'serialized budget');
+        if(trace[i][0]===0xda1d && trace[i][1]<travelAt){
+            assert.strictEqual(trace[i-1][0],0xdbe4);
+            assert.strictEqual(trace[i+1][0],0xdbe4);
+        }
+    }
+    if(verified){
         assert(v.result.n>=15 && v.result.value<-.19 && v.result.value>-.22,JSON.stringify(v.result));
         assert(reader.snapshot(now+1000).held.front);
         assert.strictEqual(reader.snapshot(now+5000).front,null);
     }else{
-        assert.strictEqual(probes,1);
+        assert.strictEqual(probes,retries?2:1);
         assert.strictEqual(v.result.n,0);
         const failure={unsupported:'Unsupported',lost:'Unsupported',badZero:'Nonzero at standstill',empty:'All-zero raw words',invalid:'Invalid rotation word',malformed:'Unexpected reply length',timeout:'Timed out'};
-        assert.strictEqual(v.result.reason,'Rotation: '+failure[mode]);
+        assert.strictEqual(v.result.reason,'Rotation: '+(motion?'Motion detected':failure[mode] || 'Stop check stale'));
     }
     const reports=from('./connection-log');
     const read=()=>JSON.parse(reports.payload(dir,dir,'manual',{apps:[],events:[]}).body.split('\n')[1]).rotationZero;
     const record=read();
-    assert.strictEqual(record.outcome,mode==='supported'?'Verified':v.result.reason.slice(10));
-    assert.deepStrictEqual(record.quality,[100,100,100,100]);
-    assert.strictEqual(record.stopped,true);
+    assert.strictEqual(record.outcome,verified?'Verified':v.result.reason.slice(10));
+    assert.strictEqual(record.attempt,retries?2:1);
+    assert.deepStrictEqual(record.beforeQuality,[100,100,100,100]);
+    if(mode==='carTiming'){
+        assert.strictEqual(record.replyMs,294);
+        assert.strictEqual(record.beforeMs+record.beforeGapMs+record.replyMs,606);
+        assert.strictEqual(record.speedAgeMs,297);
+    }
+    if(mode==='maxTime')assert.strictEqual(record.bracketMs,1230);
+    if(motion || ['drop','weak','clock'].includes(mode)){
+        assert.strictEqual(record.raw,null);
+        assert.strictEqual(record.stopped,false);
+    }else{
+        assert.deepStrictEqual(record.quality,[100,100,100,100]);
+        assert.strictEqual(record.stopped,true);
+    }
     if(mode==='badZero')assert.deepStrictEqual(record.raw,[36126,36127,36119,36120]);
-    else if(mode==='supported')assert.deepStrictEqual(record.raw,Array(4).fill(32768));
+    else if(verified)assert.deepStrictEqual(record.raw,Array(4).fill(32768));
     else if(mode==='empty')assert.deepStrictEqual(record.raw,[0,0,0,0]);
     else if(mode==='invalid')assert.deepStrictEqual(record.raw,Array(4).fill(65535));
     else assert.strictEqual(record.raw,null);
@@ -412,7 +487,7 @@ async function session(mode){
     console.log(mode,probes,'rate reads,',v.result.n,'accepted samples;',v.result.reason);
 }
 async function run(){
-    for(const mode of ['supported','unsupported','badZero','empty','invalid','timeout','malformed','lost'])await session(mode);
+    for(const mode of ['supported','carTiming','maxTime','retry','drop','weak','clock','native','corner','direction','roll','unsupported','badZero','empty','invalid','timeout','malformed','lost'])await session(mode);
     if(process.argv[3])await integration(process.argv[3]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

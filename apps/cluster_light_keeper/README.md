@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.18** restores the 740Ld on Dampers, explains failed rotation checks and gives Cluster Functions alerts priority over DPF notices. Tested offline with Cluster Functions 0.17.2 and 0.18.0. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.19** fixes the rotation check expiring while stationary on slow diagnostic links. Tested offline with Cluster Functions 0.17.2 and 0.18.0. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -16,9 +16,9 @@ Open **Driving → Wheels & xDrive**. The reader runs only with this page in foc
 
 - **Wheels:** individual speeds (km/h), pressure (bar) and temperature (°C). The two front glyphs share the effective front axle angle; the two rear glyphs share the separate rear actuator angle. They do not measure individual toe. Native speed events update individual wheels after agreement with the brake controller. Amber numbers are last readings with an age limit in the footer. Expired readings disappear. Neither these held values nor the native speed overlay enter either calculation.
 - **Dampers:** the VDP's compression and rebound valve currents (A) and high-side voltages (V) for each corner, where available. Each measured pair is from the same VDP 400F frame (ADC current and high-side voltage). A fresh nonzero DC75 request in current-target mode may appear separately as Target. Its independently sampled actual current is not repeated or substituted. Amber readings are held, not live. No shared session peak is shown. Sampling for both comparisons pauses on Dampers.
-- **Rolling comparison:** open the page at a stop to verify zero rotation. The optional GSZFBCE DA1D read is checked once per visit with four stopped wheels. If unsupported or zero cannot be verified, the circumference estimate stays blank. Check the rotation status for the reason. Leave Wheels or Rolling comparison open and review after parking. A sample requires normal qualified wheel rotation, forward motion at 40 km/h or more, fresh steering on both axles, low yaw, stable speed, no detected braking and close left/right agreement. At least 15 samples and 8 seconds of accepted travel are needed. The last estimate can remain for up to three minutes; check the status before interpreting it.
+- **Rolling comparison:** open the page at a stop to verify zero rotation. The optional GSZFBCE DA1D check uses a fresh four-wheel DBE4 standstill reading both before and after the gearbox reply. A nonzero vehicle or wheel speed notification also vetoes confirmation. No reading is reused across a failed check. If unsupported or zero cannot be verified, the circumference estimate stays blank. Check the rotation status for the reason. Leave Wheels or Rolling comparison open and review after parking. A sample requires normal qualified wheel rotation, forward motion at 40 km/h or more, fresh steering on both axles, low yaw, stable speed, no detected braking and close left/right agreement. At least 15 samples and 8 seconds of accepted travel are needed. The last estimate can remain for up to three minutes; check the status before interpreting it.
 
-The private diagnostic report includes only the latest stationary rotation check: time, status, reply length or refusal code, timing and DBE4 quality. For a timely eight-byte reply with standstill confirmed, it includes exactly four DA1D words in wire order and the expected decoding. A raw zero word is not the expected stationary value (32768); no offsets are learned. A failed check disables rotation reads until the page is reopened. No extra reads, moving frames or separate uploads are triggered.
+The private diagnostic report includes only the latest stationary rotation check: time, status, reply length or refusal code, both DBE4 quality sets and the timing of each step. For a timely eight-byte reply with standstill confirmed, it includes exactly four DA1D words in wire order and the expected decoding. A raw zero word is not the expected stationary value (32768); no offsets are learned. Only a valid zero with stale standstill confirmation can retry, once after at least two seconds and a new stationary reading. Motion or an invalid gearbox response blocks the check for the rest of the visit. The page uses the existing serialized diagnostic budget, never uploads moving frames and does not trigger a separate upload.
 
 **Reported wheel speed difference** uses a single four-wheel IB_G05 DBE4 frame per sample, with the same motion and freshness checks, independently of gearbox support: 100 x (mean rear reported km/h / mean front reported km/h - 1). Positive means the rear reads faster. These signals can include corrections. This does not measure tyre size or imply a driveline problem.
 
@@ -106,7 +106,7 @@ Open **Diagnostic reports**. The page shows how many slots have readable log fil
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.18. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.19. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -210,7 +210,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.18**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.19**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

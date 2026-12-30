@@ -48,16 +48,27 @@ function zeroCheck(row) {
     const four=(a,min,max)=>Array.isArray(a) && a.length===4 &&
         a.every(n=>integer(n,max)!==null && n>=min)?a:null;
     const outcome=choice(row.outcome,['Verified','Nonzero at standstill','All-zero raw words',
-        'Invalid rotation word','Unexpected reply length','Stop not confirmed','Unsupported',
+        'Invalid rotation word','Unexpected reply length','Stop not confirmed','Stop check stale','Motion detected','Unsupported',
         'Request refused','Access denied','Timed out','Connection error','Invalid response']);
     if(outcome==='unknown')return null;
     const bytes=integer(row.bytes,4095),replyMs=integer(row.replyMs,10000),
         speedAgeMs=integer(row.speedAgeMs,10000),quality=four(row.quality,51,100);
-    const stopped=row.stopped===true && !!quality && speedAgeMs!==null && speedAgeMs<400;
+    const attempt=[1,2].includes(row.attempt)?row.attempt:null;
+    const beforeMs=integer(row.beforeMs,10000),beforeQuality=four(row.beforeQuality,51,100);
+    const beforeGapMs=integer(row.beforeGapMs,10000),afterGapMs=integer(row.afterGapMs,10000);
+    const bracketMs=integer(row.bracketMs,10000);
+    // Keep reports from 0.8.19 readable; only the new reader writes attempt numbers.
+    const timings=[beforeMs,beforeGapMs,replyMs,afterGapMs,speedAgeMs];
+    const gateOK=row.attempt==null?speedAgeMs<400:attempt && beforeQuality &&
+        timings.every(v=>v!==null) && beforeMs<=400 && beforeGapMs<=200 && afterGapMs<=200 &&
+        speedAgeMs<=400 && replyMs+afterGapMs+speedAgeMs<=850 &&
+        bracketMs===timings.reduce((a,b)=>a+b,0) && bracketMs<=1400;
+    const stopped=row.stopped===true && !!quality && speedAgeMs!==null && !!gateOK;
     const raw=stopped && bytes===8 && replyMs!==null && replyMs<=400 &&
         ['Verified','Nonzero at standstill','All-zero raw words','Invalid rotation word'].includes(outcome)?
         four(row.raw,0,65535):null;
     return {at:row.at,outcome,source:'18/22 DA1D',bytes,nrc:integer(row.nrc,255),replyMs,
+        attempt,beforeMs,beforeQuality,beforeGapMs,afterGapMs,bracketMs,
         stopped,speedAgeMs,quality,gate:'DBE4 FL FR RL RR speed=0 direction=0',
         raw,expected:'RL RR FL FR u16 BE; (word - 32768) / 64 rad/s'};
 }
@@ -184,7 +195,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const apps=snapshot.apps, events=snapshot.events.slice();
     const zero=zeroCheck(local(path.join(dir,ZERO),1024));
     if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.18',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.19',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
