@@ -46,7 +46,14 @@ function transformApp(text, basic) {
     ].join('\n'));
     const pages = ".map(([p]) => p).concat(['none']);";
     text = once(text, pages, ".map(([p]) => p).concat(keeperExtras ? keeperExtras.pages() : [], ['none']);");
-    text = once(text, '            fuelWatch(false);', '            if (keeperExtras) keeperExtras.stop();\n            fuelWatch(false);');
+    // 0.18 removed fuelWatch. Keep teardown in the confirmed map-off branch.
+    const off = '            fuelWatch(false);';
+    if (text.includes(off)) text = once(text, off, '            if (keeperExtras) keeperExtras.stop();\n' + off);
+    else {
+        const closing = '        dest.watch(on);\n        if (!on) {\n';
+        const timer = '            if (full.tick) { clearInterval(full.tick); full.tick = null; }';
+        text = once(text, closing + timer, closing + '            if (keeperExtras) keeperExtras.stop();\n' + timer);
+    }
     const widget = "        const wd = fullWidget(full.alert ? 'tyres' : full.page, real);";
     text = once(text, widget, [
         "        const extra = keeperExtras && keeperExtras.widget(full.alert ? null : full.page, diag, () =>",

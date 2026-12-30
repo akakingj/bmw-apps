@@ -358,7 +358,15 @@ mgu.run({start(ctx) {
         if (!on) invalidateView();
         else resume();
     });
-    ctx.loop('MAIN', 4, () => {
+    // Renderer pacing stays native. Software fallback can draw Wheels at
+    // 8 Hz; keep its previous 4 Hz budget on other screens.
+    let softwareAt=0;
+    ctx.loop('MAIN', 8, () => {
+        if(page!=='wheels' && ctx.display && ctx.display.ui && typeof ctx.display.active==='function' && !ctx.display.active('MAIN')){
+            const now=Date.now();
+            if(!dirty && now>=softwareAt && now-softwareAt<240)return;
+            softwareAt=now;
+        }
         if (page === 'wheels') wheels.tick();
         if (page === 'home') home.tick(Date.now(),visible());
         if ((page === 'home' || page === 'display' || page === 'status') && Date.now() - lastRead >= 1000) {

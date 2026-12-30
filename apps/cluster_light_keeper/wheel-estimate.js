@@ -2,7 +2,7 @@
 
 // Percent throughout, positive = rear circumference larger. Only the ratio
 // of two axle means from the SAME angular-rate telegram is used. DSC km/h
-// may have tyre corrections, so it only gates sampling, never sets the ratio.
+// may have tyre corrections. A separate meter compares reported speeds only.
 const nominal=100*((21*25.4+2*295*.30)/(21*25.4+2*255*.35)-1);
 const mean=a=>a.reduce((s,n)=>s+n,0)/a.length;
 const spread=(a,b)=>Math.abs(a-b)/((a+b)/2);
@@ -18,7 +18,8 @@ function interruption(key,value){
     if(key==='acc' && abs>.45)return 'Speed changing';
     return null;
 }
-function create(){
+function create(kind){
+    const speedsOnly=kind==='reported';
     let zero=false, last=null, start=null, samples=[], reason='Waiting for wheel data';
     function reject(why){
         start=null;last=null;reason=why;
@@ -26,9 +27,11 @@ function create(){
     function add(s,now){
         if(!s.speed || s.speed.length!==4 || s.speed.some(w=>!w || !Number.isFinite(w.speed)))return reject('Waiting for wheel speeds');
         const v=s.speed.map(w=>w.speed), speed=mean(v);
-        if(!s.ticks || s.ticks.length!==4 || !s.ticks.every(Number.isFinite))return reject('Wheel rotation unavailable');
-        if(v.every(n=>n===0) && s.speed.every(w=>w.direction===0) && s.ticks.every(n=>n===0))zero=true;
-        if(!zero)return reject('Needs one stop to check rotation zero');
+        if(!speedsOnly){
+            if(!s.ticks || s.ticks.length!==4 || !s.ticks.every(Number.isFinite))return reject('Wheel rotation unavailable');
+            if(v.every(n=>n===0) && s.speed.every(w=>w.direction===0) && s.ticks.every(n=>n===0))zero=true;
+            if(!zero)return reject('Needs one stop to check rotation zero');
+        }
         if(Math.min(...v)<40 || s.speed.some(w=>w.direction!==1))return reject('Waiting for steady travel above 40 km/h');
         if(!Number.isFinite(s.front))return reject('Front axle angle unavailable');
         if(!Number.isFinite(s.rear))return reject('Rear axle angle unavailable');
@@ -39,14 +42,16 @@ function create(){
             const why=interruption(key,s[key]);
             if(why)return reject(why);
         }
-        const r=s.ticks;
+        const r=speedsOnly?v:s.ticks;
         // The speed/radius check rejects implausible units; it never
         // calibrates one axle to the other or supplies missing rotation.
-        if(r.some((n,i)=>n<=0 || Math.abs(n/64*(i<2 ? .35595:.3552)*3.6/v[i]-1)>.08))
+        if(!speedsOnly && r.some((n,i)=>n<=0 || Math.abs(n/64*(i<2 ? .35595:.3552)*3.6/v[i]-1)>.08))
             return reject('Rotation does not match speed');
         if([r,v].some(a=>spread(a[0],a[1])>.005 || spread(a[2],a[3])>.005 ||
             spread(a[0]+a[1],a[2]+a[3])>.04))return reject('Wheel speeds diverge');
-        const value=100*((r[0]+r[1])/(r[2]+r[3])-1);
+        // Speed: rear faster is positive. Circumference: rear larger is positive.
+        const f=r[0]+r[1],b=r[2]+r[3];
+        const value=100*((speedsOnly?b/f:f/b)-1);
         const dt=last?now-last.time:0;
         if(last && dt<=0)return;
         if(last && (dt>1100 || Math.abs(speed-last.speed)>dt*.002+0.12 ||
@@ -55,14 +60,14 @@ function create(){
         last={time:now,speed,value};
         if(now-start<2500){reason='Checking stability';return;}
         reason='Sampling';
-        samples.push({time:now,value,dt,precision:100/Math.min(...r)});
+        samples.push({time:now,value,dt,precision:(speedsOnly?1:100)/Math.min(...r)});
         if(samples.length>360)samples.shift();
     }
     function result(now){
         if(last && (now<last.time || now-last.time>1100))reject('Waiting for fresh data');
         while(samples.length && (now-samples[0].time>180000 || samples[0].time>now))samples.shift();
         const n=samples.length,sec=samples.reduce((sum,s)=>sum+s.dt,0)/1000;
-        const out={reason,n,sec,nominal,confidence:n?'Collecting':'—',value:null,advice:false};
+        const out={reason,n,sec,confidence:n?'Collecting':'—',value:null,advice:false};
         if(n<15 || sec<8)return out;
         const a=samples.map(s=>s.value),centre=median(a),noise=median(a.map(x=>Math.abs(x-centre)));
         const precision=median(samples.map(s=>s.precision));
@@ -72,6 +77,7 @@ function create(){
         }
         out.value=mean(good);
         out.confidence=sec>=30 && noise<.075 && precision<.15?'Consistent':'Limited';
+        if(speedsOnly)return out;
         // Advisory is a repeatability check, not a transfer-case limit.
         const margin=Math.max(.35,4*noise,2*precision);
         const delta=out.value-nominal;

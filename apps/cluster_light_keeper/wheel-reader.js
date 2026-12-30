@@ -23,7 +23,8 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
     }
     function start(){
         if(current || !visible())return;
-        const s=current={links:[],data:{},when:{},meter:estimate.create(),due:{},fail:{},step:0};
+        const s=current={links:[],data:{},when:{},meter:estimate.create(),reported:estimate.create('reported'),
+            previous:{},trusted:[],issue:{},due:{},fail:{},step:0};
         const active=()=>current===s && visible();
         const parked=t=>t>=s.when.speed && t-s.when.speed<400 && s.data.speed &&
             s.data.speed.every(w=>w && w.speed===0 && w.direction===0);
@@ -36,21 +37,53 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         function put(key,value,stamp){
             if(!active())return;
             const t=now();
-            s.data[key]=value;s.when[key]=stamp===undefined?t:stamp;
+            const when=stamp===undefined?t:stamp;
+            if(when<s.when[key])return;
+            s.data[key]=value;s.when[key]=when;
+            if(key==='front' || key==='rear'){
+                if(Number.isFinite(value))s.previous[key]={value,when};
+            }
+            if(key==='damper' || key==='valves'){
+                if(value)s.previous[key]={value,when};
+            }
+            if(key==='bar' || key==='temp'){
+                // A null group indicates a unit change. Never reuse the previous conversion.
+                for(let i=0;i<4;i++){
+                    if(!value)delete s.previous[key+i];
+                    else if(Number.isFinite(value[i]))s.previous[key+i]={value:value[i],when};
+                }
+            }
+            if(key==='speed' || key==='road'){
+                // A diagnostic reply may take 400 ms. Compare native values
+                // to the request/reply interval, not just its start. Never
+                // change the original request timestamp for sampling.
+                if(key==='speed')s.speedReply=t;
+                const nearby=s.when.road>=s.when.speed-150 && s.when.road<=s.speedReply+350;
+                for(let i=0;i<4;i++){
+                    const d=s.data.speed && s.data.speed[i],r=s.data.road && s.data.road[i];
+                    if(d && Number.isFinite(r) && nearby){
+                        if(Math.abs(d.speed-r)<=Math.max(.5,Math.abs(d.speed)*.02))s.trusted[i]=t;
+                        else if(Math.abs(d.speed-r)>3+Math.abs(d.speed)*.05)s.trusted[i]=null;
+                    }
+                    const useRoad=key==='road' && Number.isFinite(r) && s.trusted[i]!=null && t-s.trusted[i]<=4000;
+                    const old=s.previous[i];
+                    if((useRoad || key==='speed' && d) && (!old || when>=old.when))
+                        s.previous[i]={value:useRoad?r:d.speed,when};
+                }
+            }
             const why=estimate.interruption(key,value);
-            if(why)s.meter.reject(why);
+            if(key==='ticks' || key==='speed' || why)s.summary=null;
+            if(why){s.meter.reject(why);s.reported.reject(why);}
             if(key==='ticks'){
                 const at=now();
                 s.meter.add(snapshot(at,true),at);
             }else if(key==='speed'){
+                s.reported.add(snapshot(t,true),t);
                 if(!value || value.some(w=>!w))s.meter.reject('Waiting for wheel speeds');
-                else if(!s.checked)s.meter.reject(s.due.ticks===Infinity?'Angular rates unavailable':
-                    parked(t)?'Checking wheel rotation':'Needs one stop to check rotation zero');
+                else if(!s.checked)s.meter.reject(parked(t)?'Checking wheel rotation':'Needs one stop to check rotation zero');
                 else if(value.some(w=>w.direction!==1 || w.speed<40))s.meter.reject('Waiting for steady travel above 40 km/h');
             }
-            if(reads[key] || key==='front' || key==='bar' || key==='temp' ||
-                (key==='road' && (!s.paint || t-s.paint>=50))){
-                if(key==='road')s.paint=t;
+            if(reads[key] || key==='front' || key==='bar' || key==='temp' || key==='road'){
                 changed(key,value,t);
             }
         }
@@ -112,28 +145,39 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
             if(!key){schedule(earliest-t);return;}
             nextRequest=t+100;
             const [ecu,did,decode]=reads[key],hi=did>>8,lo=did&255;
-            let value=null;
+            let value=null,issue='Timed out';
             try{
                 const b=await s.diag.physical(ecu,0x22,[hi,lo],400,
                     b=>(b[0]===0x62 && b[1]===hi && b[2]===lo) || (b[0]===0x7f && b[1]===0x22),
                     {maxRetries:0,callTimeoutMs:550,hardTimeoutMs:600});
                 if(!active())return;
-                if(b && b[0]===0x62 && now()-t<=400)value=decode(b.slice(3));
-                else if(b && b[0]===0x7f && [0x11,0x31,0x33].includes(b[2]))s.due[key]=Infinity;
-            }catch(_){nextRequest=now()+1000;}
+                if(b && b[0]===0x62 && now()-t<=400){
+                    value=decode(b.slice(3));
+                    issue='Invalid response';
+                }else if(b && b[0]===0x7f){
+                    const code=b[2];
+                    issue=[0x11,0x31].includes(code)?'Unsupported':code===0x33?'Access denied':'Request refused';
+                    if([0x11,0x31,0x33].includes(code))s.due[key]=Infinity;
+                }
+            }catch(_){issue='Connection error';}
             if(!active())return;
             // M-specific on some gearboxes: one availability check per
             // visit, strictly at rest. Never retry a failed capability check.
             if(key==='ticks' && !s.checked){
                 if(parked(now()) && value && value.every(n=>n===0))s.checked=true;
-                else {value=null;s.due.ticks=Infinity;}
+                else {
+                    if(value)issue=parked(now())?'Zero check failed':'Stop not confirmed';
+                    value=null;s.due.ticks=Infinity;
+                }
             }
+            s.issue[key]=value===null?issue:null;
             if(value===null){
                 const n=s.fail[key]=(s.fail[key]||0)+1;
-                if(n===1)ctx.log.warn('Wheels: '+key+' unavailable');
+                if(n===1)ctx.log.warn('Wheels: '+key+': '+issue);
                 if(s.due[key]!==Infinity)s.due[key]=now()+Math.min(30000,1000*Math.pow(2,Math.min(5,n-1)));
             }else{
-                s.fail[key]=0;s.due[key]=t+(key==='pedal'?700:300);
+                s.fail[key]=0;
+                s.due[key]=t+({pedal:700,speed:250,rear:220,damper:290,valves:650}[key]||300);
             }
             put(key,value,t);
             if(active())schedule(Math.max(15,nextRequest-now()));
@@ -155,12 +199,37 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
             v[key]=age>=0 && age<=ttl[key]?s.data[key]:null;
         }
         if(inputsOnly)return v;
-        // Fast native road speed is for display only. Reject conflicts.
-        if(v.road && v.speed && s.when.road>=s.when.speed)
-            v.displaySpeed=v.speed.map((w,i)=>w && Number.isFinite(v.road[i]) &&
-                Math.abs(w.speed-v.road[i])<=Math.max(.5,Math.abs(w.speed)*.02)?{speed:v.road[i]}:w);
-        v.result=s.meter.result(t);
-        if(s.due.ticks===Infinity)v.result.reason='Angular rates unavailable';
+        // Keep display-only history separate from the sampling inputs.
+        // Never re-stamp held values or substitute them into an estimate.
+        v.held={};v.age=0;
+        function hold(k,limit){
+            const old=s.previous[k],age=old?t-old.when:-1;
+            if(age<0 || age>limit)return null;
+            v.held[k]=true;v.age=Math.max(v.age,age);
+            return old.value;
+        }
+        if(damperTab()){
+            for(const k of ['damper','valves'])if(!v[k])v[k]=hold(k,4000);
+        }else{
+            for(const k of ['front','rear'])if(!Number.isFinite(v[k]))v[k]=hold(k,4000);
+            for(const k of ['bar','temp'])v[k]=[0,1,2,3].map(i=>v[k] && Number.isFinite(v[k][i])?v[k][i]:hold(k+i,105000));
+        }
+        if(!damperTab())v.displaySpeed=[0,1,2,3].map(i=>{
+            const d=v.speed && v.speed[i],r=v.road && v.road[i];
+            if(Number.isFinite(r) && s.trusted[i]!=null && t-s.trusted[i]<=4000 &&
+                (!d || s.when.road>=s.when.speed))return {speed:r};
+            if(d)return d;
+            const prev=hold(i,3000);
+            return prev===null?null:{speed:prev};
+        });
+        // Values and age flags repaint more often than the rolling aggregate.
+        if(!s.summary || t<s.summary.t || t-s.summary.t>=200)
+            s.summary={t,rotation:s.meter.result(t),reported:s.reported.result(t)};
+        v.result=Object.assign({},s.summary.rotation);
+        v.reported=s.summary.reported;
+        if(s.issue.ticks)v.result.reason='Rotation: '+s.issue.ticks;
+        else if(!s.checked && !s.when.speed)v.result.reason='Rotation not sampled';
+        v.valveStatus=s.issue.valves || (s.when.valves?'No current data':'Waiting for data');
         return v;
     }
     return {start,stop,snapshot};

@@ -125,13 +125,24 @@ function preview(tab,name,s){
     page.render(cv,art,tab,()=>{},()=>{},s,s);
     save(cv,name);
 }
-preview(2,'comparison',{result:smaller.result(60000)});
+const slow=estimate.create('reported');
+for(let i=0;i<150;i++)slow.add({...straight,ticks:null,speed:biased},i*400);
+const report=slow.result(60000);
+assert.strictEqual(report.value.toFixed(2),'-0.45');
+assert.strictEqual(report.advice,false);
+preview(2,'comparison',{result:smaller.result(60000),reported:report});
+preview(2,'speedOnly',{result:{reason:'Rotation: Unsupported',value:null,confidence:'—',n:0,sec:0},reported:report});
+for(const patch of [{yaw:null},{front:1},{rear:.8},{pedal:1},{speed:[...speed.slice(0,3),{speed:101,direction:1}]}]){
+    const rejected=estimate.create('reported');
+    for(let i=0;i<100;i++)rejected.add({...straight,...patch},i*400);
+    assert.strictEqual(rejected.result(40000).n,0);
+}
 preview(2,'advisory',{result:larger});
 
 preview(0,'wheels',{speed:reads.speed[2](speedFrame),front:.1,rear:-.1,
     result:smaller.result(60000),bar:[3,3.1,3,2.9],temp:[18,17,14,15]});
-preview(3,'valves',{valves:reads.valves[2](valves),peak:.882});
-preview(1,'dampers',{damper:reads.damper[2](vdc),peak:.736});
+preview(1,'valves',{valves:reads.valves[2](valves),damper:reads.damper[2](vdc)});
+preview(1,'dampers',{damper:reads.damper[2](vdc),valveStatus:'Unsupported'});
 preview(0,'steering',{speed:[9.42,11.87,8.35,10.64].map(speed=>({speed})),front:32.2,rear:-2.7,
     result:{reason:'Turning',value:null},bar:[3,3.1,3,2.9],temp:[18,17,14,15]});
 console.log('Wheel data, SI conversion, steering, valves and rolling checks passed');
@@ -147,12 +158,17 @@ async function integration(dir){
     const actions={},subs={},events=[],seen=[],times=[];
     const fake={0xdbe4:speedFrame,0xd9ef:Buffer.alloc(1),0x400f:vdc,0xdc75:valves,0xdb33:rear};
     let text=[],speedCount=0,received=0;
+    const native=new Map(),latencies=[];
+    let stalled=false;
     const ctx={
         app:{on(){}},settings:{get(){}},log:{info(){},warn(x){console.log(x);}},
         ui:{text(){},isVisible:()=>true,hasFocus:()=>ctx.focus,onVisible(){},onFocus(fn){focus=fn;},
             onClick(k,f){actions[k]=f;},visible(){},enabled(){},
             image(id,cv){
                 frame=cv;painted++;
+                for(const label of text)if(native.has(label) && native.get(label)!==null){
+                    latencies.push(Date.now()-native.get(label));native.set(label,null);
+                }
                 if(ctx.display)ctx.display.pageTargets=cv.targets;
                 if(text.includes('81.21') && !seen.length)seen.push(Date.now()-received);
                 if(last && last!==cv && text.includes('+14.0°'))steeringFrames++;
@@ -177,7 +193,7 @@ async function integration(dir){
                 setTimeout(()=>{
                     if(did===0xdbe4){speedCount++;received=Date.now();}
                     reply({udsResponse:[0,0,0,0,0,0,ecu,0,0,0x62,...v.udsData,...payload]});
-                },12);
+                },stalled && did===0xdbe4?320:12);
                 return 'NO_ERROR';
             }
         }
@@ -205,7 +221,21 @@ async function integration(dir){
         await wait(50);
         subs.statusNewCurrentUnitsStatusExt({unitOfMeasurementAirPressure:3,unitOfMeasurementTemperature:2});
         subs.statusTyreTemperature(temp);subs.statusTyrePressure(pressure);
-        await wait(1800);
+        await wait(350);
+        stalled=true;
+        const first=Date.now(),frames=painted;
+        for(let i=0;i<24;i++){
+            const word=5152+i;
+            const label=(word/64).toFixed(2);
+            native.set(label,Date.now());
+            subs.ActualValueRPMWheel({...rpm,actualValueRPMWheelFLH:swap(word+32767)});
+            await wait(50);
+        }
+        stalled=false;
+        console.log('Native speeds:',latencies.length,'of 24 unique inputs drawn in',Date.now()-first,
+            'ms;',painted-frames,'frames; max first-draw latency',Math.max(...latencies),'ms with 320ms diagnostic delays');
+        assert(latencies.length>=15 && Math.max(...latencies)<170);
+        await wait(450);
         subs.SteeringAngleFrontAxleEffective(steer(0x2380));
         await wait(120);
         subs.SteeringAngleFrontAxleEffective(steer(swap(Math.round((14+89.99725342)/.00274658))));
@@ -223,18 +253,18 @@ async function integration(dir){
         assert(events.every(([ecu,did,sid])=>sid===34 && Object.values(reads).some(r=>r[0]===ecu && r[1]===did)));
         for(let i=10;i<times.length;i++)assert(times[i]-times[i-10]>=990);
         assert(speedCount>=4 && seen[0]<180);
-        console.log('Mock TASU, 12ms replies:',events.length,'reads;',speedCount,'speed updates;',
+        console.log('Mock TASU, 12–320ms replies:',events.length,'reads;',speedCount,'speed updates;',
             'span',times[times.length-1]-times[0],'ms;',seen[0],'ms from first speed reply to draw;',painted,'draws');
         assert(!events.some(e=>e[1]===0x400f));
         tap('WHEEL:1');
         await wait(550);
         assert(text.includes('0.594 A') && text.includes('11.32 V'));
+        assert(text.includes('0.881 / 0.903') && !text.join('').includes('Peak current'));
         const before=events.length;
         vdc.writeUInt16BE(1200,36);
         await wait(500);
         assert(text.includes('1.200 A') && events.slice(before).every(e=>[0x400f,0xdc75].includes(e[1])));
         actions.BTN_NEXT();tick();assert(text.includes('Rolling circumference'));
-        actions.BTN_NEXT();tick();assert(text.includes('0.881 A') && text.includes('0.903 A'));
         actions.BTN_NEXT();tick();assert(text.includes('Front left'));
         tap('WHEEL:home');
         const n=events.length;
@@ -259,7 +289,12 @@ async function session(mode){
             return {proxy:{async getValue(field){
                 gets++;
                 if(field==='statusNewCurrentUnitsStatusExt')return {unitOfMeasurementAirPressure:3,unitOfMeasurementTemperature:2};
-                return field==='statusTyrePressure'?pressure:temp;
+                if(field==='statusTyrePressure'){
+                    // A newer event must beat a slow getter's obsolete reply.
+                    events.statusTyrePressure(pressure);
+                    return {...pressure,actualValuePressureTyreFRH:220};
+                }
+                return temp;
             }}};
         }
     }};
@@ -277,7 +312,9 @@ async function session(mode){
             if(did===0xda1d){
                 if(!probes)assert(!moving);
                 probes++;
-                if(mode==='unsupported')return [127,34,49];
+                if(mode==='unsupported' || mode==='lost')return [127,34,49];
+                if(mode==='timeout')return null;
+                if(mode==='malformed')return [98,...bytes,0];
                 frame[did]=moving || mode==='badZero'?rate:[128,0,128,0,128,0,128,0];
             }
             return [98,...bytes,...frame[did]];
@@ -293,7 +330,7 @@ async function session(mode){
     while(now<18000){
         const [i,task]=Array.from(queue).sort((a,b)=>a[1].t-b[1].t)[0];
         queue.delete(i);now=task.t;
-        events.SteeringAngleFrontAxleEffective(steer(0xff7f));
+        if(mode!=='lost' || now<3500)events.SteeringAngleFrontAxleEffective(steer(0xff7f));
         events.statusYawVelocityVehicle({yawVelocityVehicle:32768});
         events.statusLongitudinalAccelerationMassCenter({longitudinalAccelerationCentreOfGravity:32500});
         events.statusLateralAccelerationMassCenter({lateralAccelerationCentreOfGravity:32500});
@@ -303,18 +340,22 @@ async function session(mode){
     assert(v.temp[3]>17 && v.bar[1]>3 && gets===3);
     if(mode==='supported'){
         assert(v.result.n>=15 && v.result.value<-.19 && v.result.value>-.22,JSON.stringify(v.result));
-        assert.strictEqual(reader.snapshot(now+1000).front,null);
+        assert(reader.snapshot(now+1000).held.front);
+        assert.strictEqual(reader.snapshot(now+5000).front,null);
     }else{
         assert.strictEqual(probes,1);
         assert.strictEqual(v.result.n,0);
-        assert.strictEqual(v.result.reason,'Angular rates unavailable');
+        const failure={unsupported:'Unsupported',lost:'Unsupported',badZero:'Zero check failed',timeout:'Timed out',malformed:'Invalid response'};
+        assert.strictEqual(v.result.reason,'Rotation: '+failure[mode]);
     }
+    if(mode==='lost')assert.strictEqual(v.reported.n,0);
+    else assert.strictEqual(v.reported.value,0);
     reader.stop();
     assert.strictEqual(queue.size,0);
     console.log(mode,probes,'rate reads,',v.result.n,'accepted samples;',v.result.reason);
 }
 async function run(){
-    for(const mode of ['supported','unsupported','badZero'])await session(mode);
+    for(const mode of ['supported','unsupported','badZero','timeout','malformed','lost'])await session(mode);
     if(process.argv[3])await integration(process.argv[3]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
