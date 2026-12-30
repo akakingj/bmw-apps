@@ -1,8 +1,7 @@
 'use strict';
 
 // Physical ReadDataByIdentifier payloads only (the 62 + DID header is stripped).
-// BMW SG_FUNKTIONEN: DSC_G30N, HSR_G11, VDP_G11. 58C6 is the effective
-// axle angle used by Live Data Viewer; never substitute a handwheel angle.
+// BMW SG_FUNKTIONEN: IB_G05, HSR_G11, GSZFBCE and VDP_G11.
 const corners=['FLH','FRH','RLH','RRH'];
 const valid='SIGNALWERT_IST_GUELTIG_UND_ABGESICHERT_UND_PLAUSIBILISIERT';
 const word=(b,i)=>256*b[i]+b[i+1];
@@ -33,43 +32,69 @@ function dampers(b){
     }
     return corners.map((_,i)=>({comp:valve(i,1),reb:valve(i,0)}));
 }
+// DC75, ZUG then DRUCK: IIST, ISOLL in mA, PWM (not volts).
+function valves(b){
+    if(b.length!==56)return null;
+    function channel(j,state){
+        if(![0,2,4,8,16,32].includes(state))return null;
+        const actual=word(b,j),target=word(b,j+2);
+        return {amps:u16(actual)?actual/1000:null,
+            requested:state===4 && u16(target)?target/1000:null};
+    }
+    return corners.map((_,i)=>({reb:channel(12*i,b[48+i]),comp:channel(12*i+6,b[52+i])}));
+}
+// Optional GSZFBCE DA1D: RL RR FL FR, signed angular velocity after
+// removing the unsigned offset. Keep 64 counts per rad/s until comparison.
+function ticks(b){
+    if(b.length!==8)return null;
+    const raw=[4,6,0,2].map(i=>word(b,i));
+    return raw.every(u16)?raw.map(n=>n-32768):null;
+}
 const reads={
     speed:[0x29,0xdbe4,speeds],
-    front:[0x12,0x58c6,b=>b.length===2?axle(word(b,0),0.00274658,-89.99725342):null],
     rear:[0x2b,0xdb33,b=>b.length===11 && b[2]===1?axle(word(b,0),0.002747,-90):null],
     damper:[0x76,0x400f,dampers],
-    pedal:[0x29,0xdbf5,b=>b.length===8 && Math.abs(signed(b,0))<32767?signed(b,0)/100:null]
+    valves:[0x76,0xdc75,valves],
+    pedal:[0x29,0xd9ef,b=>b.length===1 && (b[0]===0 || b[0]===1)?b[0]:null],
+    ticks:[0x18,0xda1d,ticks]
 };
-function rotation(v){
-    // BMW PowertrainTypes.ActualValueRPMWheelWrapper calls its typed
-    // StatusRPMSource member "dummy". Reject fallback, fault and empty.
-    if(v.dummy!==0 && v.dummy!=='RADDREHZAHLFUEHLER_NORMALEBENE')return null;
-    const alive=v.aliveActualValueRPMWheel;
-    if(!Number.isInteger(alive) || alive<0 || alive>=15)return null;
-    const rates=corners.map(c=>{
-        const q=v['qualifierActualValueRPMWheel'+c];
-        const n=v[(c==='FRH'?'actualValueRPMwheel':'actualValueRPMWheel')+c];
-        return (q===1 || q===valid) && u16(n)?n:null;
-    });
-    return rates.includes(null)?null:rates;
+const swap=n=>u16(n)?((n&255)<<8 | n>>8):null;
+const qualified=q=>q===1 || q===valid;
+function front(v){
+    const q=v.qualifierSteeringAngleFrontAxleEffective;
+    if(!qualified(q) && q!==9 && q!=='SIGNALWERT_IST_GUELTIG_UND_ABGESICHERT__ZUSTAND_S_STATUS_TEMPORAER')return null;
+    return axle(swap(v.steeringAngleFrontAxleEffective),0.00274658,-89.99725342);
 }
-function feeds(put){
+// Despite its name, ActualValueRPMWheel is in 1/64 km/h, NOT angular rate.
+function road(v){
+    if(v.dummy!=null && v.dummy!==0 && v.dummy!=='RADDREHZAHLFUEHLER_NORMALEBENE')return null;
+    return corners.map(c=>{
+        const q=v['qualifierActualValueRPMWheel'+c];
+        const n=swap(v[(c==='FRH'?'actualValueRPMwheel':'actualValueRPMWheel')+c]);
+        return qualified(q) && n!==null && n<65534?(n-32767)/64:null;
+    });
+}
+function feeds(put,now=Date.now){
     const decode=(name,prop,k,offset)=>v=>put(name,u16(v[prop])?v[prop]*k+offset:null);
     let pressure,temperature;
     const pending={};
     function tyres(name,prop){
-        return v=>{
+        return (v,stamp=now())=>{
             if(!(name==='bar'?pressure:temperature)){
-                pending[name]={v,prop,t:Date.now()};
+                pending[name]={v,prop,t:stamp};
                 put(name,null);
                 return;
             }
             put(name,corners.map(c=>{
                 const n=v['actualValue'+prop+'Tyre'+c];
                 if(!u16(n) || n>=65532)return null;
-                if(name==='bar')return n/10*pressure;
-                return temperature==='C'?n-40:(n-72)*5/9;
-            }));
+                if(name==='bar'){
+                    const p=n/10*pressure;
+                    return p>=.5 && p<=6?p:null;
+                }
+                const celsius=temperature==='C'?n-40:(n-72)*5/9;
+                return celsius>=-40 && celsius<=150?celsius:null;
+            }),stamp);
         };
     }
     return {
@@ -84,7 +109,7 @@ function feeds(put){
                 for(const key of Object.keys(pending)){
                     const item=pending[key];
                     delete pending[key];
-                    if(Date.now()-item.t<3000)tyres(key,item.prop)(item.v);
+                    if(now()>=item.t && now()-item.t<=20000)tyres(key,item.prop)(item.v,item.t);
                 }
             }
         },
@@ -96,8 +121,11 @@ function feeds(put){
             statusLongitudinalAccelerationMassCenter:decode('acc','longitudinalAccelerationCentreOfGravity',0.002,-65),
             statusLateralAccelerationMassCenter:decode('lateral','lateralAccelerationCentreOfGravity',0.002,-65)
         },
+        'de.bmw.chassis.SteeringAngle':{
+            SteeringAngleFrontAxleEffective:v=>put('front',front(v))
+        },
         'de.bmw.powertrain.Powertrain':{
-            ActualValueRPMWheel:v=>put('rpm',rotation(v),v.aliveActualValueRPMWheel)
+            ActualValueRPMWheel:v=>put('road',road(v))
         }
     };
 }

@@ -2,11 +2,11 @@
   "id": "cluster_light_keeper",
   "title": "THE 7",
   "description": "Wheels & xDrive, DPF Monitor, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
-  "version": "0.8.15",
+  "version": "0.8.16",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.8.15"},
+  "requires": {"mgu-cluster-light-keeper": "0.8.16"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -65,9 +65,14 @@
       "statusRequestMMIDisplay": "rs",
       "_optional": "Lounge: alternate BMW seat confirmation service"
     },
+    "de.bmw.chassis.SteeringAngle": {
+      "_instances": "1",
+      "_optional": "Wheels: front axle steering",
+      "SteeringAngleFrontAxleEffective": "s"
+    },
     "de.bmw.powertrain.Powertrain": {
       "_instances": "1",
-      "_optional": "Wheels: rotation for rolling comparison",
+      "_optional": "Wheels: fast road speeds",
       "ActualValueRPMWheel": "s"
     },
     "de.bmw.infotainment.vehicle.Vehicle": {

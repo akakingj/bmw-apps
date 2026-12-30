@@ -41,7 +41,7 @@ function wheelView(cv,s,angle){
     names.forEach((name,i)=>{
         const x=i%2?1156:0,y=i<2?70:259,n=i%2?x+130:x+34;
         if(i>1)UI.rule(cv,x+15,y,414);
-        const speed=s.speed && s.speed[i],p=s.bar && s.bar[i],temp=s.temp && s.temp[i];
+        const speeds=s.displaySpeed || s.speed,speed=speeds && speeds[i],p=s.bar && s.bar[i],temp=s.temp && s.temp[i];
         tyre(cv,x+(i%2?65:379),y+98,angle[i<2?'front':'rear']);
         cv.text(name,n,y+43,31,T.dim);
         const number=fmt(speed && speed.speed,2,'');
@@ -55,16 +55,17 @@ function wheelView(cv,s,angle){
     UI.fit(cv,s.result.reason,800,495,30,750,T.dim,MID);
     cv.text('Nominal  '+pct(nominal),1566,495,31,T.dim,RIGHT);
 }
-function damperView(cv,s){
+function damperView(cv,s,requested){
+    const source=requested?s.valves:s.damper;
     const peak=s.peak||0;
     cv.text('Compression  /  Rebound',800,126,35,T.text,MID);
-    cv.text(s.damper?'Valve current and high-side voltage':'Valve readings unavailable',800,409,31,s.damper?T.dim:T.amber,MID);
+    cv.text(source?(requested?'Measured current   /   Requested current':'Valve current and high-side voltage'):'Valve readings unavailable',800,409,31,source?T.dim:T.amber,MID);
     names.forEach((name,i)=>{
         const x=i%2?1156:0,y=i<2?70:259;
         if(i>1)UI.rule(cv,x+15,y,414);
         cv.text(name,x+26,y+43,31,T.text);
         ['comp','reb'].forEach((key,j)=>{
-            const a=s.damper && s.damper[i][key],base=y+99+j*57;
+            const a=source && source[i][key],base=y+99+j*57;
             cv.fillRect(x+26,base-26,5,27,j?'#8ebcd6':T.orange);
             if(peak && a && Number.isFinite(a.amps)){
                 cv.fillRect(x+46,base+8,370,3,'#454e56');
@@ -72,7 +73,7 @@ function damperView(cv,s){
             }
             cv.text(j?'Reb':'Comp',x+44,base,29,T.dim);
             cv.text(fmt(a && a.amps,3,' A'),x+270,base,33,T.text,RIGHT);
-            cv.text(fmt(a && a.volts,2,' V'),x+416,base,30,T.dim,RIGHT);
+            cv.text(requested?fmt(a && a.requested,3,' A'):fmt(a && a.volts,2,' V'),x+416,base,30,T.dim,RIGHT);
         });
     });
     cv.text('Comp   Compression',34,494,30,T.dim);
@@ -102,13 +103,13 @@ function comparison(cv,r){
     cv.text(r.reason,210,495,32,r.reason==='Sampling'?T.green:T.text);
     cv.text('Last 3 minutes',1560,495,30,T.dim,RIGHT);
 }
-const labels=['Wheels','Dampers','Rolling comparison'];
+const labels=['Wheels','Dampers','Rolling comparison','Valve currents'];
 function render(cv,art,tab,pick,back,s,angle){
     UI.panel(cv,0,70,1600,378);
     if(tab===2)comparison(cv,s.result);
     else{
         centre(cv,art);
-        if(tab===0)wheelView(cv,s,angle);else damperView(cv,s);
+        if(tab===0)wheelView(cv,s,angle);else damperView(cv,s,tab===3);
     }
     UI.rule(cv,0,448,1600);
     UI.arrow(cv,38,35,'left',T.text,12);
@@ -119,17 +120,18 @@ function render(cv,art,tab,pick,back,s,angle){
 function create(ctx,art,visible,redraw,home){
     let tab=0,lastPaint=0,dirty=true,angles={},peak=0;
     const reader=require('./wheel-reader').create(ctx,visible,(key,value,t)=>{
-        if(key==='damper' && value){
+        if((key==='damper' || key==='valves') && value){
             for(const pair of value)for(const valve of [pair.comp,pair.reb]){
                 if(valve && Number.isFinite(valve.amps))peak=Math.max(peak,valve.amps);
             }
         }
         if(key==='front'||key==='rear'){
             const a=angles[key];
+            if(a && a.to===value && t-a.t<700)return;
             angles[key]={from:a && t-a.t<850?a.to:value,to:value,t};
         }
         dirty=true;
-    },()=>tab===1);
+    },()=>tab===1 || tab===3);
     function pick(i){if(visible()){tab=i;redraw();}}
     function tick(){
         if(!visible())return;

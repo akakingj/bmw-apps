@@ -1,6 +1,6 @@
 # THE 7
 
-**0.8.15** adds Wheels & xDrive and offline compatibility with Cluster Functions 0.17.0. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
+**0.8.16** corrects G12 wheel sources and adds Valve currents. Verified with Cluster Functions 0.17.2. Update **THE 7 background check** first, then **THE 7**. If Cluster display is already on, leave it on. Wait for **Ready**, then restart Cluster Functions.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -15,10 +15,11 @@ Tap a row or turn the dial and press to open it. The car rotates as you move bet
 Open **Driving → Wheels & xDrive**. The reader runs only with this page in focus. It uses read-only status requests and notifications. It does not change driving modes or damper settings.
 
 - **Wheels:** individual speeds (km/h), pressure (bar) and temperature (°C). The two front glyphs share the effective front axle angle; the two rear glyphs share the separate rear actuator angle. They do not measure individual toe. Missing or stale data is shown as unavailable.
-- **Dampers:** the VDP's compression and rebound valve currents (A) and high-side voltages (V) for each corner, where available. Bars share the highest current seen in this session. They do not measure suspension travel or force. Rolling sampling pauses on this tab.
-- **Rolling comparison:** open the page at a stop to verify zero rotation. Leave Wheels or Rolling comparison open. A sample requires normal qualified wheel rotation, forward motion at 40 km/h or more, fresh steering on both axles, low yaw, stable speed, no detected braking and close left/right agreement. At least 15 samples and 8 seconds of accepted travel are needed. The last estimate can remain for up to three minutes; check the status before interpreting it.
+- **Dampers:** the VDP's compression and rebound valve currents (A) and high-side voltages (V) for each corner, where available. Bars share the highest current seen in this session. They do not measure suspension travel or force. Rolling sampling pauses on both damper tabs.
+- **Valve currents:** VDP DC75 measured (left column) and requested (right column) in amperes. Only current-target control shows a request. Missing values are dashes. These are separate from the ADC readings and high-side voltage on Dampers.
+- **Rolling comparison:** open the page at a stop to verify zero rotation. The optional GSZFBCE DA1D read is checked once per visit with four stopped wheels. If it is unsupported or zero cannot be verified, no comparison is possible. Leave Wheels or Rolling comparison open and review after parking. A sample requires normal qualified wheel rotation, forward motion at 40 km/h or more, fresh steering on both axles, low yaw, stable speed, no detected braking and close left/right agreement. At least 15 samples and 8 seconds of accepted travel are needed. The last estimate can remain for up to three minutes; check the status before interpreting it.
 
-The percentage is 100 × (mean front rotation / mean rear rotation − 1). Negative means a smaller rear rolling circumference. DSC km/h values never substitute for rotation. The nominal −0.21% is for 255/35 R21 front and 295/30 R21 rear. Confidence describes repeatability; a persistent difference is a reason to check pressures, tread and approved sizes, not a diagnosis or a BMW tolerance.
+The percentage is 100 × (mean front rotation / mean rear rotation − 1). Negative means a smaller rear rolling circumference. Neither IB_G05 DBE4 nor the native ActualValueRPMWheel road speeds substitute for rotation. DA1D uses four offset words in RL/RR/FL/FR order, 64 counts per rad/s after subtracting 32768. The D9EF brake switch and both axle angles gate sampling. The nominal −0.21% is for 255/35 R21 front and 295/30 R21 rear. Confidence describes repeatability; a persistent difference is a reason to check pressures, tread and approved sizes, not a diagnosis or a BMW tolerance.
 
 Availability depends on the head unit and ECU variants. Front axle angle support on the diesel, rear sign, rotation source, valve readings and mode response still require in-car confirmation.
 
@@ -102,7 +103,7 @@ Open **Diagnostic reports**. The page shows how many slots have readable log fil
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.15. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.16. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -186,7 +187,7 @@ Update the app and background check together. Restart iDrive and allow about 40 
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7, 0.11.0, 0.12.0, 0.12.1, 0.13.0–0.13.2, 0.14.0–0.14.1, 0.15.0–0.15.6 0.16.0 and 0.17.0. Stable releases after 0.11.0 can reuse any one of these exact file sets. Existing settings are retained. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7, 0.11.0, 0.12.0, 0.12.1, 0.13.0–0.13.2, 0.14.0–0.14.1, 0.15.0–0.15.6 0.16.0, 0.17.0 and 0.17.2. Stable releases after 0.11.0 can reuse any one of these exact file sets. Existing settings are retained. The camera and POC checks are independent.
 
 With Cluster display enabled, a newer stable 0.x install with changed files shows **Verifying release**. Leave iDrive online for about five minutes. The existing background service fetches the exact installed public tag from TheoneLT83/Cluster-apps and checks the package digest and all three local files. It does not search for updates, use the private reports token or upload files. Only the fingerprints are cached. No network is needed for a known set or after successful verification. If verification fails, reconnect, switch Cluster display off, wait for **Off**, then switch it on again.
 
@@ -206,7 +207,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.15**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.16**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

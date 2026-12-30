@@ -26,23 +26,24 @@ function create(){
     function add(s,now){
         if(!s.speed || s.speed.length!==4 || s.speed.some(w=>!w || !Number.isFinite(w.speed)))return reject('Waiting for wheel speeds');
         const v=s.speed.map(w=>w.speed), speed=mean(v);
-        if(!s.rpm || s.rpm.length!==4 || !s.rpm.every(Number.isFinite))return reject('Wheel rotation unavailable');
-        // Raw UInt16 RPM, common unit but scale not published. Require an
-        // observed zero before assuming multiplicative encoding.
-        if(v.every(n=>n===0) && s.rpm.every(n=>n===0))zero=true;
+        if(!s.ticks || s.ticks.length!==4 || !s.ticks.every(Number.isFinite))return reject('Wheel rotation unavailable');
+        if(v.every(n=>n===0) && s.speed.every(w=>w.direction===0) && s.ticks.every(n=>n===0))zero=true;
         if(!zero)return reject('Needs one stop to check rotation zero');
         if(Math.min(...v)<40 || s.speed.some(w=>w.direction!==1))return reject('Waiting for steady travel above 40 km/h');
         if(!Number.isFinite(s.front))return reject('Front axle angle unavailable');
         if(!Number.isFinite(s.rear))return reject('Rear axle angle unavailable');
         if(!Number.isFinite(s.yaw))return reject('Yaw rate unavailable');
         if(!Number.isFinite(s.acc))return reject('Acceleration unavailable');
-        if(!Number.isFinite(s.pedal))return reject('Brake travel unavailable');
+        if(s.pedal!==0 && s.pedal!==1)return reject('Brake switch unavailable');
         for(const key of ['pedal','front','rear','yaw','lateral','acc']){
             const why=interruption(key,s[key]);
             if(why)return reject(why);
         }
-        const r=s.rpm;
-        if(r.some(n=>!(n>0)))return reject('Invalid rotation');
+        const r=s.ticks;
+        // The speed/radius check rejects implausible units; it never
+        // calibrates one axle to the other or supplies missing rotation.
+        if(r.some((n,i)=>n<=0 || Math.abs(n/64*(i<2 ? .35595:.3552)*3.6/v[i]-1)>.08))
+            return reject('Rotation does not match speed');
         if([r,v].some(a=>spread(a[0],a[1])>.005 || spread(a[2],a[3])>.005 ||
             spread(a[0]+a[1],a[2]+a[3])>.04))return reject('Wheel speeds diverge');
         const value=100*((r[0]+r[1])/(r[2]+r[3])-1);
@@ -61,7 +62,7 @@ function create(){
         if(last && (now<last.time || now-last.time>1100))reject('Waiting for fresh data');
         while(samples.length && (now-samples[0].time>180000 || samples[0].time>now))samples.shift();
         const n=samples.length,sec=samples.reduce((sum,s)=>sum+s.dt,0)/1000;
-        const out={reason,n,sec,nominal,confidence:'Collecting',value:null,advice:false};
+        const out={reason,n,sec,nominal,confidence:n?'Collecting':'—',value:null,advice:false};
         if(n<15 || sec<8)return out;
         const a=samples.map(s=>s.value),centre=median(a),noise=median(a.map(x=>Math.abs(x-centre)));
         const precision=median(samples.map(s=>s.precision));
