@@ -122,7 +122,9 @@ const art=require('./keeper_home_fixture')['./g12'].tour;
 const page=require('../apps/cluster_light_keeper/wheel-page');
 function preview(tab,name,s){
     const cv=new Recorder(1600,520).clear('#0b0d10');
-    page.render(cv,art,tab,()=>{},()=>{},s,s);
+    let car=0;
+    page.render(cv,(...args)=>{car++;art(...args);},tab,()=>{},()=>{},s,s);
+    if(tab===1)assert.strictEqual(car,1);
     save(cv,name);
 }
 const slow=estimate.create('reported');
@@ -142,7 +144,34 @@ preview(2,'advisory',{result:larger});
 preview(0,'wheels',{speed:reads.speed[2](speedFrame),front:.1,rear:-.1,
     result:smaller.result(60000),bar:[3,3.1,3,2.9],temp:[18,17,14,15]});
 preview(1,'valves',{valves:reads.valves[2](valves),damper:reads.damper[2](vdc)});
-preview(1,'dampers',{damper:reads.damper[2](vdc),valveStatus:'Unsupported'});
+const zero=Buffer.alloc(56);
+zero.fill(4,48);
+const observed=[[1,8690,5,8700],[1,8680,150,8660],[1,8670,3,8700],[0,8660,3,8680]];
+const fixture={damper:observed.map(([c,v,r,w])=>({comp:{amps:c/1000,volts:v/1000},reb:{amps:r/1000,volts:w/1000}})),
+    valves:reads.valves[2](zero)};
+preview(1,'dampers',fixture);
+preview(1,'held',{...fixture,held:{damper:true},age:1720});
+// An accepted reported-speed result remains clearly distinct from unknown
+// rolling circumference after travel ends, then ages out.
+const recent=estimate.create('reported');
+for(let i=0;i<76;i++)recent.add({...straight,ticks:null,
+    speed:speed.map((w,j)=>({...w,speed:j<2?100:99.44}))},542*i);
+recent.add(stationary,41500);
+const stopped=recent.result(41500);
+assert.strictEqual(stopped.n,71);
+assert.strictEqual(stopped.sec.toFixed(1),'38.5');
+assert.strictEqual(stopped.value.toFixed(2),'-0.56');
+assert(stopped.reason.includes('40 km/h') && !stopped.advice);
+preview(2,'stopped',{result:{reason:'Rotation: Nonzero at standstill',value:null,confidence:'—',n:0,sec:0},reported:stopped});
+assert.strictEqual(recent.result(225000).value,null);
+const variable=estimate.create('reported');
+for(let i=0;i<47;i++)variable.add({...straight,speed:speed.map((w,j)=>({
+    ...w,speed:j<2?100:100+(i%3-1)*.2}))},565*i);
+const noisy=variable.result(46*565);
+assert.strictEqual(noisy.n,42);
+assert.strictEqual(noisy.value,null);
+assert.strictEqual(noisy.detail,'Readings vary too much');
+preview(2,'variable',{result:{reason:'Zero check pending until parked',value:null,confidence:'—',n:0,sec:0},reported:noisy});
 preview(0,'steering',{speed:[9.42,11.87,8.35,10.64].map(speed=>({speed})),front:32.2,rear:-2.7,
     result:{reason:'Turning',value:null},bar:[3,3.1,3,2.9],temp:[18,17,14,15]});
 console.log('Wheel data, SI conversion, steering, valves and rolling checks passed');
@@ -259,10 +288,15 @@ async function integration(dir){
         tap('WHEEL:1');
         await wait(550);
         assert(text.includes('0.594 A') && text.includes('11.32 V'));
-        assert(text.includes('0.881 / 0.903') && !text.join('').includes('Peak current'));
+        assert(text.includes('0.903 A') && text.includes('Target') && !text.includes('0.881 A'));
+        for(const pos of ['Front left','Front right','Rear left','Rear right'])
+            assert.strictEqual(text.filter(t=>t===pos).length,1);
+        assert(!text.join('').includes('Peak current'));
+        valves.fill(0,0,48);
         const before=events.length;
         vdc.writeUInt16BE(1200,36);
-        await wait(500);
+        await wait(850);
+        assert(!text.includes('Target'));
         assert(text.includes('1.200 A') && events.slice(before).every(e=>[0x400f,0xdc75].includes(e[1])));
         actions.BTN_NEXT();tick();assert(text.includes('Rolling circumference'));
         actions.BTN_NEXT();tick();assert(text.includes('Front left'));
@@ -283,7 +317,8 @@ async function session(mode){
     const from=require('module').createRequire(require.resolve('../apps/cluster_light_keeper/wheel-reader'));
     let now=0,id=0,probes=0,gets=0;
     const queue=new Map(),events={};
-    const ctx={log:{warn(){}},signals:{
+    const dir=fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(),'the7-stop-')));
+    const ctx={dataDir:dir,log:{warn(){}},signals:{
         async watch(iface,instance,group){
             Object.assign(events,group);
             return {proxy:{async getValue(field){
@@ -314,6 +349,8 @@ async function session(mode){
                 probes++;
                 if(mode==='unsupported' || mode==='lost')return [127,34,49];
                 if(mode==='timeout')return null;
+                if(mode==='empty')return [98,...bytes,...Buffer.alloc(8)];
+                if(mode==='invalid')return [98,...bytes,...Buffer.alloc(8,255)];
                 if(mode==='malformed')return [98,...bytes,0];
                 frame[did]=moving || mode==='badZero'?rate:[128,0,128,0,128,0,128,0];
             }
@@ -345,9 +382,29 @@ async function session(mode){
     }else{
         assert.strictEqual(probes,1);
         assert.strictEqual(v.result.n,0);
-        const failure={unsupported:'Unsupported',lost:'Unsupported',badZero:'Zero check failed',timeout:'Timed out',malformed:'Invalid response'};
+        const failure={unsupported:'Unsupported',lost:'Unsupported',badZero:'Nonzero at standstill',empty:'All-zero raw words',invalid:'Invalid rotation word',malformed:'Unexpected reply length',timeout:'Timed out'};
         assert.strictEqual(v.result.reason,'Rotation: '+failure[mode]);
     }
+    const reports=from('./connection-log');
+    const read=()=>JSON.parse(reports.payload(dir,dir,'manual',{apps:[],events:[]}).body.split('\n')[1]).rotationZero;
+    const record=read();
+    assert.strictEqual(record.outcome,mode==='supported'?'Verified':v.result.reason.slice(10));
+    assert.deepStrictEqual(record.quality,[100,100,100,100]);
+    assert.strictEqual(record.stopped,true);
+    if(mode==='badZero')assert.deepStrictEqual(record.raw,[36126,36127,36119,36120]);
+    else if(mode==='supported')assert.deepStrictEqual(record.raw,Array(4).fill(32768));
+    else if(mode==='empty')assert.deepStrictEqual(record.raw,[0,0,0,0]);
+    else if(mode==='invalid')assert.deepStrictEqual(record.raw,Array(4).fill(65535));
+    else assert.strictEqual(record.raw,null);
+    if(mode==='unsupported')assert.strictEqual(record.nrc,49);
+    if(mode==='malformed')assert.strictEqual(record.bytes,1);
+    // A changed file cannot inject raw text or unqualified words.
+    const file=path.join(dir,'rotation-zero.json');
+    fs.writeFileSync(file,JSON.stringify({...record,quality:[50,92,93,94],private:'omit',raw:[123,0,0,1]}));
+    assert.strictEqual(read().raw,null);
+    assert(!JSON.stringify(read()).includes('omit'));
+    fs.unlinkSync(file);
+    fs.rmdirSync(dir);
     if(mode==='lost')assert.strictEqual(v.reported.n,0);
     else assert.strictEqual(v.reported.value,0);
     reader.stop();
@@ -355,7 +412,7 @@ async function session(mode){
     console.log(mode,probes,'rate reads,',v.result.n,'accepted samples;',v.result.reason);
 }
 async function run(){
-    for(const mode of ['supported','unsupported','badZero','timeout','malformed','lost'])await session(mode);
+    for(const mode of ['supported','unsupported','badZero','empty','invalid','timeout','malformed','lost'])await session(mode);
     if(process.argv[3])await integration(process.argv[3]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

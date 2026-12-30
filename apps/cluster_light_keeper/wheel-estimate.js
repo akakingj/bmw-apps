@@ -30,7 +30,7 @@ function create(kind){
         if(!speedsOnly){
             if(!s.ticks || s.ticks.length!==4 || !s.ticks.every(Number.isFinite))return reject('Wheel rotation unavailable');
             if(v.every(n=>n===0) && s.speed.every(w=>w.direction===0) && s.ticks.every(n=>n===0))zero=true;
-            if(!zero)return reject('Needs one stop to check rotation zero');
+            if(!zero)return reject('Zero check pending until parked');
         }
         if(Math.min(...v)<40 || s.speed.some(w=>w.direction!==1))return reject('Waiting for steady travel above 40 km/h');
         if(!Number.isFinite(s.front))return reject('Front axle angle unavailable');
@@ -73,7 +73,10 @@ function create(kind){
         const precision=median(samples.map(s=>s.precision));
         const good=a.filter(x=>Math.abs(x-centre)<=Math.max(.15,noise*3));
         if(good.length<n*.85 || noise>.15 || precision>.5){
-            out.confidence='Insufficient';return out;
+            out.confidence='Insufficient';
+            out.detail=precision>.5?'Resolution too low for an estimate':
+                noise>.15?'Readings vary too much': 'Too many inconsistent samples';
+            return out;
         }
         out.value=mean(good);
         out.confidence=sec>=30 && noise<.075 && precision<.15?'Consistent':'Limited';

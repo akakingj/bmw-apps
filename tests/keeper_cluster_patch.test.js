@@ -113,6 +113,25 @@ function run(release) {
             assert(current.includes('mini-client.js') && current.includes('SAMPLE_GONG'));
             assert.strictEqual(get(p.gongBackup).original, gong.toString());
             patchedGong = current;
+            if (pkg.version==='0.18.0') {
+                const code=current.toString().match(/    _playGong\(\) \{[\s\S]*?\n    \}/)[0];
+                let plays=0,native=0,pending;
+                const host=new Function('require','GONG_CALL','return {'+code+'};')(
+                    ()=>({play:fn=>{plays++;pending=fn;}}),{});
+                host.gong={};host.signals={call:()=>{native++;}};
+                host.timer=null;
+                host._playGong();
+                assert.strictEqual(plays,0);
+                host.timer={};
+                host._playGong();
+                assert.strictEqual(plays,1);
+                host.timer={}; // stopped and restarted during socket wait
+                pending();
+                assert.strictEqual(native,0);
+                host._playGong();
+                pending();
+                assert.strictEqual(native,1);
+            }
         } else assert(current.equals(patchedGong));
         expectFiles(files);
         return s;
@@ -314,11 +333,16 @@ function run(release) {
         expect('off', stock);
         // A Store update keeps THE 7's settings and old backup files. A
         // partial install must not mix builds or restore the older originals.
-        const from = pkg.version === '0.10.4' ? '0.10.3' : '0.10.4';
+        const from = pkg.version === '0.18.0' ? '0.17.2' : pkg.version === '0.10.4' ? '0.10.3' : '0.10.4';
         const previous = path.join(path.dirname(release), 'robertn_waze_cluster@' + from);
-        if (pkg.version !== '0.10.5' && fs.existsSync(previous) && (pkg.version === '0.10.4' || stock[0].includes('const TITLE_RECT'))) {
+        if (pkg.version !== '0.10.5' && fs.existsSync(path.join(previous,'javascript/kit/spec.json')) && (pkg.version === '0.10.4' || stock[0].includes('const TITLE_RECT'))) {
             const old = names.map(name => read(path.join(previous, 'javascript', name)));
-            const was = old.map((buf,i) => patch.build(names[i], buf, from));
+            const previousBuild = patch.resolveVersion(from,{
+                'full_map.js':patch.hash(old[0]), 'app.js':patch.hash(old[1]),
+                'hud_overlay.js':patch.hash(read(path.join(previous,'javascript/hud_overlay.js')))
+            });
+            assert(previousBuild, 'Unverified previous set: '+from);
+            const was = old.map((buf,i) => patch.build(names[i], buf, previousBuild));
             put(clusterPkg, get(path.join(previous,'package.json')));
             put(target('kit/spec.json'), read(path.join(previous,'javascript/kit/spec.json')));
             put(target('hud_overlay.js'), read(path.join(previous,'javascript/hud_overlay.js')));
@@ -343,7 +367,7 @@ function run(release) {
             const prior = Object.assign({},pins), proof = pins[pkg.version];
             const receipt = path.join(p.tool,'cluster-release.json');
             const companion = path.join(app,'source','package.json');
-            put(companion,{name:'cluster_light_keeper',version:'0.8.17'});
+            put(companion,{name:'cluster_light_keeper',version:'0.8.18'});
             const pkg7 = keeper.keeperPackage(p);
             let calls = 0;
             const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{

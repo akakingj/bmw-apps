@@ -56,48 +56,37 @@ function wheelView(cv,s,angle){
     UI.fit(cv,stale?'Amber: last reading, up to '+Math.ceil(s.age/1000)+' s old':s.result.reason,800,495,30,750,stale?T.amber:T.dim,MID);
     cv.text('Nominal  '+pct(nominal),1566,495,31,T.dim,RIGHT);
 }
+function requested(s,i,k){
+    const v=s.valves && s.valves[i][k];
+    return !(s.held && (s.held.damper || s.held.valves)) && v && v.requested>0 ? v.requested : null;
+}
 function damperView(cv,s){
-    // Side columns are the ADC frame. DC75 stays separate: its measured
-    // and requested currents may have different timestamps and availability.
-    const extra=s.valves && s.valves.some(p=>[p.comp,p.reb].some(a=>a &&
-        (Number.isFinite(a.amps) || Number.isFinite(a.requested))));
-    if(extra){
-        cv.fillRect(446,70,708,378,T.bg);
-        const requested=s.valves.some(p=>[p.comp,p.reb].some(a=>a && Number.isFinite(a.requested)));
-        cv.text(requested?'Valve currents  ·  Measured / requested (A)':'Measured valve currents (A)',800,121,32,T.text,MID);
-        cv.text('Compression',752,179,29,T.dim,MID);
-        cv.text('Rebound',1010,179,29,T.dim,MID);
-        names.forEach((name,i)=>{
-            const y=236+59*i;
-            UI.rule(cv,462,y-41,676);
-            cv.text(name,468,y,27,T.dim);
-            ['comp','reb'].forEach((key,j)=>{
-                const a=s.valves[i][key];
-                const line=fmt(a && a.amps,3,'')+(requested?' / '+fmt(a && a.requested,3,''):'');
-                cv.text(line,752+258*j,y,29,T.text,MID);
-            });
-        });
-    }else{
-        cv.text('Compression  /  Rebound',800,126,35,T.text,MID);
-        cv.text('Valve detail: '+(s.valveStatus||'No current data'),800,409,30,T.dim,MID);
-    }
+    // Use one 400F ADC frame for both measured columns. DC75 is
+    // asynchronous: only show a fresh, commanded target, never its IIST
+    // as another measurement or as a substitute for missing ADC data.
+    const stale=s.held && s.held.damper;
+    const target=(i,k)=>requested(s,i,k);
+    cv.text('Adaptive dampers',800,126,35,T.text,MID);
+    if(stale)cv.text('Last readings  ·  up to '+Math.ceil(s.age/1000)+' s old',800,411,31,T.amber,MID);
+    else if(!s.damper)cv.text('Waiting for valve readings',800,411,31,T.dim,MID);
     names.forEach((name,i)=>{
         const x=i%2?1156:0,y=i<2?70:259;
         if(i>1)UI.rule(cv,x+15,y,414);
-        cv.text(name,x+26,y+43,31,T.text);
+        cv.text(name,x+24,y+43,31,T.text);
+        const show=target(i,'comp')!==null || target(i,'reb')!==null;
+        if(show)cv.text('Target',x+423,y+43,26,T.dim,RIGHT);
         ['comp','reb'].forEach((key,j)=>{
             const a=s.damper && s.damper[i][key],base=y+99+j*57;
-            cv.fillRect(x+26,base-26,5,27,j?'#8ebcd6':T.orange);
-            cv.text(j?'Reb':'Comp',x+44,base,29,T.dim);
-            cv.text(fmt(a && a.amps,3,' A'),x+270,base,33,T.text,RIGHT);
-            cv.text(fmt(a && a.volts,2,' V'),x+416,base,30,T.dim,RIGHT);
+            cv.fillRect(x+22,base-25,5,26,j?'#8ebcd6':T.orange);
+            cv.text(j?'Reb':'Comp',x+37,base,28,T.dim);
+            cv.text(fmt(a && a.amps,3,' A'),x+(show?211:270),base,show?29:33,stale?T.amber:T.text,RIGHT);
+            cv.text(fmt(a && a.volts,2,' V'),x+(show?316:416),base,show?28:30,stale?T.amber:T.dim,RIGHT);
+            const req=target(i,key);
+            if(req!==null)cv.text(fmt(req,3,' A'),x+423,base,27,T.dim,RIGHT);
         });
     });
     cv.text('Comp   Compression',34,494,30,T.dim);
-    if(s.held && (s.held.damper || s.held.valves)){
-        const what=s.held.damper?(s.held.valves?'All readings':'Outer columns'):'Valve detail';
-        cv.text(what+' stale  ·  up to '+Math.ceil(s.age/1000)+' s old',800,494,30,T.amber,MID);
-    }else cv.text(s.damper?'Valve current and high-side voltage':'Voltage and ADC readings unavailable',800,494,30,T.dim,MID);
+    cv.text('Valve current and high-side voltage',800,494,30,T.dim,MID);
     cv.text('Reb   Rebound',1566,494,30,T.dim,RIGHT);
 }
 function comparison(cv,r,reported){
@@ -106,15 +95,19 @@ function comparison(cv,r,reported){
     [r,report].forEach((item,i)=>{
         const x=i?839:33;
         cv.text(i?'Reported wheel speed difference':'Rolling circumference',x,126,38,T.text);
-        cv.text('Rear compared with front',x,169,30,T.dim);
+        const held=item.value!==null && item.reason!=='Sampling';
+        cv.text(held?'Last estimate: rear vs front':'Rear compared with front',x,169,30,held?T.amber:T.dim);
         cv.text(pct(item.value),x,254,70,T.text);
         const dir=item.value===null?'No estimate yet':Math.abs(item.value)<.005?'Equal to 0.01%':
             i?(item.value<0?'Rear slower':'Rear faster'):(item.value<0?'Rear smaller':'Rear larger');
         cv.text(dir,x+719,244,34,T.dim,RIGHT);
         UI.rule(cv,x,277,719);
-        UI.fit(cv,item.reason,x,322,32,718,item.reason==='Sampling'?T.green:T.amber);
+        const why=item.detail && item.value===null?item.detail:item.reason;
+        UI.fit(cv,why,x,322,32,718,why==='Sampling'?T.green:T.amber);
         cv.text(item.n+' samples   /   '+item.sec.toFixed(1)+' s',x,372,31,T.dim);
         if(!i)cv.text('Confidence   '+item.confidence,x+719,372,29,T.dim,RIGHT);
+        else if(item.value===null && item.confidence!=='Insufficient')
+            cv.text('Need 15 samples / 8 s',x+719,372,29,T.dim,RIGHT);
         cv.text(i?'Reported km/h only. Not a tyre size measurement.':'Nominal   '+pct(nominal)+'     255/35 R21  /  295/30 R21',x,422,28,T.dim);
     });
     UI.fit(cv,r.advice?'Persistent rolling difference. Check pressures, tread and tyre fitment. If it persists, consult a workshop.':
@@ -152,7 +145,8 @@ function create(ctx,art,visible,redraw,home){
         if(now-lastPaint<32 || (!moving && !dirty && now-lastPaint<200))return;
         dirty=false;lastPaint=now;
         const s=reader.snapshot(now);
-        const next=JSON.stringify(tab===1?[s.damper,s.valves,s.valveStatus,s.held,Math.ceil(s.age/1000)]:
+        const next=JSON.stringify(tab===1?[s.damper,s.held,Math.ceil(s.age/1000),
+                names.map((_,i)=>[requested(s,i,'comp'),requested(s,i,'reb')])]:
             tab===2?[s.result,s.reported]:[s.displaySpeed,s.front,s.rear,s.held,Math.ceil(s.age/1000),
                 s.bar,s.temp,s.result.reason,s.result.value,moving && now]);
         if(next!==signature){signature=next;redraw();}

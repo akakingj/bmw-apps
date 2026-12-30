@@ -101,7 +101,13 @@ function checkBc(file, version, m, fallback) {
 
 function run(file) {
     const source = fs.readFileSync(file, 'utf8');
-    const version = require(path.resolve(path.dirname(file),'../package.json')).version;
+    const tag = require(path.resolve(path.dirname(file),'../package.json')).version;
+    const patcher = require('../components/cluster-light-keeper-helper/files/cluster-patch');
+    const files = {};
+    for (const n of ['app.js','full_map.js','hud_overlay.js'])
+        files[n]=patcher.hash(fs.readFileSync(path.join(path.dirname(file),n)));
+    const version=patcher.resolveVersion(tag,files);
+    assert(version, 'Unverified display set: '+tag);
     const releases = require('../components/cluster-light-keeper-helper/files/cluster-releases.json');
     assert.strictEqual(createHash('sha256').update(source).digest('hex'), releases[version]['full_map.js']);
     const patched = require('../components/cluster-light-keeper-helper/files/cluster-patch')

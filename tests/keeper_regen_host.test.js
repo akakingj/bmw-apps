@@ -65,9 +65,30 @@ async function run(folder) {
     await tick(50);
     both('requested');
     assert(!layers.panel && !layers.data);
+    // After the timed alert expires, the host keeps individual red cells.
+    // These have no warn flag, but must still preempt a DPF notice.
+    hud.panel([{kind:'value',hot:true,label:'COOLANT',text:'110°'}],true,false);
+    ordinary();
+    hud.panel(normal,true,false);
+    ordinary(); // Do not replay a preempted notice.
     sample['467E'] = '00000002';
     await tick(5000);
     both('active');
+    hud.panel([{kind:'tyres',low:['RL'],bar:{RL:1.9}}],true,false);
+    ordinary();
+    hud.panel(normal,true,false);
+    both('icon');
+    hud.panel(normal,true,false,true);
+    if(hud.panelPopup)ordinary(); // Check Control may outlast the priority event.
+    hud.panel([{kind:'value',cold:true,label:'OIL',text:'55°'}],true,false);
+    both('icon');
+    hud.panel([{kind:'tyres',low:[],bar:{RL:2.5}}],true,false);
+    both('icon');
+    hud.go({colour:'green',go:true},true,true);
+    ordinary();
+    assert(layers['go-hud'] && layers['go-cluster']);
+    hud.go(null,false,false);
+    both('icon');
     await tick(6100);
     both('icon');
     assert(layers.panel && layers['keeper-dpf-readings']);

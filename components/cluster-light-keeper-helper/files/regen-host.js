@@ -5,7 +5,9 @@
 const draw = require('./regen-display');
 const { create } = require('./regen-watch');
 const CL = 'keeper-dpf-cluster', HU = 'keeper-dpf-hud', ROW = 'keeper-dpf-readings';
-const warning = item => item && (item.warn || item.kind === 'tyrewarn');
+// The cluster retains hot/low cells after the timed warning banner ends.
+const warning = item => item && (item.warn || item.hot || item.kind === 'tyrewarn' ||
+    (item.kind === 'tyres' && item.low && item.low.length));
 
 function attach({hud, diag, api, env, log, clock, layout, running}) {
     const original = hud._draw;
@@ -39,7 +41,7 @@ function attach({hud, diag, api, env, log, clock, layout, running}) {
         const state = watch.current(false);
         if (!state || !(state.notice || state.active)) return clear();
         const e = env(), go = hud.goWant || {}, data = (want && want.data) || [];
-        if (e.priority || hud.cr.quarantine || go.hud || go.cluster ||
+        if (e.priority || hud.panelPopup || hud.cr.quarantine || go.hud || go.cluster ||
             (items && items.some(warning)) || data.some(warning)) {
             watch.current(true);  // discard a preempted notice, don't replay it later
             return clear();

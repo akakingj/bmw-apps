@@ -39,6 +39,35 @@ function clean(row) {
     r.cacheState=status(row.cacheState);
     return r;
 }
+// The last stationary DA1D capability check only. Rebuild the allowlist
+// on read as well as write. No moving sample stream or free-form messages.
+const ZERO='rotation-zero.json';
+function zeroCheck(row) {
+    if(!row || !time(row.at))return null;
+    const integer=(n,max)=>Number.isInteger(n) && n>=0 && n<=max?n:null;
+    const four=(a,min,max)=>Array.isArray(a) && a.length===4 &&
+        a.every(n=>integer(n,max)!==null && n>=min)?a:null;
+    const outcome=choice(row.outcome,['Verified','Nonzero at standstill','All-zero raw words',
+        'Invalid rotation word','Unexpected reply length','Stop not confirmed','Unsupported',
+        'Request refused','Access denied','Timed out','Connection error','Invalid response']);
+    if(outcome==='unknown')return null;
+    const bytes=integer(row.bytes,4095),replyMs=integer(row.replyMs,10000),
+        speedAgeMs=integer(row.speedAgeMs,10000),quality=four(row.quality,51,100);
+    const stopped=row.stopped===true && !!quality && speedAgeMs!==null && speedAgeMs<400;
+    const raw=stopped && bytes===8 && replyMs!==null && replyMs<=400 &&
+        ['Verified','Nonzero at standstill','All-zero raw words','Invalid rotation word'].includes(outcome)?
+        four(row.raw,0,65535):null;
+    return {at:row.at,outcome,source:'18/22 DA1D',bytes,nrc:integer(row.nrc,255),replyMs,
+        stopped,speedAgeMs,quality,gate:'DBE4 FL FR RL RR speed=0 direction=0',
+        raw,expected:'RL RR FL FR u16 BE; (word - 32768) / 64 rad/s'};
+}
+function saveZero(dir,row) {
+    const check=zeroCheck(Object.assign({at:Math.floor(Date.now()/1000)},row));
+    if(!check)return;
+    const file=path.join(dir,ZERO),tmp=file+'.'+process.pid+'.'+Date.now();
+    fs.writeFileSync(tmp,JSON.stringify(check),{mode:0o600,flag:'wx'});
+    fs.renameSync(tmp,file);
+}
 function save(dir,action,reply,mobile) {
     const report=reply && typeof reply==='object'?reply:{result:reply};
     const row=clean({at:Math.floor(Date.now()/1000),action,mobile,result:report.result,
@@ -153,13 +182,15 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
         .map(row=>Object.assign({at:row.at},status(row)));
     const checks=list(path.join(dir,SAMPLE)).filter(x=>x && time(x.at)).slice(-48).map(clean);
     const apps=snapshot.apps, events=snapshot.events.slice();
-    if (!checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.17',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const zero=zeroCheck(local(path.join(dir,ZERO),1024));
+    if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
+    const data={schema:2,version:'0.8.18',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
     const display=displayCheck(root);
     if (display) data.clusterDisplay=display;
+    if (zero) data.rotationZero=zero;
     const inventory=sources(root,apps);
     if (inventory) data.sources=inventory;
     const system=systemHistory(root,apps);
@@ -396,4 +427,4 @@ async function deliver(dir,auto,root) {
 }
 const upload=dir=>deliver(dir,false,ROOT);
 const automatic=dir=>deliver(dir,true,ROOT);
-module.exports={uplink,save,payload,upload,automatic,setAutomatic,reportStatus,hasCredential,pairingLink,installPhoneToken};
+module.exports={uplink,save,saveZero,payload,upload,automatic,setAutomatic,reportStatus,hasCredential,pairingLink,installPhoneToken};

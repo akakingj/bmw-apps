@@ -19,9 +19,13 @@ const SPEC = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8
 const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
 const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
 const NEW_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
-const SOURCE = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : OLD_GONG + "\n" +
+const INPUT = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : OLD_GONG + "\n" +
     "function call() { return Promise.resolve(this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL), 2500)); }\n";
+// Exercise the legacy repair with the old declaration, and the untouched
+// current declaration in the already-repaired and automatic playback paths.
+const SOURCE = INPUT.replace(NEW_GONG,OLD_GONG);
 const FIXED_SOURCE = SOURCE.replace(OLD_GONG,NEW_GONG);
+if(INPUT.includes(NEW_GONG))assert.strictEqual(FIXED_SOURCE,INPUT);
 const INTERFACE = {methods:{requestGong:{schema:{e:[
     {n:'duration',t:'Enum',e:{SINGLE:0}},
     {n:'type',t:'Enum',e:{SAMPLE_GONG:16}},
