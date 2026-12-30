@@ -96,7 +96,7 @@ function coarse(){
         const drift=split?(hi+.12)/(lo-.12):1;
         const lower=100*((f-1)/(r+1)/drift-1);
         const upper=100*((f+1)/(r-1)*drift-1);
-        rows.push({time:set[0].t,dt:set.reduce((a,x)=>a+x.dt,0),lower,upper,
+        rows.push({time:set[0].t,at:t,dt:set.reduce((a,x)=>a+x.dt,0),lower,upper,
             q:[fl,fr,rl,rr],intervals:split?set.map(x=>x.interval):[set[0].interval]});
         cache=null;
         if(rows.length>360)rows.shift();
@@ -106,7 +106,7 @@ function coarse(){
         if(last && (now<last.t || now-last.t>1100))reject('Waiting for fresh data');
         while(rows.length && (now-rows[0].time>180000 || rows[0].time>now)){rows.shift();cache=null;}
         const n=rows.length,sec=rows.reduce((a,x)=>a+x.dt,0)/1000;
-        const out={reason,n,sec,confidence:'Collecting',value:null,coarse:true};
+        const out={reason,n,sec,at:n?rows[n-1].at:null,confidence:'Collecting',value:null,coarse:true};
         if(n<15 || sec<8)return out;
         const low=Math.max(...rows.map(x=>x.lower)),high=Math.min(...rows.map(x=>x.upper));
         if(high-low<.01){
@@ -145,7 +145,7 @@ function create(kind){
         if(!speedsOnly && !gear){
             if(!s.ticks || s.ticks.length!==4 || !s.ticks.every(Number.isFinite))return reject('Wheel rotation unavailable');
             if(v.every(n=>n===0) && s.speed.every(w=>w.direction===0) && s.ticks.every(n=>n===0))zero=true;
-            if(!zero)return reject('Zero check pending until parked');
+            if(!zero)return reject('Automatic rotation check at next stop');
         }
         if(Math.min(...v)<40 || s.speed.some(w=>w.direction!==1))return reject('Waiting for steady travel above 40 km/h');
         if(!Number.isFinite(s.front))return reject('Front axle angle unavailable');
@@ -188,7 +188,7 @@ function create(kind){
         if(last && (now<last.time || now-last.time>1100))reject('Waiting for fresh data');
         while(samples.length && (now-samples[0].time>180000 || samples[0].time>now))samples.shift();
         const n=samples.length,sec=samples.reduce((sum,s)=>sum+s.dt,0)/1000;
-        const out={reason,n,sec,confidence:n?'Collecting':'—',value:null,advice:false};
+        const out={reason,n,sec,at:n?samples[n-1].time:null,confidence:n?'Collecting':'—',value:null,advice:false};
         if(n<15 || sec<8)return out;
         const a=samples.map(s=>s.value),centre=median(a),noise=median(a.map(x=>Math.abs(x-centre)));
         const precision=median(samples.map(s=>s.precision));

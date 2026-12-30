@@ -57,7 +57,7 @@ function zeroCheck(row) {
     const beforeMs=integer(row.beforeMs,10000),beforeQuality=four(row.beforeQuality,51,100);
     const beforeGapMs=integer(row.beforeGapMs,10000),afterGapMs=integer(row.afterGapMs,10000);
     const bracketMs=integer(row.bracketMs,10000);
-    // Keep reports from 0.8.20 readable; only the new reader writes attempt numbers.
+    // Keep older reports without attempt numbers readable.
     const timings=[beforeMs,beforeGapMs,replyMs,afterGapMs,speedAgeMs];
     const gateOK=row.attempt==null?speedAgeMs<400:attempt && beforeQuality &&
         timings.every(v=>v!==null) && beforeMs<=400 && beforeGapMs<=200 && afterGapMs<=200 &&
@@ -201,7 +201,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const apps=snapshot.apps, events=snapshot.events.slice();
     const zero=zeroCheck(local(path.join(dir,ZERO),1024));
     if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.20',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.21',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');

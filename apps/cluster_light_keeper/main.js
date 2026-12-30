@@ -244,7 +244,7 @@ mgu.run({start(ctx) {
         if (next === 'power' && !fromHome) power.open('overview');
         page = next;
         if (page === 'wheels') {
-            wheels = require('./wheel-page').create(ctx,g12.tour,
+            if (!wheels) wheels = require('./wheel-page').create(ctx,g12.tour,
                 () => page==='wheels' && visible(), () => { dirty=true; }, goHome);
             wheels.start();
         }
@@ -346,6 +346,7 @@ mgu.run({start(ctx) {
     ctx.onLayout(() => { barPage = ''; invalidateView(true); resume(); });
     ctx.app.on('shutdown', () => {
         invalidateView();
+        if (wheels) wheels.shutdown();
         if (dpf) return dpf.shutdown();
     });
     ui.onVisible((name, on) => {

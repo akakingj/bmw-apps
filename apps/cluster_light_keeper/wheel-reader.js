@@ -10,15 +10,46 @@ const ttl={speed:850,front:850,rear:850,damper:1700,pedal:1250,
 // at most ten requests total per second, back off stalled or refused DIDs.
 const stopped=v=>v && v.length===4 && v.every(w=>w && w.speed===0 && w.direction===0);
 function create(ctx,visible,changed,damperTab,now=Date.now){
-    let current=null;
+    let current=null,resume=null;
+    const history=require('./wheel-history').create(ctx.dataDir,ctx.log,now);
+    const driveState=require('./wheel-drive').create(ctx,now,()=>{
+        resume=null;
+        if(current)current.invalidate();
+        else driveState.leave();
+    });
+    function remember(s,t){
+        const rotation=s.meter.result(t),reported=s.reported.result(t);
+        if(s.checked)history.record(rotation,s.source,t);
+        history.record(reported,'DBE4',t);
+        return {t,rotation,reported};
+    }
     function stop(){
         const s=current;
         if(!s)return;
+        const t=now();
+        remember(s,t);
+        history.flush();
+        s.meter.reject('Waiting for fresh data');
+        s.reported.reject('Waiting for fresh data');
+        if(s.checked && s.witnessed && driveState.idle()){
+            resume={source:s.source,meter:s.meter,reported:s.reported,at:t};
+        }else{
+            resume=null;driveState.leave();history.separate();
+        }
         current=null;
         clearTimeout(s.timer);
         clearTimeout(s.refresh);
         s.links.forEach(close);
         if(s.diag && s.diag.p)close(s.diag.p);
+    }
+    function shutdown(){
+        stop();
+        resume=null;driveState.leave();history.flush();history.separate();
+    }
+    function resetTyres(){
+        if(!current || !visible() || !stopped(snapshot(now(),true).speed) || now()-current.lastMotion<=400)return false;
+        current.invalidate();
+        return history.clear();
     }
     function close(link){
         if(link && link.shutdown)Promise.resolve().then(()=>link.shutdown()).catch(()=>{});
@@ -29,7 +60,25 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
             previous:{},trusted:[],issue:{},due:{},fail:{},step:0,interrupts:0,source:'DA1D',index:0,lastMotion:-Infinity};
         const active=()=>current===s && visible();
         const timely=(a,b,limit=400)=>b>=a && b-a<=limit;
-        let zero=null,attempts=0,retryAt=0;
+        let zero=null,attempts=0,retryAt=0,epoch=0;
+        const startAt=now();
+        if(resume && driveState.fresh(startAt) && startAt>=resume.at && startAt-resume.at<600000){
+            s.checked=s.witnessed=true;s.source=resume.source;
+            s.meter=resume.meter;s.reported=resume.reported;
+        }else history.separate();
+        resume=null;
+        s.invalidate=()=>{
+            remember(s,now());history.flush();history.separate();
+            epoch++;zero=null;attempts=0;retryAt=0;
+            s.source='DA1D';s.index=0;s.checked=s.witnessed=false;
+            s.due.ticks=0;s.fail.ticks=0;s.issue.ticks=null;
+            s.pending=s.speedWindow=s.summary=null;
+            s.meter=estimate.create();s.reported=estimate.create('reported');
+            // No callbacks or freshness from the old drive can qualify a set.
+            s.data={};s.when={};s.previous={};s.trusted=[];
+        };
+        driveState.enter();
+        let lastPoll=startAt;
         // Passive feeds can veto a standstill check, never authorize one.
         // Latch even a short excursion followed by another zero notification.
         function observeMotion(key,value,t){
@@ -139,7 +188,7 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
                 }else s.reported.add(snapshot(t,true),t);
                 if(!value || value.some(w=>!w))s.meter.reject('Waiting for wheel speeds');
                 else if(!s.checked)s.meter.reject(stopped(value)?'Checking wheel rotation':
-                    value.every(w=>w.speed===0)?'Waiting for standstill confirmation':'Zero check pending until parked');
+                    value.every(w=>w.speed===0)?'Waiting for standstill confirmation':'Automatic rotation check at next stop');
                 else if(value.some(w=>w.direction!==1 || w.speed<40))s.meter.reject('Waiting for steady travel above 40 km/h');
             }
             if(reads[key] || key==='front' || key==='bar' || key==='temp' || key==='road'){
@@ -211,6 +260,7 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
                     if(source==='DA1D')s.meter.add({speed,ticks:z.value},end);
                     else s.meter=estimate.create('gear');
                     s.checked=true;s.index=0;
+                    s.witnessed=!!driveState.fresh(end);
                     s.due.ticks=z.start+300;
                 }
             }else if(confirmed && source==='DA1D' && (issue==='All-zero raw words' || z.nrc===0x31)){
@@ -244,6 +294,11 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         async function poll(){
             if(!active())return;
             const t=now();
+            if(t<lastPoll || t-lastPoll>10000 || (s.witnessed && driveState.expired(t))){
+                s.invalidate();
+                if(t<lastPoll)nextRequest=t+100;
+            }
+            lastPoll=t;
             if(t<nextRequest){schedule(nextRequest-t);return;}
             const sequence=damperTab()?['damper','valves']:s.aligned?aligned:drive;
             let key,earliest=t+250;
@@ -280,6 +335,7 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
                 sample:snapshot(t,true),start:t,index:s.index,interrupts:s.interrupts,
                 guard:s.when.rear>s.when.pedal?'rear':'pedal'
             }:null;
+            const started=epoch;
             const [ecu,did,decode]=reads[key];
             const whole=key==='ticks' && s.source!=='DA1D';
             const request=whole?rotation.request(s.source,s.index):[did>>8,did&255];
@@ -303,6 +359,16 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
                 }
             }catch(_){end=now();issue='Connection error';}
             if(!active())return;
+            if(started!==epoch){schedule(Math.max(15,nextRequest-now()));return;}
+            if(key==='ticks' && s.checked){
+                // Never reuse a previous zero after a changed encoding, a
+                // rejected source, or repeated loss of the gearbox response.
+                if((value && value.some(n=>n<=0)) ||
+                   (!value && (issue==='Invalid response' || s.due.ticks===Infinity || (s.fail.ticks||0)>=2))){
+                    s.invalidate();
+                    schedule(Math.max(15,nextRequest-now()));return;
+                }
+            }
             if(key==='ticks' && !s.checked){
                 // Keep one candidate private until the next serialized speed
                 // reply. A failed gearbox response is terminal for this visit.
@@ -383,7 +449,9 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         });
         // Values and age flags repaint more often than the rolling aggregate.
         if(!s.summary || t<s.summary.t || t-s.summary.t>=200)
-            s.summary={t,rotation:s.meter.result(t),reported:s.reported.result(t)};
+            s.summary=remember(s,t);
+        v.history=history.list(t);v.saveFailed=history.failed();
+        v.canReset=!!stopped(v.speed) && t-s.lastMotion>400;
         v.result=Object.assign({},s.summary.rotation);
         v.reported=s.summary.reported;
         if(s.issue.ticks)v.result.reason='Rotation: '+s.issue.ticks;
@@ -403,6 +471,6 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         if(s.issue.ticks)delete v.result.detail;
         return v;
     }
-    return {start,stop,snapshot};
+    return {start,stop,shutdown,snapshot,resetTyres};
 }
 module.exports={create};

@@ -2,6 +2,7 @@
 const UI=require('./interface');
 const {T,MID,RIGHT}=UI;
 const {nominal}=require('./wheel-estimate');
+const journal=require('./wheel-journal');
 const names=['Front left','Front right','Rear left','Rear right'];
 const signed=(v,d)=>!Number.isFinite(v)?'—':(Math.abs(v)<.5*Math.pow(10,-d)?(0).toFixed(d):(v>0?'+':'-')+Math.abs(v).toFixed(d));
 const fmt=(v,d,unit)=>Number.isFinite(v)?v.toFixed(d)+unit:'—';
@@ -51,7 +52,11 @@ function wheelView(cv,s,angle){
         cv.text(fmt(p,1,' bar'),n,y+161,32,s.held && s.held['bar'+i]?T.amber:T.text);
         cv.text(fmt(temp,0,' °C'),n+158,y+161,32,s.held && s.held['temp'+i]?T.amber:T.text);
     });
-    if(s.result.range){
+    const saved=journal.latest(s,0,Date.now());
+    if(saved){
+        UI.fit(cv,'Saved · '+journal.age(saved.at,Date.now()),20,495,26,164,T.amber);
+        UI.fit(cv,saved.range?band(saved):pct(saved.value),198,495,30,216,T.text);
+    }else if(s.result.range){
         cv.text(s.result.reason==='Sampling'?'Rear vs front':'Last range',24,495,26,T.dim);
         UI.fit(cv,band(s.result),173,495,30,237,T.text);
     }else{
@@ -95,14 +100,17 @@ function damperView(cv,s){
     cv.text('Valve current and high-side voltage',800,494,30,T.dim,MID);
     cv.text('Reb   Rebound',1566,494,30,T.dim,RIGHT);
 }
-function comparison(cv,r,reported){
+function comparison(cv,s,cmd){
+    const {result:r,reported}=s,t=Date.now();
     UI.divider(cv,805,70,378);
     const report=reported||{reason:'Waiting for wheel speeds',n:0,sec:0,value:null};
-    [r,report].forEach((item,i)=>{
-        const x=i?839:33;
+    [r,report].forEach((live,i)=>{
+        const x=i?839:33,saved=journal.latest(s,i,t),item=saved||live;
         cv.text(i?'Reported wheel speed difference':'Rolling circumference',x,126,38,T.text);
-        const held=(item.range || item.value!==null) && item.reason!=='Sampling';
-        cv.text(held?'Last estimate: rear vs front':'Rear compared with front',x,169,30,held?T.amber:T.dim);
+        const held=saved || ((item.range || item.value!==null) && item.reason!=='Sampling');
+        const label=saved?'Saved · '+journal.age(item.at,t)+' · '+journal.labels[item.source]:
+            held?'Last estimate: rear vs front':'Rear compared with front';
+        UI.fit(cv,label,x,169,30,718,held?T.amber:T.dim);
         if(item.range)UI.fit(cv,band(item),x,245,53,430,T.text);
         else cv.text(pct(item.value),x,254,70,T.text);
         const dir=item.range?(item.range[0]>0?'Rear larger':item.range[1]<0?'Rear smaller':'Inconclusive'):
@@ -110,25 +118,30 @@ function comparison(cv,r,reported){
             i?(item.value<0?'Rear slower':'Rear faster'):(item.value<0?'Rear smaller':'Rear larger');
         cv.text(dir,x+719,244,34,T.dim,RIGHT);
         UI.rule(cv,x,277,719);
-        const why=item.range && !held?'Gearbox rotation · limited resolution':
+        const why=saved?'Now: '+(live.detail||live.reason):item.range && !held?'Gearbox rotation · limited resolution':
             item.detail && item.value===null?item.detail:item.reason;
         UI.fit(cv,why,x,322,32,718,why==='Sampling'?T.green:T.amber);
         cv.text(item.n+' samples   /   '+item.sec.toFixed(1)+' s',x,372,31,T.dim);
-        if(!i && item.coarse && !item.range && !item.detail)
+        if(saved)cv.text(live.value===null && !live.range && live.n?live.n+' new samples':item.confidence,x+719,372,29,T.dim,RIGHT);
+        else if(!i && item.coarse && !item.range && !item.detail)
             cv.text('Need 15 sets / 8 s',x+719,372,29,T.dim,RIGHT);
         else if(!i)cv.text('Confidence   '+item.confidence,x+719,372,29,T.dim,RIGHT);
         else if(item.value===null && item.confidence!=='Insufficient')
             cv.text('Need 15 samples / 8 s',x+719,372,29,T.dim,RIGHT);
         cv.text(i?'Reported km/h only. Not a tyre size measurement.':'Nominal   '+pct(nominal)+'     255/35 R21  /  295/30 R21',x,422,28,T.dim);
     });
-    UI.fit(cv,r.coarse?'Gearbox readings use whole rad/s. A range spanning zero cannot tell which tyres roll farther.':
+    journal.button(cv,1310,278,'History','history',cmd);
+    UI.fit(cv,s.saveFailed?'Could not save history. Readings are held in memory only.':
+        r.coarse?'A gearbox range spanning zero cannot tell which tyres roll farther.':
         r.advice?'Persistent rolling difference. Check pressures, tread and tyre fitment. If it persists, consult a workshop.':
-        'Last 3 minutes of straight, steady travel above 40 km/h. Only rotation can estimate rolling circumference.',800,495,29,1520,r.advice?T.amber:T.dim,MID);
+        'Live window: 3 minutes of steady, straight travel above 40 km/h.',32,495,29,1246,r.advice||s.saveFailed?T.amber:T.dim);
 }
 const labels=['Wheels','Dampers','Rolling comparison'];
 function render(cv,art,tab,pick,back,s,angle){
     UI.panel(cv,0,70,1600,378);
-    if(tab===2)comparison(cv,s.result,s.reported);
+    if(tab===2 && s.showHistory)journal.draw(cv,s.history,s.offset,s.confirm,s.canReset,s.cmd,
+        item=>item.range?band(item):pct(item.value),Date.now());
+    else if(tab===2)comparison(cv,s,s.cmd);
     else{
         centre(cv,art);
         if(tab===0)wheelView(cv,s,angle);else damperView(cv,s);
@@ -149,7 +162,22 @@ function create(ctx,art,visible,redraw,home){
         }
         dirty=true;
     },()=>tab===1);
-    function pick(i){if(visible()){tab=i;signature=null;redraw();}}
+    let offset=0,showHistory=false,confirm=false;
+    function pick(i){
+        if(!visible())return;
+        showHistory=confirm=false;offset=0;
+        tab=i;signature=null;redraw();
+    }
+    function cmd(action){
+        if(!visible() || tab!==2)return;
+        if(action==='history'){showHistory=true;offset=0;}
+        else if(action==='return'){pick(2);return;}
+        else if(action==='older')offset++;
+        else if(action==='newer')offset=Math.max(0,offset-1);
+        else if(action==='clear' && confirm && showHistory && reader.resetTyres())pick(2);
+        confirm=showHistory && action==='reset';
+        signature=null;redraw();
+    }
     function tick(){
         if(!visible())return;
         const now=Date.now();
@@ -157,9 +185,11 @@ function create(ctx,art,visible,redraw,home){
         if(now-lastPaint<32 || (!moving && !dirty && now-lastPaint<200))return;
         dirty=false;lastPaint=now;
         const s=reader.snapshot(now);
+        if(!s.canReset)confirm=false;
+        const age=s.history && s.history.length?Math.floor(now/1000):0;
         const next=JSON.stringify(tab===1?[s.damper,s.held,Math.ceil(s.age/1000),
                 names.map((_,i)=>[requested(s,i,'comp'),requested(s,i,'reb')])]:
-            tab===2?[s.result,s.reported]:[s.displaySpeed,s.front,s.rear,s.held,Math.ceil(s.age/1000),
+            tab===2?[s.result,s.reported,age,s.canReset,s.saveFailed,confirm,showHistory]:[age,s.displaySpeed,s.front,s.rear,s.held,Math.ceil(s.age/1000),
                 s.bar,s.temp,s.result.reason,s.result.value,s.result.range,moving && now]);
         if(next!==signature){signature=next;redraw();}
     }
@@ -173,9 +203,11 @@ function create(ctx,art,visible,redraw,home){
             angle[k]=Number.isFinite(s[k]) && a && Number.isFinite(a.from)?
                 a.from+(s[k]-a.from)*Math.min(1,Math.max(0,(now-a.t)/100)):s[k];
         }
+        Object.assign(s,{showHistory,offset,confirm,cmd});
         render(cv,art,tab,pick,home,s,angle);
     }
-    return {start:reader.start,stop(){reader.stop();angles={};signature=null;dirty=true;},
+    return {start:reader.start,shutdown:reader.shutdown,
+        stop(){reader.stop();angles={};signature=null;dirty=true;showHistory=confirm=false;},
         move:step=>pick((tab+step+labels.length)%labels.length),tick,render:draw};
 }
 module.exports={create,render};

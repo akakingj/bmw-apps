@@ -112,10 +112,10 @@ assert.strictEqual(reads.valves[2](valves)[3].comp,null);
 const fs=require('fs'),path=require('path');
 const {Recorder,play}=require('../kit/runtime/record');
 const {Canvas}=require('../kit/runtime/canvas');
-function save(frame,name){
+function save(frame,name,playFrame=play,Surface=Canvas){
     if(!process.argv[2])return;
-    const c=new Canvas(1600,520);
-    play(frame.words(),c);
+    const c=new Surface(1600,520);
+    playFrame(frame.words(),c);
     fs.writeFileSync(path.join(process.argv[2],name+'.png'),c.png());
 }
 const art=require('./keeper_home_fixture')['./g12'].tour;
@@ -171,14 +171,48 @@ const noisy=variable.result(46*565);
 assert.strictEqual(noisy.n,42);
 assert.strictEqual(noisy.value,null);
 assert.strictEqual(noisy.detail,'Readings vary too much');
-preview(2,'variable',{result:{reason:'Zero check pending until parked',value:null,confidence:'—',n:0,sec:0},reported:noisy});
+preview(2,'variable',{result:{reason:'Automatic rotation check at next stop',value:null,confidence:'—',n:0,sec:0},reported:noisy});
 preview(0,'steering',{speed:[9.42,11.87,8.35,10.64].map(speed=>({speed})),front:32.2,rear:-2.7,
     result:{reason:'Turning',value:null},bar:[3,3.1,3,2.9],temp:[18,17,14,15]});
 console.log('Wheel data, SI conversion, steering, valves and rolling checks passed');
 
 // Optional integration: point argv[3] to the built source/javascript folder.
 // Use the real packaged app and kit, replacing only the vehicle and UI boundary.
-async function integration(dir){
+// Storage is display-only, bounded independently for each source family.
+const histories=require('../apps/cluster_light_keeper/wheel-history');
+const histDir=fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(),'the7-history-')));
+const oldFile=path.join(histDir,'wheel-history.json');
+const epoch=Date.now();
+let wall=epoch-2*86400000;
+function loadHistory(){return histories.create(histDir,null,()=>wall);}
+let log=loadHistory();
+log.record({...ratio,at:wall},'DA1D',wall);
+for(let i=0;i<20;i++){
+    wall+=181000;
+    log.record({...report,at:wall},'DBE4',wall);
+}
+log.flush();
+log=loadHistory();
+assert.strictEqual(log.list(epoch).length,13);
+assert.deepStrictEqual(log.list(epoch).slice(-1).map(r=>r.source),['DA1D']);
+assert.strictEqual(log.list(epoch+90*86400000).length,0);
+assert.strictEqual(log.list(epoch-5*86400000).length,0);
+preview(2,'saved',{result:{reason:'Automatic rotation check at next stop',value:null,confidence:'—',n:0,sec:0},reported:stopped,history:log.list(epoch)});
+preview(2,'history',{showHistory:true,offset:0,canReset:true,history:log.list(epoch)});
+const journal=JSON.parse(fs.readFileSync(oldFile));
+journal.rows[0].source='single';
+journal.rows[1].source='invalid';
+journal.rows[2].n=0;
+journal.rows[3].at=epoch+1;
+fs.writeFileSync(oldFile,JSON.stringify(journal));
+assert.strictEqual(loadHistory().list(epoch).length,9);
+fs.writeFileSync(oldFile,JSON.stringify({...journal,tyre:'other'}));
+assert.strictEqual(loadHistory().list(epoch).length,0);
+fs.writeFileSync(oldFile,'bad');
+assert.strictEqual(loadHistory().list(epoch).length,0);
+fs.unlinkSync(oldFile);fs.rmdirSync(histDir);
+
+async function integration(dir,archive,restart){
     const from=require('module').createRequire(path.resolve(dir,'app.js'));
     const {Recorder,play}=from('./kit/record'),{Canvas}=from('./kit/canvas');
     const {Display,HMI}=from('./kit/display');
@@ -188,9 +222,9 @@ async function integration(dir){
     const fake={0xdbe4:speedFrame,0xd9ef:Buffer.alloc(1),0x400f:vdc,0xdc75:valves,0xdb33:rear};
     let text=[],speedCount=0,received=0;
     const native=new Map(),latencies=[];
-    let stalled=false;
-    const ctx={
-        app:{on(){}},settings:{get(){}},log:{info(){},warn(x){console.log(x);}},
+    let stalled=false,drive=!!restart,status=10,drop=false,shutdown;
+    const ctx={dataDir:archive,
+        app:{on(name,fn){if(name==='shutdown')shutdown=fn;}},settings:{get(){}},log:{info(){},warn(x){console.log(x);}},
         ui:{text(){},isVisible:()=>true,hasFocus:()=>ctx.focus,onVisible(){},onFocus(fn){focus=fn;},
             onClick(k,f){actions[k]=f;},visible(){},enabled(){},
             image(id,cv){
@@ -219,7 +253,7 @@ async function integration(dir){
                 const did=v.udsData.readUInt16BE(),ecu=v.targetAddress;
                 events.push([ecu,did,v.serviceID]);times.push(Date.now());
                 if(did===0x6021)assert.deepStrictEqual(Array.from(v.udsData),[96,33,96,34,96,35,96,36]);
-                const payload=did===0x6021?Buffer.from([40,96,34,40,96,35,40,96,36,40]):Buffer.from(fake[did]);
+                const payload=did===0x6021?Buffer.from(drop?[0]:drive?[92,96,34,92,96,35,93,96,36,93]:[40,96,34,40,96,35,40,96,36,40]):Buffer.from(fake[did]);
                 setTimeout(()=>{
                     if(did===0xdbe4){speedCount++;received=Date.now();}
                     reply({udsResponse:[0,0,0,0,0,0,ecu,0,0,0x62,...v.udsData.slice(0,2),...payload]});
@@ -247,7 +281,42 @@ async function integration(dir){
 
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const clock=setInterval(tick,16);
+    const pulse=setInterval(()=>{
+        if(subs.VehicleCondition)subs.VehicleCondition({statusConditionVehicle:status,qualifierStatusConditionVehicle:2});
+        if(!drive)return;
+        subs.SteeringAngleFrontAxleEffective(steer(0xff7f));
+        subs.statusYawVelocityVehicle({yawVelocityVehicle:32768});
+        subs.statusLongitudinalAccelerationMassCenter({longitudinalAccelerationCentreOfGravity:32500});
+        subs.statusLateralAccelerationMassCenter({lateralAccelerationCentreOfGravity:32500});
+    },80);
     try{
+        const tap=key=>{
+            const item=d._ring().find(r=>r.k==='tgt:'+key);
+            assert(item,key);
+            const rect=d._rectOf(item),p=d.place;
+            for(const phase of [1,3])d._touch(phase,(rect.x+rect.w/2-p.ox)/p.scale,(rect.y+rect.h/2-p.oy)/p.scale);
+            tick();
+        };
+        if(restart){
+            await wait(800);
+            tap('WHEEL:2');await wait(300);
+            assert(text.some(x=>x.startsWith('Saved ·') && x.includes('Gearbox')));
+            assert(text.some(x=>x.startsWith('Saved ·') && x.includes('Reported')));
+            assert(text.some(x=>x.includes('at next stop')),text);
+            assert(!events.some(e=>[0x6021,0xda1d].includes(e[1])));
+            save(frame,'restart',play,Canvas);
+            drive=false;
+            fake[0xdbe4]=Buffer.alloc(19);fake[0xdbe4].fill(100,15);
+            fake[0xda1d]=Buffer.from([128,0,128,0,128,0,128,0]);
+            await wait(1250);
+            tap('WHEEL:history');tap('WHEEL:reset');
+            assert(text.includes('Clear history'));
+            tap('WHEEL:clear');await wait(500);
+            assert(!text.some(x=>x.includes('Saved ·')));
+            assert.strictEqual(histories.create(archive).list(Date.now()).length,0);
+            console.log('Packaged restart, historical values only, no moving zero, parked tyre change passed');
+            return;
+        }
         await wait(50);
         subs.statusNewCurrentUnitsStatusExt({unitOfMeasurementAirPressure:3,unitOfMeasurementTemperature:2});
         subs.statusTyreTemperature(temp);subs.statusTyrePressure(pressure);
@@ -271,13 +340,6 @@ async function integration(dir){
         subs.SteeringAngleFrontAxleEffective(steer(swap(Math.round((14+89.99725342)/.00274658))));
         await wait(330);
         assert(!events.some(e=>e[1]===0xda1d),'no initial gearbox check while moving');
-        const tap=key=>{
-            const item=d._ring().find(r=>r.k==='tgt:'+key);
-            assert(item,key);
-            const rect=d._rectOf(item),p=d.place;
-            for(const phase of [1,3])d._touch(phase,(rect.x+rect.w/2-p.ox)/p.scale,(rect.y+rect.h/2-p.oy)/p.scale);
-            tick();
-        };
         for(const str of ['+14.0°','-2.7°','81.21','3.0 bar','18 °C'])assert(text.includes(str),str+' missing: '+text);
         assert(steeringFrames>1);
         assert(events.every(([ecu,did,sid])=>sid===34 && Object.values(reads).some(r=>r[0]===ecu && r[1]===did)));
@@ -320,19 +382,58 @@ async function integration(dir){
         assert(!text.includes('Turning'));
         assert.strictEqual(text.filter(t=>t==='No estimate yet').length,2);
         console.log('Packaged stopped check: all-zero DA1D then 6021-24, both bracketed by 320ms stopped frames');
+        // Keep a qualified witness active through Home and MAIN focus
+        // changes. The wheel reader itself must stay completely shut down.
         stalled=false;
+        drive=true;
+        const moving=Buffer.alloc(19);moving.fill(100,15);
+        for(let i=0;i<4;i++){moving.writeInt16BE(6700,i*2);moving[10+i]=1;}
+        fake[0xdbe4]=moving;
+        rear.writeUInt16BE(Math.round(90/.002747));
+        for(let i=0;i<165 && !text.some(x=>x.includes('% to '));i++)await wait(100);
+        assert(text.some(x=>x.includes('% to ')),text.join(' | '));
+        assert(text.includes('0.00%'),text.join(' | '));
         actions.BTN_NEXT();tick();assert(text.includes('Front left'));
         tap('WHEEL:home');
         const n=events.length;
         await wait(260);
         assert(text.includes('Wheels & xDrive') && closed===7 && events.length===n);
-        tap('HOME:wheels');await wait(65);
+        tap('HOME:wheels');await wait(800);
+        assert(events.slice(n).some(e=>e[1]===0x6021),'same drive resumes rotation');
+        assert(!events.slice(n).some(e=>e[1]===0xda1d));
         ctx.focus=false;focus('MAIN',false);
         const m=events.length;await wait(250);
         assert.strictEqual(events.length,m);
         assert.strictEqual(closed,14);
-        console.log('Packaged entry, dial, touch, tab navigation, home and focus teardown passed');
-    }finally{clearInterval(clock);ctx.focus=false;focus('MAIN',false);}
+        ctx.focus=true;focus('MAIN',true);await wait(800);
+        assert(events.slice(m).some(e=>e[1]===0x6021));
+        tap('WHEEL:2');tick();
+        tap('WHEEL:history');assert(text.includes('Saved comparisons'));
+        assert(text.includes('Gearbox · grouped') && text.includes('DSC · km/h'));
+        save(frame,'saved-list',play,Canvas);
+        tap('WHEEL:return');
+        // Real source disappears while travelling; no unverified fallback.
+        drop=true;
+        await wait(1300);
+        const cutoff=events.length;
+        await wait(900);
+        assert(!events.slice(cutoff).some(e=>[0x6021,0xda1d].includes(e[1])));
+        assert(text.some(x=>x.includes('Saved ·')) && text.some(x=>x.includes('at next stop')),text);
+        drive=drop=false;
+        fake[0xdbe4]=Buffer.alloc(19);fake[0xdbe4].fill(100,15);
+        fake[0xda1d]=Buffer.from([128,0,128,0,128,0,128,0]);
+        await wait(1400);
+        assert(text.some(x=>x.includes('Zero verified.')),text);
+        assert(text.some(x=>x.includes('Gearbox · grouped')),'old data remains identified');
+        tap('WHEEL:home');
+        status=12;await wait(230);
+        status=10;drive=true;fake[0xdbe4]=moving;
+        const cut=events.length;
+        tap('HOME:wheels');await wait(1100);tap('WHEEL:2');
+        assert(!events.slice(cut).some(e=>[0x6021,0xda1d].includes(e[1])));
+        assert(text.some(x=>x.includes('at next stop')),text);
+        console.log('Packaged entry, real meter, Home, focus, history, source loss, recheck and ignition change passed');
+    }finally{clearInterval(pulse);clearInterval(clock);ctx.focus=false;focus('MAIN',false);shutdown();}
 }
 // The speed references here are identical on both axles. Only independent
 // angular observations change; varying the km/h split must not move the band.
@@ -568,8 +669,39 @@ async function session(mode){
     assert.strictEqual(queue.size,0);
     console.log(mode,probes,'rate reads,',v.result.n,'accepted samples;',v.result.reason);
 }
+async function continuity(){
+    let now=0,lost=0,event,closed=0;
+    const witness=require('../apps/cluster_light_keeper/wheel-drive').create({signals:{
+        async watch(iface,instance,group){
+            event=group.VehicleCondition;
+            return {shutdown(){closed++;}};
+        }
+    }},()=>now,()=>lost++);
+    witness.enter();await new Promise(setImmediate);
+    const ready={statusConditionVehicle:'FAHREN',qualifierStatusConditionVehicle:'SIGNALWERT_GUELTIG'};
+    event(ready);
+    assert(witness.fresh(now));assert(witness.idle());
+    now+=3300;
+    assert(!witness.fresh(now));
+    event(ready);assert.strictEqual(lost,1);
+    event({...ready,qualifierStatusConditionVehicle:3});
+    assert.strictEqual(lost,2);
+    assert(!witness.fresh(now));
+    witness.leave();event(ready);
+    await new Promise(setImmediate);assert.strictEqual(closed,1);
+}
 async function run(){
+    await continuity();
     for(const mode of ['supported','carTiming','maxTime','retry','drop','weak','clock','native','corner','direction','roll','unsupported','badZero','empty','serial','slowempty','slowserial','slowunsupported','invalid','timeout','malformed','lost'])await session(mode);
-    if(process.argv[3])await integration(process.argv[3]);
+    if(process.argv[3]){
+        const dir=fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(),'the7-app-history-')));
+        try{
+            await integration(process.argv[3],dir,false);
+            await integration(process.argv[3],dir,true);
+        }finally{
+            for(const f of ['rotation-zero.json','wheel-history.json'])if(fs.existsSync(path.join(dir,f)))fs.unlinkSync(path.join(dir,f));
+            fs.rmdirSync(dir);
+        }
+    }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
