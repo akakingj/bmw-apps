@@ -46,7 +46,7 @@ if (action==='remove') {
 }
 const keeper=require(home+'/current/keeper.js');
 const pkg=keeper.keeperPackage(keeper.locations('/var/opt'));
-if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
+if (!pkg || !['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20'].includes(pkg.version) || !fs.existsSync(home+'/current/send-reports.js'))
     throw Error('Update both THE 7 packages first');
 if (action==='check') {
     phoneToken(pkg.uid);

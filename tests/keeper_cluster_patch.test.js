@@ -113,7 +113,7 @@ function run(release) {
             assert(current.includes('mini-client.js') && current.includes('SAMPLE_GONG'));
             assert.strictEqual(get(p.gongBackup).original, gong.toString());
             patchedGong = current;
-            if (pkg.version==='0.18.0') {
+            if (['0.18.0','0.18.1'].includes(pkg.version)) {
                 const code=current.toString().match(/    _playGong\(\) \{[\s\S]*?\n    \}/)[0];
                 let plays=0,native=0,pending;
                 const host=new Function('require','GONG_CALL','return {'+code+'};')(
@@ -333,7 +333,7 @@ function run(release) {
         expect('off', stock);
         // A Store update keeps THE 7's settings and old backup files. A
         // partial install must not mix builds or restore the older originals.
-        const from = pkg.version === '0.18.0' ? '0.17.2' : pkg.version === '0.10.4' ? '0.10.3' : '0.10.4';
+        const from = pkg.version === '0.18.1' ? '0.18.0' : pkg.version === '0.18.0' ? '0.17.2' : pkg.version === '0.10.4' ? '0.10.3' : '0.10.4';
         const previous = path.join(path.dirname(release), 'robertn_waze_cluster@' + from);
         if (pkg.version !== '0.10.5' && fs.existsSync(path.join(previous,'javascript/kit/spec.json')) && (pkg.version === '0.10.4' || stock[0].includes('const TITLE_RECT'))) {
             const old = names.map(name => read(path.join(previous, 'javascript', name)));
@@ -351,9 +351,15 @@ function run(release) {
             expect('ready', was);
             put(clusterPkg, pkg);
             put(target('kit/spec.json'), input('kit/spec.json'));
+            // 0.18.1 changed only the HUD of the pinned trio. Reject
+            // the old HUD, then accept the unchanged JS pair after the update.
+            if (pkg.version === '0.18.1') {
+                assert(old[0].equals(stock[0]) && old[1].equals(stock[1]));
+                expect('unsupported', was);
+            }
             put(target('hud_overlay.js'), hud);
             put(target(names[0]), stock[0]);
-            expect('unsupported', [stock[0], was[1]]);
+            if (pkg.version !== '0.18.1') expect('unsupported', [stock[0], was[1]]);
             put(target(names[1]), stock[1]);
             assert.deepStrictEqual(expect('ready', changed).display.config, pref);
             choose({enabled:false});
@@ -367,7 +373,7 @@ function run(release) {
             const prior = Object.assign({},pins), proof = pins[pkg.version];
             const receipt = path.join(p.tool,'cluster-release.json');
             const companion = path.join(app,'source','package.json');
-            put(companion,{name:'cluster_light_keeper',version:'0.8.19'});
+            put(companion,{name:'cluster_light_keeper',version:'0.8.20'});
             const pkg7 = keeper.keeperPackage(p);
             let calls = 0;
             const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{

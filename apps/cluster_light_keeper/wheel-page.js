@@ -6,6 +6,7 @@ const names=['Front left','Front right','Rear left','Rear right'];
 const signed=(v,d)=>!Number.isFinite(v)?'—':(Math.abs(v)<.5*Math.pow(10,-d)?(0).toFixed(d):(v>0?'+':'-')+Math.abs(v).toFixed(d));
 const fmt=(v,d,unit)=>Number.isFinite(v)?v.toFixed(d)+unit:'—';
 const pct=v=>Number.isFinite(v)?signed(v,2)+'%':'—';
+const band=r=>r.range.map(n=>signed(n,1)+'%').join(' to ');
 
 // Positive steering is to the left (screen Y grows downward). Both
 // tyres on an axle show the same reading; no invented Ackermann split.
@@ -50,8 +51,13 @@ function wheelView(cv,s,angle){
         cv.text(fmt(p,1,' bar'),n,y+161,32,s.held && s.held['bar'+i]?T.amber:T.text);
         cv.text(fmt(temp,0,' °C'),n+158,y+161,32,s.held && s.held['temp'+i]?T.amber:T.text);
     });
-    cv.text(s.result.reason==='Sampling'?'Rear vs front':'Last estimate',32,495,31,T.dim);
-    cv.text(pct(s.result.value),237,496,37,T.text);
+    if(s.result.range){
+        cv.text(s.result.reason==='Sampling'?'Rear vs front':'Last range',24,495,26,T.dim);
+        UI.fit(cv,band(s.result),173,495,30,237,T.text);
+    }else{
+        cv.text(s.result.reason==='Sampling'?'Rear vs front':'Last estimate',32,495,31,T.dim);
+        cv.text(pct(s.result.value),237,496,37,T.text);
+    }
     const stale=s.held && Object.keys(s.held).length;
     UI.fit(cv,stale?'Amber: last reading, up to '+Math.ceil(s.age/1000)+' s old':s.result.reason,800,495,30,750,stale?T.amber:T.dim,MID);
     cv.text('Nominal  '+pct(nominal),1566,495,31,T.dim,RIGHT);
@@ -95,22 +101,28 @@ function comparison(cv,r,reported){
     [r,report].forEach((item,i)=>{
         const x=i?839:33;
         cv.text(i?'Reported wheel speed difference':'Rolling circumference',x,126,38,T.text);
-        const held=item.value!==null && item.reason!=='Sampling';
+        const held=(item.range || item.value!==null) && item.reason!=='Sampling';
         cv.text(held?'Last estimate: rear vs front':'Rear compared with front',x,169,30,held?T.amber:T.dim);
-        cv.text(pct(item.value),x,254,70,T.text);
-        const dir=item.value===null?'No estimate yet':Math.abs(item.value)<.005?'Equal to 0.01%':
+        if(item.range)UI.fit(cv,band(item),x,245,53,430,T.text);
+        else cv.text(pct(item.value),x,254,70,T.text);
+        const dir=item.range?(item.range[0]>0?'Rear larger':item.range[1]<0?'Rear smaller':'Inconclusive'):
+            item.value===null?'No estimate yet':Math.abs(item.value)<.005?'Equal to 0.01%':
             i?(item.value<0?'Rear slower':'Rear faster'):(item.value<0?'Rear smaller':'Rear larger');
         cv.text(dir,x+719,244,34,T.dim,RIGHT);
         UI.rule(cv,x,277,719);
-        const why=item.detail && item.value===null?item.detail:item.reason;
+        const why=item.range && !held?'Gearbox rotation · limited resolution':
+            item.detail && item.value===null?item.detail:item.reason;
         UI.fit(cv,why,x,322,32,718,why==='Sampling'?T.green:T.amber);
         cv.text(item.n+' samples   /   '+item.sec.toFixed(1)+' s',x,372,31,T.dim);
-        if(!i)cv.text('Confidence   '+item.confidence,x+719,372,29,T.dim,RIGHT);
+        if(!i && item.coarse && !item.range && !item.detail)
+            cv.text('Need 15 sets / 8 s',x+719,372,29,T.dim,RIGHT);
+        else if(!i)cv.text('Confidence   '+item.confidence,x+719,372,29,T.dim,RIGHT);
         else if(item.value===null && item.confidence!=='Insufficient')
             cv.text('Need 15 samples / 8 s',x+719,372,29,T.dim,RIGHT);
         cv.text(i?'Reported km/h only. Not a tyre size measurement.':'Nominal   '+pct(nominal)+'     255/35 R21  /  295/30 R21',x,422,28,T.dim);
     });
-    UI.fit(cv,r.advice?'Persistent rolling difference. Check pressures, tread and tyre fitment. If it persists, consult a workshop.':
+    UI.fit(cv,r.coarse?'Gearbox readings use whole rad/s. A range spanning zero cannot tell which tyres roll farther.':
+        r.advice?'Persistent rolling difference. Check pressures, tread and tyre fitment. If it persists, consult a workshop.':
         'Last 3 minutes of straight, steady travel above 40 km/h. Only rotation can estimate rolling circumference.',800,495,29,1520,r.advice?T.amber:T.dim,MID);
 }
 const labels=['Wheels','Dampers','Rolling comparison'];
@@ -148,7 +160,7 @@ function create(ctx,art,visible,redraw,home){
         const next=JSON.stringify(tab===1?[s.damper,s.held,Math.ceil(s.age/1000),
                 names.map((_,i)=>[requested(s,i,'comp'),requested(s,i,'reb')])]:
             tab===2?[s.result,s.reported]:[s.displaySpeed,s.front,s.rear,s.held,Math.ceil(s.age/1000),
-                s.bar,s.temp,s.result.reason,s.result.value,moving && now]);
+                s.bar,s.temp,s.result.reason,s.result.value,s.result.range,moving && now]);
         if(next!==signature){signature=next;redraw();}
     }
     function draw(cv){

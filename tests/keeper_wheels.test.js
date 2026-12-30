@@ -218,10 +218,11 @@ async function integration(dir){
             async call(p,name,v){
                 const did=v.udsData.readUInt16BE(),ecu=v.targetAddress;
                 events.push([ecu,did,v.serviceID]);times.push(Date.now());
-                const payload=Buffer.from(fake[did]);
+                if(did===0x6021)assert.deepStrictEqual(Array.from(v.udsData),[96,33,96,34,96,35,96,36]);
+                const payload=did===0x6021?Buffer.from([40,96,34,40,96,35,40,96,36,40]):Buffer.from(fake[did]);
                 setTimeout(()=>{
                     if(did===0xdbe4){speedCount++;received=Date.now();}
-                    reply({udsResponse:[0,0,0,0,0,0,ecu,0,0,0x62,...v.udsData,...payload]});
+                    reply({udsResponse:[0,0,0,0,0,0,ecu,0,0,0x62,...v.udsData.slice(0,2),...payload]});
                 },did===0xda1d?294:stalled && did===0xdbe4?320:12);
                 return 'NO_ERROR';
             }
@@ -302,20 +303,23 @@ async function integration(dir){
         // bracketing the reported DA1D latency. No movement or UI requests.
         fake[0xdbe4]=Buffer.alloc(19);
         fake[0xdbe4].fill(100,15);
-        fake[0xda1d]=Buffer.from([128,0,128,0,128,0,128,0]);
+        fake[0xda1d]=Buffer.alloc(8);
         subs.statusCarSpeed2({speedVehicleCentreOfGravity:0});
         subs.ActualValueRPMWheel(rpm);
         stalled=true;
         actions.BTN_NEXT();tick();assert(text.includes('Rolling circumference'));
-        await wait(1850);
+        for(let i=0;i<60 && !text.includes('Gearbox zero verified. Waiting for steady travel');i++)await wait(100);
         const probe=events.findIndex(e=>e[1]===0xda1d);
         assert(probe>0 && events.filter(e=>e[1]===0xda1d).length===1);
         assert.deepStrictEqual(events.slice(probe-1,probe+2).map(e=>e[1]),[0xdbe4,0xda1d,0xdbe4]);
-        assert(text.includes('Zero verified. Waiting for steady travel'),text);
+        assert(text.includes('Gearbox zero verified. Waiting for steady travel'),text);
+        const second=events.findIndex(e=>e[1]===0x6021);
+        assert(second>probe);
+        assert.deepStrictEqual(events.slice(second-1,second+2).map(e=>e[1]),[0xdbe4,0x6021,0xdbe4]);
         assert(text.includes('Waiting for steady travel above 40 km/h'));
         assert(!text.includes('Turning'));
         assert.strictEqual(text.filter(t=>t==='No estimate yet').length,2);
-        console.log('Packaged stopped check: single 294ms rotation reply bracketed by 320ms stopped frames');
+        console.log('Packaged stopped check: all-zero DA1D then 6021-24, both bracketed by 320ms stopped frames');
         stalled=false;
         actions.BTN_NEXT();tick();assert(text.includes('Front left'));
         tap('WHEEL:home');
@@ -330,14 +334,70 @@ async function integration(dir){
         console.log('Packaged entry, dial, touch, tab navigation, home and focus teardown passed');
     }finally{clearInterval(clock);ctx.focus=false;focus('MAIN',false);}
 }
+// The speed references here are identical on both axles. Only independent
+// angular observations change; varying the km/h split must not move the band.
+const gearbox=require('../apps/cluster_light_keeper/wheel-rotation');
+const wire=[98,96,33,40,96,34,41,96,35,42,96,36,43];
+assert.deepStrictEqual(gearbox.decode(wire,'batch'),[0,1,2,3]);
+for(const bad of [wire.slice(0,-1),[...wire,0],wire.map((x,i)=>i===8?34:x),
+    wire.map((x,i)=>i===3?0:x),wire.map((x,i)=>i===6?255:x)])
+    assert.strictEqual(gearbox.decode(bad,'batch'),null);
+function sweeps(pct,quantize,bias=0,patch={}){
+    const meter=estimate.create('gear');
+    let t=1;
+    for(let i=0;i<34;i++){
+        const v=69+i*1.372,f=v/3.6/.347,r=f/(1+pct/100);
+        const speed=[v-bias,v-bias,v+bias,v+bias].map(speed=>({speed,direction:1}));
+        for(let n=0;n<11;n++){
+            meter.add({...straight,speed,ticks:[f,f,r,r].map(quantize),...patch},t);
+            meter.confirm(speed,t+145);
+            t+=400;
+        }
+        meter.reject('Turning');
+    }
+    return meter.result(t);
+}
+for(const percent of [-2,-.56,-.21,0,.9,1.8]){
+    for(const quantize of [Math.floor,Math.round,Math.ceil]){
+        const result=sweeps(percent,quantize);
+        const [low,high]=result.range;
+        assert(low<=percent && percent<=high && high-low<1.2);
+        assert.strictEqual(result.value,null);
+        assert.deepStrictEqual(sweeps(percent,quantize,.4).range,result.range);
+    }
+}
+for(const bad of [{rear:.5},{front:-1},{pedal:1},{yaw:1},{acc:1},{ticks:[0,0,0,0]},
+    {ticks:[60,64,61,62]},{speed:null},{ticks:null}]){
+    assert.strictEqual(sweeps(0,Math.round,0,bad).n,0);
+}
+// Even the broad range must discard a sequential set if any of
+// the four post-rate speed checks is missing, shifting or late.
+for(const after of [null,120.4,120.12,120]){
+    const m=estimate.create('gear');
+    const wheels=v=>Array(4).fill({direction:1,speed:v});
+    for(let i=0;i<140;i++){
+        const t=i*450,idx=i%4;
+        m.add({...straight,speed:wheels(120),ticks:[idx<2?98:95]},t,idx);
+        if(idx!==3)m.confirm(wheels(after===120.12?119.88:120),t+200);
+        else m.confirm(after===null?null:wheels(after),t+(after===120?900:200));
+    }
+    const invalid=m.result(63000);
+    assert.strictEqual(invalid.n,0);
+    assert.strictEqual(invalid.range,undefined);
+}
+preview(2,'gearbox',{result:sweeps(-.21,Math.round),reported:report});
+console.log('EGS records, refusal, quantization and 18 signed range sweeps passed');
 // Simulate full in-focus sessions with a deterministic clock; no hardware.
 async function session(mode){
     const from=require('module').createRequire(require.resolve('../apps/cluster_light_keeper/wheel-reader'));
     let now=0,id=0,probes=0,gets=0,pending=false;
     const verified=['supported','carTiming','maxTime','retry'].includes(mode);
     const motion=['native','corner','direction','roll'].includes(mode);
+    const slow=mode.startsWith('slow');
+    if(slow)mode=mode.slice(4);
+    const coarse=mode==='empty' || mode==='serial',extra=[];
     const trace=[],attemptTimes=[];
-    const travelAt=mode==='retry' || mode==='drop' || mode==='clock'?7000:2000;
+    const travelAt=(coarse || mode==='unsupported' || mode==='lost')?11000:mode==='retry' || mode==='drop' || mode==='clock'?7000:2000;
     const queue=new Map(),events={};
     const dir=fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(),'the7-stop-')));
     const ctx={dataDir:dir,log:{warn(){}},signals:{
@@ -361,6 +421,7 @@ async function session(mode){
             assert.strictEqual(sid,34);
             const did=bytes[0]*256+bytes[1],moving=now>=travelAt;
             trace.push([did,now]);
+            if(slow && moving)now+=294;
             if(did===0xdbe4 && !moving){
                 now+=mode==='carTiming'?297:mode==='maxTime'?400:250;
                 if(pending){
@@ -379,6 +440,16 @@ async function session(mode){
                 if(mode==='weak')b[18]=50;
             }
             const frame={0xdbe4:b,0xd9ef:[0],0xdb33:[128,0,1,0,0,0,0,0,0,0,0]};
+            if(did>=0x6021 && did<=0x6024){
+                extra.push([did,bytes.length,moving]);
+                if(!moving)now+=295;
+                if(!coarse)return [127,34,49];
+                if(bytes.length>2 && mode==='serial')return [127,34,19];
+                const reply=[98];
+                for(let j=0;j<bytes.length;j+=2)
+                    reply.push(bytes[j],bytes[j+1],moving?(bytes[j+1]<35?92:93):40);
+                return reply;
+            }
             if(did===0xda1d){
                 if(!probes)assert(!moving);
                 probes++;
@@ -401,7 +472,7 @@ async function session(mode){
                 }
                 if(mode==='unsupported' || mode==='lost')return [127,34,49];
                 if(mode==='timeout')return null;
-                if(mode==='empty')return [98,...bytes,...Buffer.alloc(8)];
+                if(coarse)return [98,...bytes,...Buffer.alloc(8)];
                 if(mode==='invalid')return [98,...bytes,...Buffer.alloc(8,255)];
                 if(mode==='malformed')return [98,...bytes,0];
                 frame[did]=moving || mode==='badZero'?rate:[128,0,128,0,128,0,128,0];
@@ -416,7 +487,7 @@ async function session(mode){
     });
     const reader=mod.exports.create(ctx,()=>true,()=>{},()=>false,()=>now);
     reader.start();await new Promise(setImmediate);
-    while(now<18000){
+    while(now<(slow?106000:coarse?55000:travelAt+16000)){
         const [i,task]=Array.from(queue).sort((a,b)=>a[1].t-b[1].t)[0];
         queue.delete(i);now=Math.max(now,task.t);
         if(mode!=='lost' || now<3500)events.SteeringAngleFrontAxleEffective(steer(0xff7f));
@@ -426,18 +497,26 @@ async function session(mode){
         await task.fn();
     }
     const v=reader.snapshot(now);
-    assert(v.temp[3]>17 && v.bar[1]>3 && gets===3);
+    assert(v.temp[3]>17 && v.bar[1]>3 && gets===(slow?6:3));
     const retries=['retry','drop','clock'].includes(mode);
     assert.strictEqual(attemptTimes.length,retries?2:1,mode);
     if(retries)assert(attemptTimes[1]-attemptTimes[0]>2000);
     for(let i=1;i<trace.length;i++){
         assert(trace[i][1]-trace[i-1][1]>=100,'serialized budget');
-        if(trace[i][0]===0xda1d && trace[i][1]<travelAt){
+        if((trace[i][0]===0xda1d || (trace[i][0]>=0x6021 && trace[i][0]<=0x6024)) && trace[i][1]<travelAt){
             assert.strictEqual(trace[i-1][0],0xdbe4);
             assert.strictEqual(trace[i+1][0],0xdbe4);
         }
     }
-    if(verified){
+    if(coarse){
+        assert.strictEqual(probes,1);
+        assert.strictEqual(extra.filter(x=>!x[2]).length,mode==='empty'?1:5);
+        assert(v.result.range && v.result.range[0]<-1.88 && v.result.range[1]>-1.88,JSON.stringify(v.result));
+        assert.strictEqual(v.result.value,null);
+        assert.strictEqual(v.result.advice,undefined);
+        assert.strictEqual(reader.snapshot(now+190000).result.range,undefined);
+        preview(2,mode,v);
+    }else if(verified){
         assert(v.result.n>=15 && v.result.value<-.19 && v.result.value>-.22,JSON.stringify(v.result));
         assert(reader.snapshot(now+1000).held.front);
         assert.strictEqual(reader.snapshot(now+5000).front,null);
@@ -450,7 +529,7 @@ async function session(mode){
     const reports=from('./connection-log');
     const read=()=>JSON.parse(reports.payload(dir,dir,'manual',{apps:[],events:[]}).body.split('\n')[1]).rotationZero;
     const record=read();
-    assert.strictEqual(record.outcome,verified?'Verified':v.result.reason.slice(10));
+    assert.strictEqual(record.outcome,verified || coarse?'Verified':v.result.reason.slice(10));
     assert.strictEqual(record.attempt,retries?2:1);
     assert.deepStrictEqual(record.beforeQuality,[100,100,100,100]);
     if(mode==='carTiming'){
@@ -468,7 +547,10 @@ async function session(mode){
     }
     if(mode==='badZero')assert.deepStrictEqual(record.raw,[36126,36127,36119,36120]);
     else if(verified)assert.deepStrictEqual(record.raw,Array(4).fill(32768));
-    else if(mode==='empty')assert.deepStrictEqual(record.raw,[0,0,0,0]);
+    else if(coarse){
+        assert.strictEqual(record.source,mode==='empty'?'batch':'single');
+        assert.deepStrictEqual(record.raw,mode==='empty'?[40,40,40,40]:[40]);
+    }
     else if(mode==='invalid')assert.deepStrictEqual(record.raw,Array(4).fill(65535));
     else assert.strictEqual(record.raw,null);
     if(mode==='unsupported')assert.strictEqual(record.nrc,49);
@@ -487,7 +569,7 @@ async function session(mode){
     console.log(mode,probes,'rate reads,',v.result.n,'accepted samples;',v.result.reason);
 }
 async function run(){
-    for(const mode of ['supported','carTiming','maxTime','retry','drop','weak','clock','native','corner','direction','roll','unsupported','badZero','empty','invalid','timeout','malformed','lost'])await session(mode);
+    for(const mode of ['supported','carTiming','maxTime','retry','drop','weak','clock','native','corner','direction','roll','unsupported','badZero','empty','serial','slowempty','slowserial','slowunsupported','invalid','timeout','malformed','lost'])await session(mode);
     if(process.argv[3])await integration(process.argv[3]);
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
