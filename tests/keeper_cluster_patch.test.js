@@ -338,12 +338,12 @@ function run(release) {
         // Simulate an installation with no knowledge of this or any later
         // release. Compare the entire result with the independently pinned
         // lifecycle above, including a stale backup from a different build.
-        if (/^0\.(13|14|15|16)\./.test(pkg.version) && pkg.version !== '0.13.0') {
+        if (/^0\.(13|14|15|16|17)\./.test(pkg.version) && pkg.version !== '0.13.0') {
             const pins = require('../components/cluster-light-keeper-helper/files/cluster-releases.json');
             const prior = Object.assign({},pins), proof = pins[pkg.version];
             const receipt = path.join(p.tool,'cluster-release.json');
             const companion = path.join(app,'source','package.json');
-            put(companion,{name:'cluster_light_keeper',version:'0.8.14'});
+            put(companion,{name:'cluster_light_keeper',version:'0.8.15'});
             const pkg7 = keeper.keeperPackage(p);
             let calls = 0;
             const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{
@@ -352,7 +352,7 @@ function run(release) {
                 return JSON.stringify(hashes);
             });
             try {
-                for (const v in pins) if (/^0\.(13|14|15|16)\./.test(v) && v !== '0.13.0') delete pins[v];
+                for (const v in pins) if (/^0\.(13|14|15|16|17)\./.test(v) && v !== '0.13.0') delete pins[v];
                 assert(patch.candidate(pkg.version));
                 choose(pref);
                 if (proof['app.js'] !== pins['0.13.0']['app.js']) {

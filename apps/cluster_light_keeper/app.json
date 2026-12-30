@@ -1,12 +1,12 @@
 {
   "id": "cluster_light_keeper",
   "title": "THE 7",
-  "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
-  "version": "0.8.14",
+  "description": "Wheels & xDrive, DPF Monitor, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
+  "version": "0.8.15",
   "mguInternet": true,
   "vendor": "alexp50",
   "loggingId": "OACL",
-  "requires": {"mgu-cluster-light-keeper": "0.8.14"},
+  "requires": {"mgu-cluster-light-keeper": "0.8.15"},
   "signals": {
     "de.bmw.infotainment.telematic.acm.ACM": {
       "_instances": "1",
@@ -65,10 +65,29 @@
       "statusRequestMMIDisplay": "rs",
       "_optional": "Lounge: alternate BMW seat confirmation service"
     },
+    "de.bmw.powertrain.Powertrain": {
+      "_instances": "1",
+      "_optional": "Wheels: rotation for rolling comparison",
+      "ActualValueRPMWheel": "s"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_instances": "1",
+      "_optional": "Wheels: source units for tyre readings",
+      "statusNewCurrentUnitsStatusExt": "rs"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "_instances": "1",
+      "_optional": "Wheels: tyre pressure and temperature",
+      "statusTyrePressure": "rs",
+      "statusTyreTemperature": "rs"
+    },
     "de.bmw.infotainment.vehicle.CDS2": {
+      "statusYawVelocityVehicle": "s",
+      "statusLongitudinalAccelerationMassCenter": "s",
+      "statusLateralAccelerationMassCenter": "s",
       "_instances": "1",
       "statusSeatOccupancy": "rs",
-      "_optional": "Lounge: confirm the front passenger seat is empty"
+      "_optional": "Lounge occupancy and wheel comparison motion checks"
     },
     "de.bmw.infotainment.vehicle.A4A": {
       "_instances": "1",

@@ -30,7 +30,7 @@ async function run(){
         const words=[],text=cv.text.bind(cv);
         cv.text=(v,...args)=>{words.push(v);return text(v,...args);};
         nav.render(cv,cfg,{gong:'ready',mini:true});
-        assert.strictEqual(cv.targets.length,13);
+        assert.strictEqual(cv.targets.length,14);
         assert.strictEqual(cv.images.size,1);
         screen=cv;
         return words;
@@ -43,7 +43,7 @@ async function run(){
     }
     render(0);
     const targets=screen.targets;
-    assert.strictEqual(new Set(targets.map(t=>t.key)).size,13);
+    assert.strictEqual(new Set(targets.map(t=>t.key)).size,14);
     for(const [i,t] of targets.entries()){
         assert(t.x >= 0 && t.y >= 0 && t.x+t.w <= 1600 && t.y+t.h <= 520, t.key+' outside frame');
         for(const other of targets.slice(i+1)){

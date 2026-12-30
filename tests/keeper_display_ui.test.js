@@ -105,7 +105,7 @@ for (const own of [false, true]) {
     routed.ctx.display=d;
     routed.refresh();
     assert.strictEqual(d.focusKey,'tgt:HOME:monitor');
-    assert.strictEqual(d.pageTargets.length,13);
+    assert.strictEqual(d.pageTargets.length,14);
     knob(0);
     knob(1);
     assert.strictEqual(d.focusKey,'tgt:HOME:batteries');

@@ -306,7 +306,9 @@ async function run(){
         assert.strictEqual(await background('0.8.13',12223),0);
         assert.strictEqual(await background('0.8.14',12222),1);
         assert.strictEqual(await background('0.8.14',12223),0);
-        assert.strictEqual(await background('0.8.15',12222),0);
+        assert.strictEqual(await background('0.8.15',12222),1);
+        assert.strictEqual(await background('0.8.15',12223),0);
+        assert.strictEqual(await background('0.8.16',12222),0);
         startupErrors();
         errors();
         assert.strictEqual(await background('0.7.0',12222),0);

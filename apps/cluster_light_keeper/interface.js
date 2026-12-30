@@ -23,6 +23,13 @@ function tabIcon(cv, id, x, y, ink) {
             if(id==='monitor'||id==='dpf')cv.line(x+a*16,y,x+a*24,y,3,ink);
             else cv.arc(x+a*8,y,13,16,a>0?60:240,a>0?120:300,ink);
         }
+    } else if(id==='wheels'){
+        cv.arc(x,y,16,19,0,360,ink);
+        cv.circle(x,y,4,ink);
+        for(let i=0;i<5;i++){
+            const a=i*Math.PI*.4;
+            cv.line(x,y,x+16*Math.sin(a),y-16*Math.cos(a),2.6,ink);
+        }
     } else if(id==='batteries'){
         cv.strokeRoundRect(x-19,y-12,35,24,3,2.8,ink);
         cv.fillRect(x+18,y-5,4,10,ink);

@@ -11,6 +11,7 @@ const routes = [
     ['layout','Cluster display','display',0],
     ['gong','Green light gong','status'],
     ['regen','DPF alerts','display',7],
+    ['wheels','Wheels & xDrive','wheels'],
     ['climate','Climate','rear',1],
     ['seats','Seats & massage','rear',2],
     ['shades','Sun shades','rear',5],
@@ -23,7 +24,7 @@ const routes = [
 const WIDTH=444, STEP=72, HEADER=62, BOTTOM=HEADER+5*STEP;
 const key=i=>'HOME:'+routes[i][0];
 const speedName={standard:'Standard',compact:'Compact',bold:'Bold'};
-const group=i=>i<5?0:i<10?1:2;
+const group=i=>i<6?0:i<11?1:2;
 const angle=i=>group(i)*4;
 
 function caption(cv,i,cfg,status,temps) {
@@ -35,6 +36,7 @@ function caption(cv,i,cfg,status,temps) {
         gong:status.gong==='ready' && status.mini ? 'BMW gong ready   /   Play a test' : 'Check the camera profile and test the gong',
         regen:!cfg.enabled?'Enable Cluster display to show DPF alerts':
             'Cluster and head-up display   /   '+(cfg.regen?'On':'Off'),
+        wheels:'Axle steering, dampers and tyre comparison',
         climate:'Temperature, air flow and automatic mode',
         seats:'Seat position, Executive Lounge and massage',
         shades:'Rear windows and panoramic roof blinds',
@@ -79,9 +81,10 @@ function panel(cv,start,selected) {
     cv.rampRect(x,0,WIDTH,HEADER,0,['#1f242a','#13161a']);
     cv.text(start?'Rear cabin':'Driving',x+25,43,33,accent?T.orange:'#c7cdd3');
     cv.fillRect(x,0,WIDTH,2,accent?T.orange:'#545c65');
-    for(let n=0;n<5;n++){
-        const i=start+n,y=HEADER+n*STEP,mid=y+STEP/2,hot=i===selected;
-        if(hot)UI.highlight(cv,x,y,WIDTH,STEP);
+    const count=start?5:6,step=(BOTTOM-HEADER)/count;
+    for(let n=0;n<count;n++){
+        const i=start+n,y=HEADER+n*step,mid=y+step/2,hot=i===selected;
+        if(hot)UI.highlight(cv,x,y,WIDTH,step);
         else if(n===0 || selected!==i-1)UI.rule(cv,x+15,y,WIDTH-30);
         UI.tabIcon(cv,routes[i][0],x+45,mid,hot?T.orange:'#c5ced8');
         UI.fit(cv,routes[i][1],x+86,mid+11,34,WIDTH-139,T.text);
@@ -93,18 +96,19 @@ function render(cv,art,frame,selected,cfg,status,temps,open){
     studio(cv,art,frame);
     caption(cv,selected,cfg,status,temps);
     panel(cv,0,selected);
-    panel(cv,5,selected);
+    panel(cv,6,selected);
     const dock=[712,1030,1375,1600];
     cv.gradientRect(712,BOTTOM,888,520-BOTTOM,[[0,'#282e34'],[1,'#121519']]);
     UI.rule(cv,712,BOTTOM,888);
     routes.forEach(([id,label],i)=>{
-        if(i<10){
-            if(cv.own)cv.target(i<5?712:1156,HEADER+STEP*(i%5),WIDTH,STEP,()=>open(i),key(i),2);
+        if(i<11){
+            const step=i<6?60:STEP;
+            if(cv.own)cv.target(i<6?712:1156,HEADER+step*(i<6?i:i-6),WIDTH,step,()=>open(i),key(i),2);
             return;
         }
-        const x=dock[i-10],w=dock[i-9]-x,hot=i===selected,mid=471;
+        const x=dock[i-11],w=dock[i-10]-x,hot=i===selected,mid=471;
         if(hot)UI.highlight(cv,x,BOTTOM,w,520-BOTTOM);
-        if(i>10)cv.fillRect(x,441,1,60,'#4e535a');
+        if(i>11)cv.fillRect(x,441,1,60,'#4e535a');
         const left=x+(w-cv.textWidth(label,29)-55)/2;
         UI.tabIcon(cv,id,left+19,mid,hot||id==='shutdown'?T.orange:'#c5ced8');
         cv.text(label,left+55,mid+10,29,T.text);

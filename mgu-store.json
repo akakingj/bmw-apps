@@ -2,7 +2,7 @@
   "apps": {
     "cluster_light_keeper": {
       "title": "THE 7",
-      "description": "Formerly Cockpit Tools. DPF Monitor with Sport gauges, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
+      "description": "Wheels & xDrive, DPF Monitor, both batteries, rear comfort, cluster settings, ConnectedDrive and parked shutdown.",
       "author": "alexp50",
       "icon": "cluster_light_keeper.png",
       "iconSha256": "94eee9e3cb4376b2e3f5601c1f0835aa96796a5350e5ca514fe488b6ca82af4c"

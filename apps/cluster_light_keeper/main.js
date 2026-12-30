@@ -183,7 +183,7 @@ mgu.run({start(ctx) {
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
     let testing = false, generation = 0, message = '', until = 0;
-    let page = 'home', barPage = '', power = null, rear = null, night = null, dpf = null;
+    let wheels = null, page = 'home', barPage = '', power = null, rear = null, night = null, dpf = null;
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     const nightAvailable = !!(ctx.spec && ctx.spec.config && ctx.spec.config.nightPanel === true);
     const goHome = () => selectPage('home');
@@ -220,6 +220,7 @@ mgu.run({start(ctx) {
         home.stop();
         cancelTest();
         if (ctx.display && ctx.display._focus) ctx.display._focus(null);
+        if (page === 'wheels') wheels.stop();
         if (page === 'dpf') dpf.setActive(false);
         if (page === 'power') power.invalidate();
         if (page === 'rear') rear.reset();
@@ -242,6 +243,11 @@ mgu.run({start(ctx) {
         }
         if (next === 'power' && !fromHome) power.open('overview');
         page = next;
+        if (page === 'wheels') {
+            wheels = require('./wheel-page').create(ctx,g12.tour,
+                () => page==='wheels' && visible(), () => { dirty=true; }, goHome);
+            wheels.start();
+        }
         if (page === 'dpf') dpf.open();
         if (page === 'rear') { rear.setActive(true); rear.open(0); }
         cursor = 0;
@@ -251,6 +257,7 @@ mgu.run({start(ctx) {
     function switchView() { selectPage(page === 'display' ? 'status' : 'display'); }
     function switchPower() { selectPage(page === 'power' ? 'status' : 'power'); }
     function invalidateView(layoutOnly = false) {
+        if (page==='wheels' && !layoutOnly) wheels.stop();
         home.stop();
         cancelTest();
         // Switching between the GPU and iDrive's fallback canvas changes the
@@ -278,6 +285,7 @@ mgu.run({start(ctx) {
     }
     function move(step) {
         if (!visible()) return;
+        if (page === 'wheels') return wheels.move(step);
         if (page === 'home') return home.move(step);
         if (page === 'dpf') return dpf.native(step < 0 ? 'prev' : 'next');
         if (page === 'rear') return rear.native(step < 0 ? 'prev' : 'next');
@@ -312,6 +320,7 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_CHANGE', () => {
         if (!visible()) return;
         if (page === 'dpf') return dpf.native('change');
+        if (page === 'wheels') return wheels.move(1);
         if (page === 'home') return home.enter();
         if (page === 'rear') return rear.native('change');
         const [field, , values] = FIELDS[cursor];
@@ -329,6 +338,7 @@ mgu.run({start(ctx) {
     for (const id of ['BTN_NIGHT', 'BTN_NIGHT_TOGGLE', 'BTN_NIGHT_SHORTCUT']) ctx.hideButton(id);
     for (const id of ['BTN_HOME', 'BTN_VIEW', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
+        if (page==='wheels' && visible()) wheels.start();
         if (page === 'dpf' && visible()) dpf.setActive(true);
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
@@ -349,6 +359,7 @@ mgu.run({start(ctx) {
         else resume();
     });
     ctx.loop('MAIN', 4, () => {
+        if (page === 'wheels') wheels.tick();
         if (page === 'home') home.tick(Date.now(),visible());
         if ((page === 'home' || page === 'display' || page === 'status') && Date.now() - lastRead >= 1000) {
             lastRead = Date.now();
@@ -372,7 +383,8 @@ mgu.run({start(ctx) {
             cv.tabInfo = { tabs: [], sel: -1, badges: [] };
             if (cv.chrome) cv.chrome.tabs = cv.tabInfo;
         }
-        const hasControls = isDpf || isRear || page === 'display' || page === 'home';
+        const isWheels = page === 'wheels';
+        const hasControls = isWheels || isDpf || isRear || page === 'display' || page === 'home';
         const monitor = page === 'power' && power.monitoring();
         const section = page==='power' && power.section();
         const barKey = section + ':' + page + ':' + subpage + ':' + cv.own + ':' + monitor + ':' + labels.concat(dpfLabels).join(':');
@@ -382,7 +394,7 @@ mgu.run({start(ctx) {
             // bar is hidden. The runtime defers those writes until handoff.
             ui.visible('BTN_HOME', page !== 'home' && !isNight);
             ui.visible('BTN_NIGHT', nightAvailable);
-            for(const id of ['BTN_VIEW','BTN_REAR','BTN_POWER'])ui.visible(id,page !== 'home' && !isNight && !isDpf);
+            for(const id of ['BTN_VIEW','BTN_REAR','BTN_POWER'])ui.visible(id,page !== 'home' && !isNight && !isWheels && !isDpf);
             ui.visible('BTN_TEST', page === 'status');
             ui.visible('BTN_NIGHT_TOGGLE', isNight);
             ui.visible('BTN_NIGHT_SHORTCUT', isNight && !['Wake','Cancel','Restoring…'].includes(labels[0]));
@@ -408,13 +420,14 @@ mgu.run({start(ctx) {
             ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear cabin');
             ui.text('BTN_PREV', isDpf ? dpfLabels[0] : 'Previous');
             ui.text('BTN_NEXT', isDpf ? dpfLabels[1] : 'Next');
-            ui.text('BTN_CHANGE', isDpf ? dpfLabels[2] : isRear || page==='home' ? 'Select' : 'Change');
+            ui.text('BTN_CHANGE', isDpf ? dpfLabels[2] : isWheels ? 'Next view' : isRear || page==='home' ? 'Select' : 'Change');
             for (const id of controls) ui.enabled(id, hasControls);
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
         ui.enabled('BTN_TEST', page === 'status' && !testing);
-        if (page!=='home' && !isNight && !isDpf && !subpage && !monitor) UI.menu(cv, page, selectPage);
+        if (page!=='home' && !isNight && !isWheels && !isDpf && !subpage && !monitor) UI.menu(cv, page, selectPage);
         if (page==='home') home.render(cv,cfg,status);
+        else if (isWheels) wheels.render(cv);
         else if (isDpf) dpf.render(cv);
         else if (isNight) night.render(cv);
         else if (isRear) rear.render(cv);
