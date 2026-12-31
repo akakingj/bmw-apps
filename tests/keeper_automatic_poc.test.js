@@ -123,13 +123,13 @@ async function clientExchange(replies, expected) {
     for (const v of ['0.6.13', '0.6.14', '0.6.15', '0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25']) assert.deepStrictEqual(await request(v, 6), accepted('bmw'));
     for (const bad of [undefined, 0, 2, 4, 5, 6, '5', 100, -1, null])
         assert.deepStrictEqual(await request(manifest.version, bad), accepted('bmw'));
-    for (const version of ['0.8.21','0.8.22','0.8.23','0.9.0','0.9.1','0.9.2']) {
+    for (const version of ['0.8.21','0.8.22','0.8.23','0.9.0','0.9.1','0.9.2','0.9.3']) {
         assert.deepStrictEqual(await request(version,5),accepted('bmw'));
         for (const outcome of ['unconfirmed','error','declined'])
             assert.deepStrictEqual(await request(version,6,outcome),{replies:['TRY','SKIP'],plays:1,level:'bmw'});
     }
-    assert.deepStrictEqual(await request('0.9.2',5,'native'),{replies:['TRY','OK'],plays:1,level:undefined});
-    for (const denied of [await request('99.99.99'),await request('0.9.2',6,'installing')])
+    assert.deepStrictEqual(await request('0.9.3',5,'native'),{replies:['TRY','OK'],plays:1,level:undefined});
+    for (const denied of [await request('99.99.99'),await request('0.9.3',6,'installing')])
         assert.deepStrictEqual(denied, { replies:['TRY','SKIP'],plays:0,level:undefined });
     await clientExchange(['T','RY\nO','K\n'],true);
     await clientExchange(['TRY\nOK\n'],true);

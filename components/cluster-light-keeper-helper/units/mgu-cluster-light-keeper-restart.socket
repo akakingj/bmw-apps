@@ -1,0 +1,13 @@
+[Unit]
+Description=THE 7 manual Cluster Functions restart
+
+[Socket]
+ListenStream=/run/mgu-cluster-light-keeper-restart/restart.sock
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

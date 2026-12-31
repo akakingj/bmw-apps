@@ -17,7 +17,7 @@ function screen(own, saved, savedLevel) {
     let tick, time = 5000, frame;
     const buttons = {}, texts = [], writes = [], levels = [], enabled = {}, tests = [], restarts = [];
     const status = {phase: 'watching', pinned: true, version: '0.9.163', restored: 2,
-        gong: 'ready', mini: true, clips: { 6:'verified' }, display: {phase: 'off', config: defaults}};
+        gong: 'ready', greenInstance:'a'.repeat(24), mini: true, clips: { 6:'verified' }, display: {phase: 'off', config: defaults}};
     const ctx = {
         focus: true, app: {on() {}},
         settings: {
@@ -52,10 +52,10 @@ function screen(own, saved, savedLevel) {
         fs: {statSync: () => ({size: 250}), readFileSync: () => JSON.stringify(status)},
         './kit/mgu': {run: app => app.start(ctx)},
         './interface': require(app + 'interface'),
-        './green-restart': {restart(_, read, active) {
+        './green-restart': {available:require(app+'green-restart').available,restart(_, read, active) {
             assert.strictEqual(read().version, status.version);
             restarts.push(active);
-            return Promise.resolve('Green light restarted in Cluster Functions.');
+            return Promise.resolve('Cluster Functions restarted. BMW POC loaded.');
         }},
         './mini-preview': {preview(ctx, cancelled) {
             assert.strictEqual(arguments.length, 2);
@@ -143,6 +143,7 @@ pending.press('CL:2');
 Object.assign(pending.status,{phase:'waiting_confirmation',pinned:false,gong:'unsupported'});
 pending.refresh();
 assert(!pending.shows('Profile protected') && pending.shows('Gong unavailable'));
+assert(!pending.enabled.BTN_CHANGE && !pending.frame.targets.some(t=>t.key==='RESTART_CLUSTER_FUNCTIONS'));
 pending.preview('keeper-waiting');
 
 const ui = screen(true);
@@ -154,10 +155,15 @@ assert(ui.shows('Profile protected') && ui.shows('BMW gong') && ui.shows('Green 
 ui.preview('keeper-status');
 ui.status.greenEvent={result:'pending'};
 ui.refresh();
-assert(ui.shows('Let iDrive sleep') && !ui.shows('BMW gong ready'));
+assert(ui.shows('In Park') && ui.shows('Restart Cluster Functions') && !ui.shows('BMW gong ready'));
+assert(ui.enabled.BTN_CHANGE && ui.frame.targets.some(t=>t.key==='RESTART_CLUSTER_FUNCTIONS'));
+delete ui.status.greenInstance;
+ui.refresh();
+assert(ui.shows('Let iDrive sleep') && !ui.enabled.BTN_CHANGE);
+ui.status.greenInstance='a'.repeat(24);
 ui.status.greenEvent={result:'loaded'};
 ui.refresh();
-assert(ui.shows('POC loaded') && ui.shows('Restart green light'));
+assert(ui.shows('POC loaded') && ui.shows('Restart Cluster Functions'));
 ui.status.greenEvent={result:'requested'};
 ui.refresh();
 assert(ui.shows('POC requested') && !ui.shows('playback confirmed'));
@@ -167,6 +173,7 @@ assert(ui.shows('BMW confirmed POC'));
 ui.status.alertsOff=true;
 ui.refresh();
 assert(ui.shows('enable Green') && !ui.shows('BMW gong ready'));
+assert(ui.enabled.BTN_CHANGE && ui.frame.targets.some(t=>t.key==='RESTART_CLUSTER_FUNCTIONS'));
 ui.status.alertsOff=false;
 ui.refresh();
 assert(ui.shows('Test gong') && !ui.shows('Park'));
@@ -175,7 +182,7 @@ assert(!ui.frame.targets.some(t => t.key.startsWith('GONG:')));
 const recovery = screen(true);
 recovery.press('HOME:layout');
 recovery.press('CL:2');
-recovery.press('RESTART_GREEN');
+recovery.press('RESTART_CLUSTER_FUNCTIONS');
 assert(recovery.restarts.length===1 && recovery.restarts[0]() && !recovery.enabled.BTN_TEST);
 recovery.press('CL:0');
 assert(!recovery.restarts[0]());

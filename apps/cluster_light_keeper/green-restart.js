@@ -1,87 +1,104 @@
 'use strict';
 
-// The background check allocates two fixed /run records, one writer each.
-// No PID, executable, user-supplied path or request queue crosses this boundary.
-const request = '/run/mgu-cluster-light-keeper-green';
-const reply = request + '-reply';
+// A single connection belongs to a single foreground press. Only the helper
+// identifies the running app. No app ID, path or PID is supplied by the UI.
+const SOCKET = '/run/mgu-cluster-light-keeper-restart/restart.sock';
+const messages = {
+    GUARD: 'Protected restart unavailable. Let iDrive sleep fully.',
+    BUSY: 'Store update or restart in progress. Try again when parked.',
+    COOLDOWN: 'Restart on cooldown. Wait 10 minutes.',
+    OFF: 'Cluster Functions is not running or could not be identified.',
+    PATCH: 'Wait for the background check to verify a compatible gong patch.',
+    STOPPED: 'Cluster Functions stopped. Restart not confirmed.',
+    FAILED: 'Cluster Functions restart not confirmed.',
+    RUNNING: 'Cluster Functions restarted. POC load not confirmed.',
+    LOADED: 'Cluster Functions restarted. BMW POC loaded.'
+};
 
-function slot(file, value) {
-    const fs = require('fs'), c = fs.constants, write = typeof value === 'string';
-    let fd;
-    try {
-        fd = fs.openSync(file, (write ? c.O_WRONLY : c.O_RDONLY) | c.O_NOFOLLOW | c.O_NONBLOCK);
-        const st = fs.fstatSync(fd);
-        if (!st.isFile() || st.nlink !== 1 || (st.mode & 0o7777) !== 0o644) return false;
-        const data = Buffer.alloc(64, 32);
-        if (write) {
-            if (value.length > 64) return false;
-            data.write(value);
-            return fs.writeSync(fd, data, 0, 64, 0) === 64;
+function available(s) {
+    return !!s && s.gong === 'ready' && typeof s.greenInstance === 'string' &&
+        /^[a-f0-9]{24}$/.test(s.greenInstance);
+}
+
+function restart(ctx, readStatus, active) {
+    if (!active()) return Promise.resolve('');
+    const initial = readStatus();
+    if (!available(initial)) return Promise.resolve(messages.PATCH);
+    const instance = initial.greenInstance, version = initial.version;
+    let cancel;
+    const pending = new Promise(resolve => {
+        let socket, timer, start, limit, phase = 'connect', line = '';
+        function finish(message) {
+            if (phase === 'done') return;
+            phase = 'done';
+            clearTimeout(timer);
+            if (socket) socket.destroy();
+            resolve(message);
         }
-        return fs.readSync(fd, data, 0, 64, 0) === 64 && data.toString('ascii').trim();
-    } catch (_) { return false; }
-    finally { if (fd !== undefined) fs.closeSync(fd); }
-}
-function idleStore() {
-    try { require('fs').lstatSync('/var/opt/mgu-deploy/lock'); }
-    catch (e) { return e.code === 'ENOENT'; }
-    return false;
-}
-
-// Embedded only in a verified GreenLight implementation. Its normal start
-// after stop reuses the camera subscriptions; never create a second instance.
-function listenGreen(host, token, input, output) {
-    if (host.the7Listening) return;
-    const since = Date.now();
-    let last = since;
-    try {
-        require('fs').watchFile(input, {persistent:false, interval:200}, async () => {
+        cancel = () => finish('');
+        function failed() {
+            finish(phase === 'sent' ? messages.FAILED : 'Restart check failed. No restart requested.');
+        }
+        function deadline(ms) {
+            clearTimeout(timer);
+            start = Date.now();
+            limit = ms;
+            timer = setTimeout(failed, ms);
+        }
+        function current() {
+            if (phase === 'done') return false;
+            if (!active()) { cancel(); return false; }
+            const elapsed = Date.now() - start;
+            if (elapsed < 0 || elapsed >= limit || socket.destroyed) { failed(); return false; }
+            return true;
+        }
+        async function verifyPark() {
             try {
-                const record = slot(input);
-                const m = record && /^G:([a-f0-9]{24}):(\d{13}):\2$/.exec(record);
-                const now = Date.now();
-                if (!m || m[1] !== token || +m[2] <= last || +m[2] > now || now - +m[2] > 450) return;
-                last = +m[2];
-                if (!host.timer || host.speed() !== 0 || !idleStore() || (host.state && host.state.go))
-                    return slot(output, record + ':busy');
-                const old = host.timer;
-                host.stop();
-                host.redAt = -Infinity;
-                host.cam = host.last = null;
-                host.goUntil = 0;
-                host.gong = null;
-                await host.start();
-                if (host.timer && host.timer !== old) {
-                    host._set(null);
-                    slot(output, record + ':ok');
-                }
-            } catch (_) { /* no verified restart, no acknowledgement */ }
-        });
-        host.the7Listening = true;
-    } catch (_) { /* A missing restart channel must not block a green light. */ }
+                const here = () => phase === 'park' && current();
+                const parked = await require('./restart-parked').create(ctx)(here);
+                if (!here()) return;
+                if (!parked.ok) return finish(parked.message);
+                const s = readStatus();
+                if (!available(s) || s.greenInstance !== instance || s.version !== version) return finish(messages.PATCH);
+                if (!parked.valid() || !here()) return finish('Park and zero speed not verified.');
+                phase = 'sent';
+                deadline(15000);
+                socket.write('RESTART\n');
+            } catch (_) { failed(); }
+        }
+        function receive(chunk) {
+            if (!current()) return;
+            if (chunk.length > 16 || phase === 'connect' || phase === 'park') return failed();
+            line += chunk.toString('utf8');
+            if (!/^[A-Z]{1,12}\n?$/.test(line)) return failed();
+            if (!line.endsWith('\n')) return;
+            const code = line.slice(0, -1);
+            line = '';
+            if (code === 'READY' && phase === 'check') {
+                phase = 'park';
+                deadline(5000);
+                return verifyPark();
+            }
+            if (!Object.prototype.hasOwnProperty.call(messages, code) ||
+                (phase !== 'sent' && ['STOPPED','RUNNING','LOADED'].includes(code))) return failed();
+            finish(messages[code]);
+        }
+        deadline(6000);
+        try {
+            socket = require('net').createConnection(SOCKET);
+            socket.on('error', failed);
+            socket.once('close', failed);
+            socket.once('end', failed);
+            socket.on('data', receive);
+            socket.once('connect', () => {
+                if (!current()) return;
+                phase = 'check';
+                try { socket.write('CHECK\n'); } catch (_) { failed(); }
+            });
+        } catch (_) { failed(); }
+    });
+    pending.cancel = cancel;
+    return pending;
 }
 
-async function restart(ctx, status, active) {
-    const s = status(), id = s.greenInstance;
-    const ready = v => v.gong === 'ready' && !v.alertsOff && v.greenInstance === id && v.version === s.version;
-    if (!active() || !ready(s) || !/^[a-f0-9]{24}$/.test(id || ''))
-        return 'Wait for the background check and enable Green light alerts.';
-    if (!idleStore()) return 'Wait for the Store update to finish.';
-    const parked = await require('./restart-parked').create(ctx)(active);
-    if (!active()) return '';
-    if (!parked.ok) return parked.message;
-    const at = Date.now(), record = 'G:' + id + ':' + at + ':' + at;
-    if (!ready(status()) || !idleStore() || !parked.valid() || !active())
-        return 'Check Park and wait for the Store to finish.';
-    if (!slot(request, record)) return 'Update THE 7 background check first.';
-    try {
-        for (let n = 0; n < 12 && active(); ++n) {
-            await new Promise(resolve => setTimeout(resolve, 70));
-            const response = slot(reply);
-            if (response === record + ':ok') return 'Green light restarted in Cluster Functions.';
-            if (response === record + ':busy') return 'Green light busy. Check Park and try again.';
-        }
-        return 'No reply. Allow a full iDrive sleep and wake to load the update.';
-    } finally { if (slot(request) === record) slot(request, ''); }
-}
-module.exports = {request, reply, slot, idleStore, listenGreen, restart};
+module.exports = {available, restart};

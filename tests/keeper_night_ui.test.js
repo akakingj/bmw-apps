@@ -52,6 +52,7 @@ async function exercise(own) {
             display:{phase:'ready',night:!!settings.nightCluster},ambient:{phase:'ready'}})},
         './kit/mgu':{run:app=>app.start(ctx)},
         './interface':require(path.join(dir,'interface')), './mini-preview':{},
+        './green-restart':require(path.join(dir,'green-restart')),
         ...require('./keeper_home_fixture'), './night-page':page
     });
     const hit=(key,button)=>{

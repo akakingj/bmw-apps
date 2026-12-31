@@ -1,7 +1,7 @@
 {
   "id": "mgu-cluster-light-keeper",
   "kind": "tool",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "title": "THE 7 background check",
   "description": "Camera colours, BMW gong, instrument cluster pages, battery sharing, DPF alerts and private app reports for THE 7",
   "mguHmi": ["ID7"],
@@ -10,7 +10,8 @@
   "files": [
     {"path": "keeper.js", "mode": "0644"},
     {"path": "green-patch.js", "mode": "0644"},
-    {"path": "green-restart.js", "from": "../../apps/cluster_light_keeper/green-restart.js", "mode": "0644"},
+    {"path": "restart-guard.js", "mode": "0644"},
+    {"path": "restart-service.js", "mode": "0644"},
     {"path": "poc-request.js", "from": "../../apps/cluster_light_keeper/poc-request.js", "mode": "0644"},
     {"path": "network-history.js", "mode": "0644"},
     {"path": "app-logs.js", "mode": "0644"},
@@ -49,6 +50,8 @@
     {"name": "mgu-cluster-light-keeper-reports.timer"},
     {"name": "mgu-cluster-light-keeper-dns.socket"},
     {"name": "mgu-cluster-light-keeper-dns@.service"},
+    {"name": "mgu-cluster-light-keeper-restart.socket"},
+    {"name": "mgu-cluster-light-keeper-restart@.service"},
     {"name": "mgu-cluster-light-keeper-mini.socket"},
     {"name": "mgu-cluster-light-keeper-mini@.service"}
   ],
@@ -56,6 +59,7 @@
     {"unit": "mgu-cluster-light-keeper.timer", "target": "timers.target"},
     {"unit": "mgu-cluster-light-keeper-reports.timer", "target": "timers.target"},
     {"unit": "mgu-cluster-light-keeper-dns.socket", "target": "sockets.target"},
+    {"unit": "mgu-cluster-light-keeper-restart.socket", "target": "sockets.target"},
     {"unit": "mgu-cluster-light-keeper-mini.socket", "target": "sockets.target"}
   ],
   "recmgr": ["mgu-cluster-light-keeper"]

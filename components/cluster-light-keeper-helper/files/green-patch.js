@@ -5,7 +5,6 @@
 const crypto = require('crypto');
 const path = require('path');
 const checkout = path.basename(path.dirname(__dirname)) === 'cluster-light-keeper-helper';
-const restart = checkout ? require('../../../apps/cluster_light_keeper/green-restart') : require('./green-restart');
 const {requestPoc} = require('./mini-client');
 const pocRequest = checkout ? require('../../../apps/cluster_light_keeper/poc-request') : require('./poc-request');
 
@@ -13,7 +12,7 @@ const pocRequest = checkout ? require('../../../apps/cluster_light_keeper/poc-re
 // never as the privileged background check. The receipt is diagnostic only.
 function greenReceipt(token, result, route) {
     try {
-        const entry = {token, result, route, at:Math.floor(Date.now()/1000)};
+        const entry = {token, result, route, pid:process.pid, at:Math.floor(Date.now()/1000)};
         require('fs').writeFileSync(__dirname + '/../../data/the7-green.json', JSON.stringify(entry), {mode:0o600});
     } catch (_) { /* playback must not depend on diagnostic storage */ }
 }
@@ -98,12 +97,10 @@ const timer = 'const session = this.timer; if (!session) return; ';
 const oldBodies = [legacyBody('', ''), legacyBody(timer, 'this.timer === session && '),
     legacyBody(timer, 'this.timer === session && this.gong && this.signals.call && this._slow() && ', 'if (!this.timer) return;')];
 const start = '    async start() {';
-const hooked = start + '\n        listenGreen(this, THE7_GREEN, ' + JSON.stringify(restart.request) +
-    ', ' + JSON.stringify(restart.reply) + ');';
+const hooked = start + '\n        listenGreen(this, THE7_GREEN, "/run/mgu-cluster-light-keeper-green", "/run/mgu-cluster-light-keeper-green-reply");';
 const direct = 'automaticPoc(this, THE7_GREEN)';
 function runtime(token) {
     return ["const THE7_GREEN = '" + token + "';", pocRequest, requestPoc, greenReceipt, automaticPoc,
-        restart.slot, restart.idleStore, restart.listenGreen,
         "greenReceipt(THE7_GREEN, 'loaded');"].join('\n').replace(/\r\n/g, '\n');
 }
 function build(version, text, token) {
@@ -114,13 +111,17 @@ function build(version, text, token) {
     if (tagged) {
         // 0.8.23–0.9.1: only accept the exact shipped direct-player block.
         // Replace its per-install nonce for hashing and issue a new one on upgrade.
-        const previous = text.slice(tagged.index, tagged.index + 2432);
+        const end = "greenReceipt(THE7_GREEN, 'loaded');";
+        const previous = text.slice(tagged.index, text.indexOf(end, tagged.index) + end.length);
         const digest = crypto.createHash('sha256').update(previous.replace(tagged[1], '0'.repeat(24))).digest('hex');
         if (digest === 'c968782d7ab8b4e918e12d6e1245f357793929d760dc6adc3c916f5699f42631') {
             original = text.replace(previous, declarations[n]).replace(direct, stockBody);
+        } else if (digest === 'afa9473a3eafc46bd284770de08008a453f502a1f72cd6b3beda504e98fdaf82') {
+            // 0.9.2 included an alert-only restart listener. Remove it on migration.
+            original = text.replace(previous, declarations[n]).replace(direct, stockBody).replace(hooked, start);
         } else {
             token = tagged[1];
-            original = text.replace(runtime(token), declarations[n]).replace(direct, stockBody).replace(hooked, start);
+            original = text.replace(runtime(token), declarations[n]).replace(direct, stockBody);
         }
     } else {
         for (const def of [sample, sample.replace("'SAMPLE_GONG'", "'POC'")])
@@ -128,8 +129,8 @@ function build(version, text, token) {
         for (const body of oldBodies) original = original.replace(body, stockBody);
     }
     if (crypto.createHash('sha256').update(original).digest('hex') !== hashes[n]) return null;
-    const next = original.replace(declarations[n], () => runtime(token)).replace(stockBody, direct).replace(start, hooked);
-    if (!next.includes(hooked) || !next.includes(direct)) return null;
+    const next = original.replace(declarations[n], () => runtime(token)).replace(stockBody, direct);
+    if (!next.includes(direct)) return null;
     return {original, next, token};
 }
 

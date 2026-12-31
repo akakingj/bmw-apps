@@ -1,0 +1,15 @@
+[Unit]
+Description=THE 7 supervised Cluster Functions restart
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /var/opt/mgu-cluster-light-keeper/current/restart-service.js
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+UMask=0077
+RuntimeMaxSec=28s
+TimeoutStopSec=2s
