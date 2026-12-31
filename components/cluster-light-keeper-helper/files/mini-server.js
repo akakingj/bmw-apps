@@ -8,7 +8,7 @@ const OAP = '/var/opt/public/oap';
 const SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
 const LOCK = '/var/opt/mgu-deploy/lock';
 const GONG_MODE_CLIENTS = ['0.2.3', '0.3.0', '0.4.0', '0.4.1', '0.5.0', '0.6.0', '0.6.1', '0.6.2', '0.6.3', '0.6.4', '0.6.5', '0.6.6', '0.6.7', '0.6.8', '0.6.9', '0.6.10', '0.6.11', '0.6.12'];
-const BMW_ONLY = ['0.6.13', '0.6.14', '0.6.15', '0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'];
+const BMW_ONLY = ['0.6.13', '0.6.14', '0.6.15', '0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'];
 const SUPPORTED_CLIENTS = ['0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.2.0', '0.2.1', '0.2.2'].concat(GONG_MODE_CLIENTS, BMW_ONLY);
 
 function readJSON(file) {
@@ -50,8 +50,7 @@ function reply(s) {
 }
 
 async function play(line, closed) {
-    let started = false, accepted = false, answered = false;
-    function answer(s) { if (!answered) { answered = true; reply(s); } }
+    let started = false, accepted = false, rejected = false, confirmed = false;
     try {
         if (process.getuid() !== 0 || !/^\d{13}$/.test(line) || fs.existsSync(LOCK))
             throw new Error('Request unavailable');
@@ -85,32 +84,43 @@ async function play(line, closed) {
         const result = await audio.preview({signals:sig,log},expired,undefined,undefined,{
             automatic:true, level, assetSha,
             beforeRequest() {
-                if (expired() || !reply('TRY')) throw new Error('Caller disconnected');
+                if (started || expired() || !reply('TRY')) throw new Error('Request unavailable');
                 started = true;
             },
-            accepted(route) { accepted = true; answer('OK'); console.error('POC request accepted: ' + (route || 'overlay')); },
-            rejected() { if (started && !expired()) answer('NO'); }
+            accepted() { accepted = started; },
+            rejected() { rejected = true; }
         });
-        if (!started) answer('NO');
-        // A claimed request may already be audible. Preserve that claim
-        // without reporting a positive playback confirmation.
-        else if (!answered) answer('HOLD');
-        if (!accepted) console.error('POC: '+String(result).slice(0,200));
+        // Legacy BMW previews could call accepted() before PLAYING. Their
+        // final result distinguishes actual confirmation from an RPC reply.
+        confirmed = accepted && !rejected && !expired() &&
+            (level !== 'bmw' || result === 'BMW reported POC playback.');
+        if (!confirmed) console.error('POC: '+String(result).slice(0,200));
     } catch (e) {
-        if (!started) answer('NO');
         console.error('POC: '+e.message);
+    } finally {
+        // An already-loaded .21 client invokes its SAMPLE_GONG fallback on
+        // NO (even after TRY), or on an unclaimed close. Claim refusals too;
+        // SKIP is terminal for current clients and ignored by old clients.
+        if (!started) reply('TRY');
+        reply(confirmed ? 'OK' : 'SKIP');
     }
 }
 
 let input = '', reading = true, closed = false;
-const timer = setTimeout(() => { if (reading) { reply('NO'); process.exit(0); } }, 1200);
+function skip() {
+    reading = false;
+    reply('TRY');
+    reply('SKIP');
+    process.exit(0);
+}
+const timer = setTimeout(() => { if (reading) skip(); }, 1200);
 process.stdin.setEncoding('ascii');
 process.stdin.on('end',() => { closed = true; });
 process.stdin.on('error',() => { closed = true; });
 process.stdin.on('data',chunk => {
     if (!reading) return;
     input += chunk;
-    if (input.length > 14) { reading = false; reply('NO'); process.exit(0); }
+    if (input.length > 14) return skip();
     if (!input.endsWith('\n')) return;
     reading = false;
     clearTimeout(timer);

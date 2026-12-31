@@ -124,10 +124,23 @@ function statusPage(cv, s, test, testing, message) {
     }
     UI.rule(cv,984,402,585);
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
-    const hint = s.alertsOff ? 'In Cluster Functions, enable Green light alert on the HUD or cluster.' :
-        s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic gong unavailable. You can still test the gong.' :
-        'BMW gong ready. Restart Cluster Functions after an update.';
-    UI.lines(cv, message || hint,996,448,27,565,message ? T.text : s.alertsOff ? '#eeb66d' : gong[1]);
+    const result = s.greenEvent && s.greenEvent.result;
+    let hint = gong[0], colour = gong[1];
+    if (s.alertsOff) {
+        hint = 'In Cluster Functions, enable Green light alert on the HUD or cluster.';
+        colour = T.amber;
+    } else if (s.gong === 'ready') {
+        if (!s.mini) hint = 'Automatic gong unavailable. You can still test the gong.';
+        else if (result === 'loaded') hint = 'BMW POC loaded in Cluster Functions.';
+        else if (result === 'requested') hint = 'Last green light: BMW POC requested.';
+        else if (result === 'blocked') hint = 'Last alert skipped: speed or alert changed.';
+        else if (result === 'unavailable') hint = 'Last alert: BMW gong unavailable.';
+        else if (result === 'unconfirmed') hint = 'Last alert: no reply from BMW gong.';
+        else hint = 'POC saved. Restart Cluster Functions when parked.';
+        if (result !== 'loaded' && result !== 'requested') colour = T.amber;
+    }
+    UI.lines(cv, message || hint,996,448,27,565,message ? T.text : colour);
+
 }
 
 const TIPS = [

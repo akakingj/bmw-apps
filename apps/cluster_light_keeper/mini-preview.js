@@ -3,9 +3,11 @@
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
 const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
 let handle = Date.now() & 255;
+// The SDK exposes some byte fields as decimal strings or enum wrappers.
+// In particular, never turn a missing handle or an empty string into handle 0.
 function unwrap(v) {
-    const raw = v && typeof v === 'object' ? (v.value === undefined ? v._value : v.value) : v;
-    return typeof raw === 'string' && /^\d{1,3}$/.test(raw) ? Number(raw) : raw;
+    if (v && typeof v === 'object') v = v.value === undefined ? v._value : v.value;
+    return typeof v === 'string' && /^\d{1,3}$/.test(v) ? Number(v) : v;
 }
 const T = 1150;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -14,9 +16,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function bmwPoc(ctx, safe, sleep, options) {
     const sig = ctx.signals;
     handle = (handle + 1) & 255;
-    const params = {location:0, identifier:208, handle,
-        duration:'SINGLE', type:'POC', distance:0, angle:0};
-    let playing = false, failed = false, interrupted = false, unavailable = false, sent = false;
+    const params = require('./poc-request')(handle);
+    let playing = false, declined = false, unavailable = false, sent = false;
     const sub = await sig.watch(GONG, '1', {
         reportGongAvailability(v) {
             if (!v || !['POC', 12].includes(unwrap(v.gongType))) return;
@@ -27,34 +28,21 @@ async function bmwPoc(ctx, safe, sleep, options) {
                 unwrap(v.gongHandle) !== params.handle) return;
             const state = unwrap(v.gongStatus);
             if (state === 'PLAYING' || state === 2) playing = true;
-            if (state === 'ERROR' || state === 0) failed = true;
-            if (state === 'INTERRUPTED' || state === 3) interrupted = true;
+            if (['ERROR', 'INTERRUPTED', 0, 3].includes(state)) declined = true;
         }
     }, ctx.log);
     try {
-        const ready = () => sub.proxy && (typeof sub.proxy.isAvailable === 'function'
-            ? sub.proxy.isAvailable() : sub.available === true);
-        const attempts = options.automatic ? 10 : 20;
-        for (let i=0; i<attempts && !ready() && safe(); ++i) await sleep(70);
+        const ready = () => sub.proxy && sub.proxy.isAvailable();
+        for (let i=0; i<10 && !ready() && safe(); ++i) await sleep(70);
         if (!safe()) return 'Test cancelled.';
         if (unavailable || !ready()) return 'BMW gong unavailable.';
         if (options.beforeRequest) options.beforeRequest();
-        const requestedAt = Date.now();
         sent = true;
         await sig.call(sub.proxy, 'requestGong', params, T);
-        // A method reply is not a playback event. Keep the listener alive
-        // until BMW reports the outcome, within the client's 1450 ms claim.
-        for (let i=0; i<8 && !playing && !failed && !interrupted && safe(); ++i) {
-            if (options.automatic && Date.now() - requestedAt >= 1280) break;
-            await sleep(80);
-        }
-        if (interrupted) return 'BMW interrupted the gong.';
-        if (failed && !playing) {
-            // Only a matching, explicit refusal before playback can release
-            // this claim for the original Cluster Functions gong.
-            if (options.automatic && options.rejected && safe()) options.rejected();
-            return 'BMW declined the gong.';
-        }
+        // requestGong returning only acknowledges the RPC. The matching
+        // PLAYING broadcast can arrive before or after that reply.
+        for (let i=0; i<8 && safe() && !playing && !declined; ++i) await sleep(80);
+        if (declined) return 'BMW interrupted or declined the gong.';
         if (!playing) return 'BMW POC requested. Playback not confirmed.';
         if (options.accepted) options.accepted('BMW gong');
         return 'BMW reported POC playback.';

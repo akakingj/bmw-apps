@@ -18,15 +18,10 @@ const SPEC = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8
 };
 const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
 const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
-const SAMPLE_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
-const NEW_GONG = SAMPLE_GONG.replace("'SAMPLE_GONG'", "'POC'");
-const INPUT = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : OLD_GONG + "\n" +
+// These synthetic builds are intentionally not pinned. Real supported
+// versions, migrations and races are exercised by keeper_cluster_patch.
+const SOURCE = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : OLD_GONG + "\n" +
     "function call() { return Promise.resolve(this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL), 2500)); }\n";
-// Exercise the legacy repair with the old declaration, and the untouched
-// current declaration in the already-repaired and automatic playback paths.
-const SOURCE = INPUT.replace(SAMPLE_GONG,OLD_GONG);
-const FIXED_SOURCE = SOURCE.replace(OLD_GONG,NEW_GONG);
-if(INPUT.includes(SAMPLE_GONG))assert.strictEqual(FIXED_SOURCE,INPUT.replace(SAMPLE_GONG,NEW_GONG));
 const INTERFACE = {methods:{requestGong:{schema:{e:[
     {n:'duration',t:'Enum',e:{SINGLE:0}},
     {n:'type',t:'Enum',e:{SAMPLE_GONG:16,POC:12}},
@@ -114,11 +109,10 @@ try {
     const originalGong=installGong(originalUid,SOURCE,INTERFACE);
     put(prefs, {greenLightCodes:'a',greenLightLearned:LEARNED});
     const first=expect('waiting_confirmation');
-    assert.strictEqual(first.gong, 'ready');
-    assert.strictEqual(first.gongPatched,true);
-    assert.strictEqual(fs.readFileSync(originalGong,'utf8'),FIXED_SOURCE);
-    assert.strictEqual(get(p.gongBackup).original,SOURCE);
-    assert.strictEqual(get(p.gongBackup).version,'0.9.125');
+    assert.strictEqual(first.gong, 'unsupported');
+    assert.strictEqual(first.gongPatched,undefined);
+    assert.strictEqual(fs.readFileSync(originalGong,'utf8'),SOURCE);
+    assert(!fs.existsSync(p.gongBackup));
     assert.strictEqual(fs.existsSync(p.pin), false);
     assert.strictEqual(get(prefs).greenLightCodes, 'a');
 
@@ -141,11 +135,10 @@ try {
 
     const result = expect('watching', true);
     assert.strictEqual(result.lastRestored,'0.9.145');
-    assert.strictEqual(result.gongPatched,true);
-    assert.strictEqual(get(p.status).gong,'ready');
-    assert.strictEqual(fs.readFileSync(migratedGong,'utf8'),FIXED_SOURCE);
-    assert.strictEqual(get(p.gongBackup).original,SOURCE);
-    assert.strictEqual(get(p.gongBackup).version,'0.9.145');
+    assert.strictEqual(result.gongPatched,undefined);
+    assert.strictEqual(get(p.status).gong,'unsupported');
+    assert.strictEqual(fs.readFileSync(migratedGong,'utf8'),SOURCE);
+    assert(!fs.existsSync(p.gongBackup));
     reset.greenLightCodes = 'b';
     assert.deepStrictEqual(get(migrated), reset);
     assert.deepStrictEqual(get(prefs), confirmed);
@@ -184,70 +177,12 @@ try {
     assert.deepStrictEqual(get(later),{greenLightCodes:'auto'});
     assert.strictEqual(get(p.pin).restored,3);
 
-    // A competing deployment can change the source after the initial read.
+    // Profile and disabled-alert reporting remain independent of audio support.
     const again = install(12342,'0.9.146',SPEC);
-    put(again, confirmed);
-    const race=installGong(12342,SOURCE,INTERFACE);
-    const externalChange=SOURCE+"\n// Source changed concurrently.\n";
-    const raced=keeper.run(p,{replaceGong(paths,target,old,next,stable){
-        fs.writeFileSync(race,externalChange);
-        return keeper.replaceGong(paths,target,old,next,stable);
-    }});
-    assert.strictEqual(raced.gong,'retry');
-    assert.strictEqual(raced.gongPatched,undefined);
-    assert.strictEqual(fs.readFileSync(race,'utf8'),externalChange);
-    assert.strictEqual(expect('watching').gongPatched,true);
-    assert.strictEqual(fs.readFileSync(race,'utf8'),FIXED_SOURCE+"\n// Source changed concurrently.\n");
-    assert.strictEqual(expect('watching').gongPatched,undefined);
-
-    // Unknown request or schema cannot stop colour protection, or be rewritten.
-    const unknown=SOURCE.replace('identifier: 208','identifier: 209');
-    installGong(12342,unknown,INTERFACE);
-    put(again,{greenLightCodes:'a',mapZoom:12});
-    assert.strictEqual(expect('watching',true).gong,'unsupported');
-    assert.deepStrictEqual(get(again),{greenLightCodes:'b',mapZoom:12});
-    assert.strictEqual(fs.readFileSync(race,'utf8'),unknown);
-    installGong(12342,SOURCE,{methods:{requestGong:{schema:{e:[]}}}});
-    assert.strictEqual(expect('watching').gong,'unsupported');
-    assert.strictEqual(fs.readFileSync(race,'utf8'),SOURCE);
-
-    // A changed or absent POC enum is not a verified target.
-    const noPoc = JSON.parse(JSON.stringify(INTERFACE));
-    delete noPoc.methods.requestGong.schema.e[1].e.POC;
-    installGong(12342, SOURCE, noPoc);
-    assert.strictEqual(expect('watching').gong,'unsupported');
-    assert.strictEqual(fs.readFileSync(race,'utf8'),SOURCE);
-
-    // Upstream's named SAMPLE_GONG must also become POC before socket startup.
-    installGong(12342, SOURCE.replace(OLD_GONG,SAMPLE_GONG), INTERFACE);
-    assert.strictEqual(expect('watching').gongPatched,true);
-    assert.strictEqual(fs.readFileSync(race,'utf8'),FIXED_SOURCE);
     put(again, Object.assign({},confirmed,{greenLightCluster:false}));
     assert.strictEqual(expect('watching').alertsOff,true);
     put(again, confirmed);
     assert.strictEqual(expect('watching').alertsOff,false);
-
-    // Already repaired: don't rewrite or take a new backup.
-    const backupBefore=fs.readFileSync(p.gongBackup,'utf8');
-    installGong(12342,FIXED_SOURCE,INTERFACE);
-    const native=expect('watching');
-    assert.strictEqual(native.gong,'ready');
-    assert.strictEqual(native.gongPatched,undefined);
-    assert.strictEqual(fs.readFileSync(race,'utf8'),FIXED_SOURCE);
-    assert.strictEqual(fs.readFileSync(p.gongBackup,'utf8'),backupBefore);
-
-    // Install over the previous Keeper fix, and reapply after a Store update.
-    const opts = {authorizeMini:uid=>uid===12342};
-    assert.strictEqual(keeper.run(p,opts).mini,true);
-    const withMini = fs.readFileSync(race,'utf8');
-    assert.ok(withMini.includes('mini-client.js') && withMini.includes('clip.play(fallback)'));
-    assert.ok(withMini.includes(NEW_GONG), 'The fallback must use POC too');
-    assert.strictEqual(keeper.run(p,opts).gongPatched,undefined);
-    assert.strictEqual(keeper.run(p,{authorizeMini:()=>false}).mini,false);
-    assert.strictEqual(fs.readFileSync(race,'utf8'),withMini);
-    installGong(12342,SOURCE,INTERFACE);
-    assert.strictEqual(keeper.run(p,opts).mini,true);
-    assert.strictEqual(fs.readFileSync(race,'utf8'),withMini);
     console.log(checks + ' keeper checks passed (Node ' + process.version + ')');
 } finally {
     fs.fchownSync = originalChown;

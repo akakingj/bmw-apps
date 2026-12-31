@@ -13,27 +13,6 @@ const TOOL = 'mgu-cluster-light-keeper';
 const JSON_LIMIT = 128 * 1024;
 const SOURCE_LIMIT = 48 * 1024;
 const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
-const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
-const TEXT_GONG = OLD_GONG.replace('duration: 0', "duration: '0'");
-const SAMPLE_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
-const POC_GONG = SAMPLE_GONG.replace("'SAMPLE_GONG'", "'POC'");
-const GONG_CALL = "this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL),";
-const STOCK_CALL = 'Promise.resolve(' + GONG_CALL + ' 2500))';
-const MINI_CALL = 'Promise.resolve((() => { const fallback = () => ' + GONG_CALL +
-    " 2500); let clip; try { clip = require('/var/opt/mgu-cluster-light-keeper/current/mini-client.js'); } " +
-    'catch (_) { return fallback(); } return clip.play(fallback); })())';
-// On the verified 0.17.2/0.18.0 implementation, stop() clears this.timer
-// but keeps the camera subscriptions. Ignore late cues and a delayed fallback
-// belonging to a stopped alert session. Older hosts keep their own lifecycle.
-const TIMER_GREEN = 'f3b523f5410a41956901f7cee0abcf9616733f3268aa79a22300114c616ad24d';
-const TIMER_CALL = MINI_CALL.replace('const fallback = () => ',
-    'const session = this.timer; if (!session) return; const fallback = () => this.timer === session && ');
-// Cluster Functions opens its own gong proxy only once at startup. The
-// independent POC helper creates a fresh one, so only the fallback needs it.
-const STOCK_GUARD = 'if (!this.gong || !this.signals.call) return;';
-const ACTIVE_GUARD = 'if (!this.timer) return;';
-const ACTIVE_CALL = TIMER_CALL.replace('this.timer === session && ',
-    'this.timer === session && this.gong && this.signals.call && this._slow() && ');
 const MINI_SOCKET = '/run/mgu-cluster-light-keeper-mini/clip.sock';
 
 const DNS_SOCKET = '/run/mgu-cluster-light-keeper-dns/fix.sock';
@@ -253,61 +232,58 @@ function gongSchemaSupported(spec) {
     const fields = method && method.schema && method.schema.e;
     return Array.isArray(fields) &&
         fields.some(f => f && f.n==='duration' && f.t==='Enum' && f.e && f.e.SINGLE===0) &&
-        fields.some(f => f && f.n==='type' && f.t==='Enum' && f.e && f.e.SAMPLE_GONG===16 && f.e.POC===12);
+        fields.some(f => f && f.n==='type' && f.t==='Enum' && f.e && f.e.POC===12);
 }
 function replaceGong(p,t,current,next,stable) {
     return replaceFile(p,t.uid,t.gongSource,current,Buffer.from(next,'utf8'),
         stable,()=>fileSnapshot(t.gongSource,SOURCE_LIMIT,true));
 }
-function maintainGong(p,t,stable,apply,mini) {
+// Runtime receipts are untrusted, informational and scoped to one verified
+// replacement. They never authorise an action or a privileged file name.
+function gongReceipt(t, token) {
     try {
+        const f=fileSnapshot(path.join(path.dirname(t.settings),'the7-green.json'),512,true);
+        if (!f || (process.platform !== 'win32' && f.st.uid !== t.uid)) return;
+        const {token:id,at,result}=JSON.parse(f.raw.toString('utf8'));
+        const age=Date.now()/1000-at;
+        if (id===token && Number.isSafeInteger(at) && age>=0 && age<=require('os').uptime()+1 &&
+            ['loaded','requested','blocked','unavailable','unconfirmed'].includes(result)) return {at,result};
+    } catch (_) { /* no evidence of a reload yet */ }
+}
+function maintainGong(p,t,stable,apply) {
+    const unsupported = {phase:'unsupported'}, retry = {phase:'retry'};
+    try {
+        if (!t.compatible) return unsupported;
         const current = fileSnapshot(t.gongSource,SOURCE_LIMIT,true);
         const schema = json(t.gongSchema,true);
-        if (!current || !schema || !gongSchemaSupported(schema.value)) return { phase:'unsupported' };
+        if (!current || !schema || !gongSchemaSupported(schema.value)) return unsupported;
         if (process.platform!=='win32' && ((current.st.mode&0o7002) ||
-            [0,12201,t.uid].indexOf(current.st.uid)<0)) return { phase:'unsupported' };
-
-        const text=current.raw.toString('utf8');
-        if (!current.raw.equals(Buffer.from(text,'utf8')) || text.split(GONG_CALL).length!==2)
-            return { phase:'unsupported' };
-        const definitions=text.split(/\r?\n/).filter(line=>/^(?:const|let|var)\s+GONG_CALL\b/.test(line));
-        if (definitions.length!==1) return { phase:'unsupported' };
-        const def=definitions[0];
-        if (![OLD_GONG,TEXT_GONG,SAMPLE_GONG,POC_GONG].includes(def) || text.split(def).length!==2)
-            return { phase:'unsupported' };
-        // Match the exact upstream file even after the 0.8.18–21 timer
-        // wrapper has been installed. Never use the sample as a fallback.
-        const normalized=text.replace(def,SAMPLE_GONG);
-        const stock=normalized.includes(ACTIVE_CALL)
-            ? normalized.replace(ACTIVE_CALL,STOCK_CALL).replace(ACTIVE_GUARD,STOCK_GUARD)
-            : normalized.replace(TIMER_CALL,STOCK_CALL).replace(MINI_CALL,STOCK_CALL);
-        const known=crypto.createHash('sha256').update(stock).digest('hex')===TIMER_GREEN;
-        let next=normalized;
-        if (mini && known) {
-            next=stock.replace(STOCK_GUARD,ACTIVE_GUARD).replace(STOCK_CALL,ACTIVE_CALL);
-        } else if (mini && normalized.split(STOCK_CALL).length===2) {
-            next=normalized.replace(STOCK_CALL,MINI_CALL);
+            [0,12201,t.uid].indexOf(current.st.uid)<0)) return unsupported;
+        const text = current.raw.toString('utf8');
+        if (!current.raw.equals(Buffer.from(text,'utf8'))) return unsupported;
+        const patch = require('./green-patch').build(t.version,text,crypto.randomBytes(12).toString('hex'));
+        if (!patch) return unsupported;
+        const stableTarget = () => stable() && same(schema,json(t.gongSchema,true));
+        const read = () => fileSnapshot(t.gongSource,SOURCE_LIMIT,true);
+        const changed = patch.next !== text;
+        if (changed) {
+            new vm.Script(patch.next,{filename:'green_light.js'}); // parse only
+            if (!stableTarget() || !same(current,read())) return retry;
+            const backup={schema:1,app:APP,version:t.version,uid:t.uid,original:patch.original};
+            if (Buffer.byteLength(JSON.stringify(backup)+'\n')>JSON_LIMIT) return unsupported;
+            record(p,p.gongBackup,backup,0o600);
+            if (!apply(p,t,current,patch.next,stableTarget)) return retry;
         }
-        // Keep the correct cue when the socket is still starting, the helper
-        // cannot submit the request, or Cluster Functions runs standalone.
-        next=next.replace(SAMPLE_GONG,POC_GONG);
-        const original=known && (normalized!==stock || def===POC_GONG) ? stock : text;
-        const automatic=!!mini && [MINI_CALL,TIMER_CALL,ACTIVE_CALL].some(call=>next.split(call).length===2);
-        if (next===text) return { phase:'ready',mini:automatic };
-        // Parse only. The timer never runs app code or plays the gong.
-        new vm.Script(next,{filename:'green_light.js'});
-        const canPatch=()=>stable() && same(schema,json(t.gongSchema,true));
-        if (!canPatch() || !same(current,fileSnapshot(t.gongSource,SOURCE_LIMIT,true))) return { phase:'retry' };
-
-        // Keep the most recent original in root-owned storage before editing.
-        const backup={schema:1,app:APP,version:t.version,uid:t.uid,original};
-        if (Buffer.byteLength(JSON.stringify(backup)+'\n')>JSON_LIMIT) return { phase:'unsupported' };
-        record(p,p.gongBackup,backup,0o600);
-        if (!apply(p,t,current,next,canPatch)) return { phase:'retry' };
-        return { phase:'ready', patched:true,mini:automatic };
+        const installed=read();
+        if (!installed || !installed.raw.equals(Buffer.from(patch.next)) || !stableTarget()) return retry;
+        // The Store has no supported app-only restart. Never kill a process,
+        // queue a restart, or claim a disk check is a running module.
+        const heardFrom = gongReceipt(t,patch.token);
+        return {phase:'ready',patched:changed,mini:true,
+            runtime:heardFrom || {result:'pending'}};
     } catch (e) {
         console.error('Cluster Light Keeper: gong check failed: '+(e.code||e.message));
-        return { phase:'error' };
+        return {phase:'error'};
     }
 }
 // Only a real Keeper installation may opt in. Never take a path, identifier,
@@ -325,7 +301,7 @@ function keeperPackage(p) {
 // Only create a new, empty app-owned directory under the protected helper.
 // Never adopt existing paths or open files inside the directory as root.
 function ensurePhoneDirectory(p, pkg) {
-    if (!pkg || !['0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version) || !Number.isInteger(pkg.uid) ||
+    if (!pkg || !['0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version) || !Number.isInteger(pkg.uid) ||
         pkg.uid < 12203 || pkg.uid > 12450 || inspect(p.deployLock)) return false;
     const root = requireReal(p.tool, 'isDirectory');
     if (root.uid !== 0 || (root.mode & 0o022)) return false;
@@ -381,7 +357,7 @@ function stageDpfPreferences(p, pkg) {
     }
     // The helper normally updates first, so prepare the handoff while
     // 0.7.3 is still installed. The app acknowledges it in its own settings.
-    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version)) return retire();
+    if (!pkg || !['0.7.3', '0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version)) return retire();
     const local = displaySettings(p);
     if (local && local.value.dpfPreferences && local.value.dpfPreferences.imported === true) return retire();
     const registry = path.join(path.dirname(p.registry), 'dpf_monitor.json');
@@ -646,7 +622,7 @@ function run(p, ops) {
             catch (_) { console.error('THE 7: phone pairing directory unavailable'); }
             try { stageDpfPreferences(p, pkg); }
             catch (_) { console.error('THE 7: DPF preference import unavailable'); }
-            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version)) {
+            if (pkg && ['0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version)) {
                 try {
                     const history = require('./network-history');
                     const file = path.join(p.tool,'network-history.json');
@@ -655,14 +631,14 @@ function run(p, ops) {
                     if (next) record(p,file,{rows:next},0o644);
                 } catch (_) { console.error('ConnectedDrive history unavailable'); }
             }
-            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version)) {
+            if (pkg && ['0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version)) {
                 try {
                     const file=path.join(p.tool,'app-history.json');
                     const old=json(file,true);
                     const slots=[], now=Math.floor(Date.now()/1000);
                     const next=require('./app-logs').collect(p.oap,old && old.value,now,slots);
                     if (!inspect(p.deployLock)) record(p,file,next,0o440,pkg.uid);
-                    if (['0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version) && !inspect(p.deployLock)) {
+                    if (['0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version) && !inspect(p.deployLock)) {
                         let inventory;
                         try {
                             const sourceFile=path.join(p.tool,'log-sources.json');
@@ -670,7 +646,7 @@ function run(p, ops) {
                             inventory=require('./source-inventory').discover(p.oap,slots,now,saved && saved.value);
                             if (!inspect(p.deployLock)) record(p,sourceFile,inventory,0o440,pkg.uid);
                         } catch (_) { console.error('Log source discovery unavailable'); }
-                        if (['0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version) && !inspect(p.deployLock)) {
+                        if (['0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version) && !inspect(p.deployLock)) {
                             try {
                                 const file=path.join(p.tool,'system-history.json');
                                 const saved=json(file,true);
@@ -681,11 +657,11 @@ function run(p, ops) {
                     }
                 } catch (_) { console.error('Application log collection unavailable'); }
             }
-            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22']); }
+            try { displaySlot(pkg, require('./battery-share').SLOT, ['0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23']); }
             catch (e) { console.error('Battery sharing unavailable: '+e.code); }
-            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22']); }
+            try { displaySlot(pkg, require('./night-share').SLOT, ['0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23']); }
             catch (e) { console.error('Night Panel sharing unavailable: '+e.code); }
-            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
+            authorizeSocket(pkg && ['0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25', '0.6.26','0.7.0','0.7.1','0.7.2','0.7.3','0.8.0','0.8.1','0.8.2','0.8.3','0.8.4','0.8.5','0.8.6','0.8.7','0.8.8','0.8.9','0.8.10','0.8.11','0.8.12','0.8.13','0.8.14','0.8.15','0.8.16','0.8.17','0.8.18','0.8.19','0.8.20','0.8.21','0.8.22','0.8.23'].includes(pkg.version) ? pkg.uid : 0, DNS_SOCKET);
         } catch (_) { /* A missing app must not interrupt the existing checks. */ }
     }
     const ambient=ambientCheck(p);
@@ -703,10 +679,10 @@ function run(p, ops) {
             return !!again&&again.uid===t.uid&&again.version===t.version&&(!forProfile||again.compatible);
         }catch(_){return false;}
     };
-    const mini=stableInstall(false) && (
-        ops&&ops.authorizeMini ? ops.authorizeMini(t.uid) :
-        p.tool==='/var/opt/mgu-cluster-light-keeper' && authorizeSocket(t.uid, MINI_SOCKET));
-    const gong=maintainGong(p,t,()=>stableInstall(false),ops&&ops.replaceGong||replaceGong,mini);
+    const gong=maintainGong(p,t,()=>stableInstall(true),ops&&ops.replaceGong||replaceGong);
+    // Transitional compatibility for a pre-update caller still in memory.
+    if (gong.phase==='ready' && p.tool==='/var/opt/mgu-cluster-light-keeper' && stableInstall(true))
+        authorizeSocket(t.uid, MINI_SOCKET);
     const display=displayCheck(p,t,()=>stableInstall(false));
     if (p.tool === '/var/opt/mgu-cluster-light-keeper') {
         try {
@@ -726,7 +702,7 @@ function run(p, ops) {
     }
     let alertsOff=false;
     const report=(phase,pinned,details)=>{
-        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,alertsOff,display,ambient,clips},details));
+        const s=status(p,phase,t.version,pinned,Object.assign({gong:gong.phase,mini:!!gong.mini,greenEvent:gong.runtime,alertsOff,display,ambient,clips},details));
         return gong.patched?Object.assign({gongPatched:true},s):s;
     };
     if(!t.compatible)return report('unsupported',pin);
@@ -735,7 +711,7 @@ function run(p, ops) {
     if(settings&&process.platform!=='win32'&&settings.st.uid!==t.uid&&settings.st.uid!==12201)
         return report('settings_unreadable',pin);
     const v=settings?settings.value:{};
-    alertsOff=v.greenLightCluster===false && v.greenLightHud===false;
+    alertsOff = v.greenLightHud === false && v.greenLightCluster === false;
     const learned=learn(v.greenLightLearned);
     const stable=()=>stableInstall(true);
     if(!pin){

@@ -252,7 +252,13 @@ function errors() {
     const rows=Array.from({length:160},(_,i)=>({at:clock+i,resolver:'local',upstream:'bmw',cache:'present',written:clock}));
     fs.writeFileSync(path.join(home,'network-history.json'),JSON.stringify({rows}));
     fs.writeFileSync(path.join(home,'app-history.json'),JSON.stringify(next));
+    fs.writeFileSync(path.join(home,'status.json'),JSON.stringify({
+        version:'0.18.3',display:{phase:'ready'},gong:'ready',mini:true,alertsOff:false,
+        greenEvent:{at:clock,result:'requested',token:unsafe,extra:unsafe}
+    }));
     const body=log.payload(home,home).body;
+    assert.deepStrictEqual(JSON.parse(body.split('\n')[1]).greenLight,
+        {version:'0.18.3',disk:'ready',route:'direct-poc',alertsOff:false,result:'requested',at:clock});
     for (const word of banned) assert(!body.includes(word));
     const data=JSON.parse(body.split('\n')[1]);
     assert(data.shortened && body.length<60100);
@@ -322,7 +328,9 @@ async function run(){
         assert.strictEqual(await background('0.8.21',12223),0);
         assert.strictEqual(await background('0.8.22',12222),1);
         assert.strictEqual(await background('0.8.22',12223),0);
-        assert.strictEqual(await background('0.8.23',12222),0);
+        assert.strictEqual(await background('0.8.23',12222),1);
+        assert.strictEqual(await background('0.8.23',12223),0);
+        assert.strictEqual(await background('0.8.24',12222),0);
         startupErrors();
         errors();
         assert.strictEqual(await background('0.7.0',12222),0);

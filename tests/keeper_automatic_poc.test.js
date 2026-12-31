@@ -7,14 +7,15 @@ const { EventEmitter } = require('events');
 const vm = require('vm');
 const manifest = require('../apps/cluster_light_keeper/app.json');
 const source = fs.readFileSync(require.resolve('../components/cluster-light-keeper-helper/files/mini-server'), 'utf8');
+const client = fs.readFileSync(require.resolve('../components/cluster-light-keeper-helper/files/mini-client'), 'utf8');
 
-async function request(version, saved, outcome) {
+async function request(version, saved, outcome='playing') {
     const replies = [], stdin = new EventEmitter();
     stdin.setEncoding = () => {};
     let uid = 0, plays = 0, level;
     const process = { stdin, getuid: () => uid, setuid: n => { uid = n; }, setgroups() {}, setgid() {}, exit() {} };
     const files = {
-        existsSync: () => false, realpathSync: file => file,
+        existsSync: () => outcome === 'installing', realpathSync: file => file,
         lstatSync: file => ({ uid: file.endsWith('/settings.json') ? 12221 : 12220,
             mode: 0o600, isSocket: () => true, isFile: () => true, size: 100 }),
         statSync: () => ({ gid: 5050 }),
@@ -45,15 +46,69 @@ async function request(version, saved, outcome) {
                 }
                 options.beforeRequest();
                 ++plays;
+                if (outcome === 'error') throw Error('RPC timeout');
                 if (outcome === 'declined') options.rejected();
-                else if (outcome !== 'unconfirmed') options.accepted();
+                options.accepted();
+                return outcome === 'unconfirmed' ? 'BMW POC requested. Playback not confirmed.' : 'BMW reported POC playback.';
             }
         }
     };
+    if (outcome === 'native') {
+        let notify;
+        modules['/var/opt/public/oap/oap_12221/source/javascript/mini-preview.js'] =
+            require('../apps/cluster_light_keeper/mini-preview');
+        modules['/var/opt/public/oap/oap_12221/source/javascript/kit/signals.js'] = {
+            hasNative: () => true,
+            async watch(service, instance, events) {
+                if (events.statusCarSpeed2) events.statusCarSpeed2({speedVehicleCentreOfGravity:0});
+                else notify = events.gongStatusChangeAndConfirmation;
+                return {proxy:{isAvailable:()=>true}};
+            },
+            async call(proxy,method,p) {
+                ++plays;
+                assert.strictEqual(method,'requestGong');
+                assert.strictEqual(p.type,'POC');
+                notify({identifier:'208',gongHandle:String(p.handle),gongStatus:{value:'2'}});
+            }
+        };
+    }
     vm.runInNewContext(source, { require: id => modules[id], process, setTimeout, clearTimeout });
     stdin.emit('data', Date.now() + '\n');
     await new Promise(resolve => setImmediate(resolve));
     return { replies, plays, level };
+}
+
+// Exercise the client embedded in old green_light.js calls, without opening
+// a real socket. A lost reply cannot justify playing the old sample.
+async function clientExchange(replies, expected) {
+    let fallback=0, timer, destroyed=false;
+    const socket=new EventEmitter();
+    socket.write = data => assert.match(data,/^\d{13}\n$/);
+    socket.destroy = () => { destroyed=true; };
+    const mod={exports:{}};
+    vm.runInNewContext(client,{
+        module:mod,Date,require(id) {
+            assert.strictEqual(id,'net');
+            return {createConnection() {
+                if (replies[0]==='throw') throw Error('missing helper');
+                return socket;
+            }};
+        },
+        setTimeout(fn) { timer=fn; return fn; }, clearTimeout() { timer=null; }
+    });
+    const playing=mod.exports.play(()=>++fallback);
+    socket.emit('connect');
+    for (const reply of replies) {
+        if (reply==='throw') break;
+        if (reply==='error') socket.emit('error',Error('lost connection'));
+        else if (reply==='timeout') timer();
+        else socket.emit('data',Buffer.from(reply));
+    }
+    socket.emit('close');
+    assert.strictEqual(await playing,expected,replies.join(' '));
+    assert.strictEqual(fallback,0);
+    assert.strictEqual(destroyed,replies[0]!=='throw');
+    assert(!timer);
 }
 
 (async () => {
@@ -68,8 +123,19 @@ async function request(version, saved, outcome) {
     for (const v of ['0.6.13', '0.6.14', '0.6.15', '0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25']) assert.deepStrictEqual(await request(v, 6), accepted('bmw'));
     for (const bad of [undefined, 0, 2, 4, 5, 6, '5', 100, -1, null])
         assert.deepStrictEqual(await request(manifest.version, bad), accepted('bmw'));
-    assert.deepStrictEqual((await request(manifest.version, undefined, 'declined')).replies, ['TRY','NO']);
-    assert.deepStrictEqual((await request(manifest.version, undefined, 'unconfirmed')).replies, ['TRY','HOLD']);
-    assert.deepStrictEqual(await request('99.99.99'), { replies: ['NO'], plays: 0, level: undefined });
+    for (const version of ['0.8.21','0.8.22','0.8.23']) {
+        assert.deepStrictEqual(await request(version,5),accepted('bmw'));
+        for (const outcome of ['unconfirmed','error','declined'])
+            assert.deepStrictEqual(await request(version,6,outcome),{replies:['TRY','SKIP'],plays:1,level:'bmw'});
+    }
+    assert.deepStrictEqual(await request('0.8.23',5,'native'),{replies:['TRY','OK'],plays:1,level:undefined});
+    for (const denied of [await request('99.99.99'),await request('0.8.23',6,'installing')])
+        assert.deepStrictEqual(denied, { replies:['TRY','SKIP'],plays:0,level:undefined });
+    await clientExchange(['T','RY\nO','K\n'],true);
+    await clientExchange(['TRY\nOK\n'],true);
+    for (const replies of [[],['throw'],['error'],['timeout'],['NO\n'],['OK\n'],['TRY\n'],
+        ['TRY\n','timeout'],['TRY\n','error'],['TRY\nNO\n'],['TRY\nSKIP\n'],['TRY\nunknown\n'],
+        ['TRY\nOK\nNO\n'],['TRY\nTRY\nOK\n'],['TRY\n'+'X'.repeat(33)]])
+        await clientExchange(replies,false);
     console.log('Automatic POC: native BMW gong, ignored saved levels, legacy clients and unknown version rejection passed.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

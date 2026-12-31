@@ -148,5 +148,10 @@
     "full_map.js": "1f0ace61dfa98f0ea9f6311ca18eb31c16d8d7f6d85ea1a8c080aad8fc714781",
     "app.js": "4c61c4ef6b78d9efe6cc93d9b93564ace9e8c97102f4be18ce1dc07633afcdb8",
     "hud_overlay.js": "b19a9540f383f37af9859fc43d55c38ab295daf6fa7e82968701bfeda9fe7bb9"
+  },
+  "0.18.4": {
+    "full_map.js": "7fa4faf4e47a23e00a784b73dd9a465c993efc479d429ad4a9edf90ff59cd918",
+    "app.js": "4c61c4ef6b78d9efe6cc93d9b93564ace9e8c97102f4be18ce1dc07633afcdb8",
+    "hud_overlay.js": "5960c52de9e25633794426a8d0dddbd4bdc8107e1665887a0bf986bafe5252c2"
   }
 }

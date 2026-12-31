@@ -14,32 +14,31 @@ function request() {
             socket.destroy();
             resolve(played);
         };
-        let timer = setTimeout(() => done(claimed), 1800);
+        let timer = setTimeout(() => done(false), 1800);
         socket.on('connect', () => socket.write(String(now)+'\n'));
         socket.on('data', chunk => {
             data += chunk.toString('ascii');
-            if (data.length > 32) return done(claimed);
+            if (data.length > 32) return done(false);
             let end;
             while ((end = data.indexOf('\n')) >= 0) {
                 const word = data.slice(0,end);
                 data = data.slice(end+1);
-                if (word === 'OK' || (word === 'HOLD' && claimed)) return done(true);
-                if (word === 'NO') return done(false);
-                if (word === 'TRY' && !claimed) {
-                    claimed = true;
-                    clearTimeout(timer);
-                    // A request sent to the player can succeed even if its reply is lost.
-                    timer = setTimeout(() => done(true), 1450);
-                }
+                if (word === 'OK') return done(claimed && !data);
+                if (word !== 'TRY' || claimed) return done(false);
+                claimed = true;
+                clearTimeout(timer);
+                timer = setTimeout(() => done(false), 1450);
             }
         });
-        socket.on('error', () => done(claimed));
-        socket.on('close', () => done(claimed));
+        socket.on('error', () => done(false));
+        socket.on('close', () => done(false));
     });
 }
 
-function play(fallback) {
-    return request().catch(() => false).then(played => played || fallback());
+// Old Cluster Functions patches supply a SAMPLE_GONG callback. Never call it:
+// failure does not prove that the BMW player did not already sound the cue.
+function play() {
+    return request().catch(() => false);
 }
 
 module.exports = {play};

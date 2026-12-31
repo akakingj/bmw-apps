@@ -106,8 +106,7 @@ function local(file,max) {
     try { return JSON.parse(read(file,max)) || {}; } catch (_) { return {}; }
 }
 // This is the helper's last file check, not proof the running host reloaded.
-function displayCheck(root) {
-    const snapshot=local(path.join(root,'status.json'),4096);
+function displayCheck(snapshot) {
     const d=snapshot.display;
     if (!d || typeof snapshot.version!=='string' || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(snapshot.version)) return null;
     const check={version:snapshot.version, phase:choice(d.phase,['off','ready','unsupported','error','retry'])};
@@ -201,12 +200,23 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const apps=snapshot.apps, events=snapshot.events.slice();
     const zero=zeroCheck(local(path.join(dir,ZERO),1024));
     if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.22',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.23',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
-    const display=displayCheck(root);
+    const keeper=local(path.join(root,'status.json'),4096);
+    const display=displayCheck(keeper);
     if (display) data.clusterDisplay=display;
+    if (keeper.gong && display && keeper.version===display.version) {
+        const sample=keeper.greenEvent || {};
+        data.greenLight={version:display.version, disk:choice(keeper.gong,['ready','retry','unsupported','error']),
+            alertsOff:keeper.alertsOff===true};
+        if (keeper.gong==='ready' && keeper.mini===true && sample.result) {
+            data.greenLight.route='direct-poc';
+            data.greenLight.result=choice(sample.result,['pending','loaded','requested','blocked','unavailable','unconfirmed']);
+            if (time(sample.at)) data.greenLight.at=sample.at;
+        }
+    }
     if (zero) data.rotationZero=zero;
     const inventory=sources(root,apps);
     if (inventory) data.sources=inventory;

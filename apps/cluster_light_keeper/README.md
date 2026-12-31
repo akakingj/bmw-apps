@@ -1,8 +1,8 @@
 # THE 7
 
-**0.8.22** makes the automatic green-light alert use the same BMW POC tone as **Test gong**, including when Cluster Functions handles playback directly. Offline tests covered Cluster Functions 0.18.1, 0.18.2 and 0.18.3. In-car playback still needs confirmation.
+**0.8.23** sends the automatic green-light alert directly from Cluster Functions using the same single BMW POC request as **Test gong**. The sample gong is never used as a fallback. Camera and foresight events were replayed offline through Cluster Functions 0.18.4. Cabin sound still needs confirmation.
 
-While parked, update **THE 7 background check** first, then **THE 7**. Leave Cluster display enabled if already on. Open **Driving → Green light gong**, wait for **BMW gong ready**, then restart **Cluster Functions** so it loads the new cue.
+While parked, update **THE 7 background check** first, then **THE 7**. In **Driving → Green light gong**, **POC saved** means the patch was verified on disk. Allow Cluster Functions to start again normally. **BMW POC loaded** or a last-alert result confirms the new handler ran. Allow up to a minute for the status to refresh.
 
 ![THE 7 home screen](../../docs/seven-080/home.png)
 
@@ -116,7 +116,7 @@ Open **Diagnostic reports**. The page shows how many slots have readable log fil
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.22. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.8.23. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -188,19 +188,19 @@ On first use the helper saves profile B only if Cluster Functions already has it
 
 The same check replaces the known numeric or named sample gong with POC when the head unit confirms the expected audio interface. It also recognises the previous automatic alert code after an upgrade. It keeps a backup of the latest original source in the background tool's data directory and changes only the gong request. This check is independent of whether the camera profile has been saved. Builds with a different request or audio interface are left alone.
 
-A ready gong means the fix is on disk. It takes effect the next time Cluster Functions starts. The background helper does not restart Cluster Functions or verify that the car's speakers played the gong. If settings were restored while the app was running, the next app start will load them too. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
+The background check verifies the replacement bytes and checks for a matching startup receipt from Cluster Functions. An update that restores the original file gets a new receipt ID. Old receipts cannot acknowledge a new patch. No app-only restart is supported by the verified Store interface, so the helper waits for a normal app start and never forces an exit. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
 
 ## BMW gong
 
 **Green light gong → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. THE 7 ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
 
-Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require a fresh low-speed reading. If the helper cannot submit a cue, the patched Cluster Functions request uses the same POC tone. A missing confirmation or a priority interruption does not trigger a second request. If both green-light displays are off, enable the alert for the cluster or HUD inside Cluster Functions.
+Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require an active GO alert and a fresh low-speed reading. There is no second request on interruption, rejection or timeout. Private reports distinguish a pending load, a loaded handler, a blocked or unavailable cue, an unconfirmed call and a POC request. A request does not prove that the gong was audible. If both green-light displays are off, enable the alert for the cluster or HUD inside Cluster Functions.
 
 Update the app and background check together. Restart iDrive and allow about 40 seconds for the check. When ready, reopen Cluster Functions if it loaded the previous code.
 
 ## Optional cluster display
 
-Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7, 0.11.0, 0.12.0, 0.12.1, 0.13.0–0.13.2, 0.14.0–0.14.1, 0.15.0–0.15.6 0.16.0, 0.17.0, 0.17.2 and 0.18.0–0.18.3. Stable releases after 0.11.0 can reuse any one of these exact file sets. Existing settings are retained. The camera and POC checks are independent.
+Keep the existing Cluster Functions, map and renderer installed. The display option starts off. The background check verifies app.js, full_map.js and hud_overlay.js together. Tested builds include TheoneLT83 Cluster Functions 0.9.162, 0.9.163, 0.9.166, 0.9.167, 0.10.3, 0.10.4, 0.10.5, 0.10.6, 0.10.7, 0.11.0, 0.12.0, 0.12.1, 0.13.0–0.13.2, 0.14.0–0.14.1, 0.15.0–0.15.6 0.16.0, 0.17.0, 0.17.2 and 0.18.0–0.18.4. Stable releases after 0.11.0 can reuse any one of these exact file sets. Existing settings are retained. The camera and POC checks are independent.
 
 With Cluster display enabled, a newer stable 0.x install with changed files shows **Verifying release**. Leave iDrive online for about five minutes. The existing background service fetches the exact installed public tag from TheoneLT83/Cluster-apps and checks the package digest and all three local files. It does not search for updates, use the private reports token or upload files. Only the fingerprints are cached. No network is needed for a known set or after successful verification. If verification fails, reconnect, switch Cluster display off, wait for **Off**, then switch it on again.
 
@@ -220,7 +220,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.22**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.8.23**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

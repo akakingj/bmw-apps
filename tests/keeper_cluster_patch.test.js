@@ -94,63 +94,74 @@ function run(release) {
     const install = (files) => names.forEach((name, i) => put(target(name), files[i]));
     const expectFiles = (files) => names.forEach((name, i) =>
         assert(read(target(name)).equals(files[i]), name + ' differs'));
-    const ops = { authorizeMini: (uid) => uid === 12322 };
-    const check = () => keeper.run(p, ops);
+    const check = () => keeper.run(p);
     const green = { greenLightCodes: 'b', greenLightLearned: { green: 2, red: [0] }, mapZoom: 14 };
-    let patchedGong;
+    function checkGongUpdate() {
+        const file=target('green_light.js'), iface=path.join(home, 'someipInterfaces', 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json');
+        const schema=get(iface);
+        const assertRefused=()=>{
+            assert.strictEqual(check().gong,'unsupported');
+            assert(read(file).equals(gong));
+        };
+        const noPoc=get(iface);
+        delete noPoc.methods.requestGong.schema.e[1].e.POC;
+        put(iface,noPoc);
+        assertRefused();
+        put(iface,schema);
+        put(clusterPkg, Object.assign({},pkg,{version:'999.0.0'}));
+        assertRefused();
+        put(clusterPkg,pkg);
+        const altered=Buffer.concat([gong,Buffer.from('\n// modified\n')]);
+        const raced=keeper.run(p,{replaceGong(paths,t,old,next,stable) {
+            put(file,altered);
+            return keeper.replaceGong(paths,t,old,next,stable);
+        }});
+        assert.strictEqual(raced.gong,'retry');
+        assert.strictEqual(raced.greenEvent,undefined);
+        assert.strictEqual(check().gong,'unsupported');
+        assert(read(file).equals(altered));
+        put(file,gong);
+        // Even a writer returning success must be followed by verified bytes.
+        const unwritten=keeper.run(p,{replaceGong:()=>true});
+        assert.strictEqual(unwritten.gong,'retry');
+        assert(!unwritten.gongPatched && !unwritten.greenEvent);
+        const waiting=check();
+        assert(waiting.gongPatched && waiting.greenEvent.result==='pending');
+        const first=read(file);
+        assert(!first.includes('SAMPLE_GONG') && !first.includes('mini-client') && first.includes("type:'POC'"));
+        assert.strictEqual(get(p.gongBackup).original, gong.toString());
+        assert.strictEqual(check().gongPatched,undefined);
+        assert(read(file).equals(first));
+        const marker=path.join(home,'data','the7-green.json');
+        assert(!fs.existsSync(marker));
+        // Emulate the next launch using the file that the check actually wrote.
+        require(file);
+        assert.strictEqual(check().greenEvent.result,'loaded');
+        const saved=get(marker);
+        put(marker,Object.assign({},saved,{result:'requested'}));
+        assert.strictEqual(check().greenEvent.result,'requested');
+        put(marker,Object.assign({},saved,{result:'untrusted'}));
+        assert.strictEqual(check().greenEvent.result,'pending');
+        put(marker,saved);
+        put(file,gong);
+        assert.strictEqual(check().greenEvent.result,'pending','old process cannot acknowledge reinstall');
+        assert(!read(file).equals(first));
+    }
     function expect(phase, files) {
         const s = check();
         assert.strictEqual(s.phase, 'watching');
         assert.strictEqual(s.display.phase, phase);
         assert.deepStrictEqual(get(p.status).display, s.display);
-        assert.strictEqual(s.gong, 'ready');
-        assert.strictEqual(s.mini, true);
+        if (s.version===pkg.version) {
+            assert.strictEqual(s.gong, 'ready');
+            assert.strictEqual(s.mini, true);
+            assert(read(target('green_light.js')).includes('automaticPoc(this, THE7_GREEN)'));
+        } else if (s.version.startsWith('999.')) {
+            assert.strictEqual(s.gong, 'unsupported');
+            assert(!s.greenEvent && !s.gongPatched);
+        }
         assert.strictEqual(get(p.pin).profile, 'b');
         assert.deepStrictEqual(get(clusterData), green);
-        const current = read(target('green_light.js'));
-        if (!patchedGong) {
-            assert(!current.equals(gong));
-            assert(current.includes('mini-client.js') && current.includes("type: 'POC'") && !current.includes("type: 'SAMPLE_GONG'"));
-            assert.strictEqual(get(p.gongBackup).original, gong.toString());
-            patchedGong = current;
-            if (['0.18.0','0.18.1','0.18.2','0.18.3'].includes(pkg.version)) {
-                const code=current.toString().match(/    _playGong\(\) \{[\s\S]*?\n    \}/)[0];
-                let plays=0,native=0,pending;
-                const declaration=current.toString().match(/^const GONG_CALL = .+;$/m)[0];
-                const host=new Function('require',declaration+'return {'+code+'};')(
-                    ()=>({play:fn=>{plays++;pending=fn;}}));
-                host._slow=()=>true;
-                host.gongHandle=80;
-                host.gong={};host.signals={call:(proxy,method,params)=>{
-                    assert.strictEqual(method,'requestGong');
-                    assert.strictEqual(params.type,'POC');
-                    assert.strictEqual(params.duration,'SINGLE');
-                    native++;
-                }};
-                host.timer=null;
-                host._playGong();
-                assert.strictEqual(plays,0);
-                host.timer={};
-                host._playGong();
-                assert.strictEqual(plays,1);
-                host.timer={}; // stopped and restarted during socket wait
-                pending();
-                assert.strictEqual(native,0);
-                host._playGong();
-                pending();
-                assert.strictEqual(native,1);
-                host._slow=()=>false;
-                host._playGong();
-                pending();
-                assert.strictEqual(native,1,'no late fallback after moving');
-                host.gong=null;
-                host._slow=()=>true;
-                host._playGong();
-                assert.strictEqual(plays,4,'missing startup proxy must not suppress the helper');
-                pending();
-                assert.strictEqual(native,1);
-            }
-        } else assert(current.equals(patchedGong));
         expectFiles(files);
         return s;
     }
@@ -178,18 +189,8 @@ function run(release) {
                 { n: 'type', t: 'Enum', e: { SAMPLE_GONG: 16, POC: 12 } }
             ] } } } });
         install(stock);
-        // No companion settings -> original profile and gong maintenance only.
-        expect('off', stock);
-        // Replay an update over the 0.8.18–21 wrapper with the wrong fallback.
-        if (patchedGong.includes('this.timer === session')) {
-            const previous=patchedGong.toString().replace("type: 'POC'", "type: 'SAMPLE_GONG'")
-                .replace('if (!this.timer) return;', 'if (!this.gong || !this.signals.call) return;')
-                .replace('this.timer === session && this.gong && this.signals.call && this._slow() && ', 'this.timer === session && ');
-            put(target('green_light.js'), Buffer.from(previous));
-            assert.strictEqual(expect('off', stock).gongPatched,true);
-            assert.strictEqual(get(p.gongBackup).original, gong.toString());
-            assert.strictEqual(expect('off', stock).gongPatched,undefined);
-        }
+        checkGongUpdate();
+        expect('off',stock);
         put(path.join(path.dirname(p.registry), 'cluster_light_keeper.json'), { userId: 12323 });
         put(path.join(app, 'source', 'package.json'), { name: 'cluster_light_keeper' });
         choose({ enabled: 'true' });
@@ -401,7 +402,7 @@ function run(release) {
             const prior = Object.assign({},pins), proof = pins[pkg.version];
             const receipt = path.join(p.tool,'cluster-release.json');
             const companion = path.join(app,'source','package.json');
-            put(companion,{name:'cluster_light_keeper',version:'0.8.22'});
+            put(companion,{name:'cluster_light_keeper',version:'0.8.23'});
             const pkg7 = keeper.keeperPackage(p);
             let calls = 0;
             const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{
