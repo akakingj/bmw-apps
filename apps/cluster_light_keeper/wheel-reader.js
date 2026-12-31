@@ -54,7 +54,7 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
     function close(link){
         if(link && link.shutdown)Promise.resolve().then(()=>link.shutdown()).catch(()=>{});
     }
-    function start(){
+    function start(quietUntil=0){
         if(current || !visible())return;
         const s=current={links:[],data:{},when:{},meter:estimate.create(),reported:estimate.create('reported'),
             previous:{},trusted:[],issue:{},due:{},fail:{},step:0,interrupts:0,source:'DA1D',index:0,lastMotion:-Infinity};
@@ -286,7 +286,9 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         }
         const drive=['rear','speed','ticks','pedal','rear','speed','ticks'];
         const aligned=['rear','speed','ticks','pedal','speed','ticks'];
-        let nextRequest=0;
+        // TASU replies carry no client ID. Let any outstanding Home HSR
+        // read expire before sending another one from the full reader.
+        let nextRequest=Math.min(quietUntil,startAt+600);
         function schedule(ms){
             clearTimeout(s.timer);
             s.timer=setTimeout(poll,Math.max(1,ms));

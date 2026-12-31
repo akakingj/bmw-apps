@@ -245,6 +245,12 @@ async function integration(dir,archive,restart){
         canvas(w,h){
             text=[];
             const c=new Recorder(w,h);c.own=true;
+            const line=c.line.bind(c);
+            c.line=(x,y,u,v,width,ink)=>{
+                // On the 090 map the rear caliper is right of the midpoint.
+                if(ink==='#276295' && x>800)c.rearCaliper=x;
+                return line(x,y,u,v,width,ink);
+            };
             const draw=c.text.bind(c);
             c.text=(v,...a)=>{text.push(v);return draw(v,...a);};
             return c;
@@ -406,6 +412,30 @@ async function integration(dir,archive,restart){
         const n=events.length;
         await wait(260);
         assert(text.includes('Wheels & xDrive') && closed-closedWhileDriving===7 && events.length===n);
+        // A real Home frame can use HSR without starting the other readers.
+        // Leave the front straight, and put the target on the opposite side.
+        const hsr=deg=>Math.round((90+deg)/.002747);
+        const speedPulse=setInterval(()=>subs.statusCarSpeed2({speedVehicleCentreOfGravity:67*64}),60);
+        try{
+            rear.writeUInt16BE(hsr(-2.7));rear.writeUInt16BE(hsr(2.7),3);
+            await wait(600);
+            const left=frame.rearCaliper;
+            assert(Number.isFinite(left),'no rear steering drawn on Home');
+            save(frame,'home-countersteer',play,Canvas);
+            rear.writeUInt16BE(hsr(2.7));rear.writeUInt16BE(hsr(-2.7),3);
+            await wait(440);
+            assert(frame.rearCaliper>left+2,'measured angle should steer the rear rim independently');
+            rear[2]=6;
+            await wait(450);
+            assert.strictEqual(frame.rearCaliper,undefined,'bad HSR quality must release the overlay');
+            const reads=events.slice(n);
+            assert(reads.length>=3 && reads.length<=6);
+            for(const read of reads)assert.deepStrictEqual(read,[0x2b,0xdb33,0x22]);
+            console.log('Packaged Home: independent signed HSR angle, target ignored, invalid quality and single-read scope passed');
+        }finally{
+            clearInterval(speedPulse);
+            rear[2]=1;rear.writeUInt16BE(hsr(0));rear.writeUInt16BE(0,3);
+        }
         tap('HOME:wheels');await wait(800);
         assert(events.slice(n).some(e=>e[1]===0x6021),'same drive resumes rotation');
         assert(!events.slice(n).some(e=>e[1]===0xda1d));

@@ -146,12 +146,14 @@ function state(){
     return {update,draw,turns,angle};
 }
 
-// Home and other artwork-only pages share a passive watcher. No diagnostic
-// requests, timers or vehicle writes; Wheels instead uses its existing reader.
+// Passive motion feeds are shared by all artwork pages. Only Home adds
+// the single rear steering read; Wheel data owns its own reader.
 function create(ctx,redraw,now=Date.now){
+    const rear=require('./home-rear').create(ctx,now);
     let session=null;
     const close=link=>{if(link && link.shutdown)Promise.resolve().then(()=>link.shutdown()).catch(()=>{});};
     function stop(){
+        rear.stop();
         const s=session;
         session=null;
         if(s)s.links.forEach(close);
@@ -166,7 +168,7 @@ function create(ctx,redraw,now=Date.now){
                 .then(link=>{if(s!==session)close(link);else if(link)s.links.push(link);}).catch(()=>{});
         }
     }
-    function tick(active){
+    function tick(active,home=false){
         if(!active || !ctx.signals || !ctx.signals.watch){stop();return;}
         if(!session)start();
         const t=now(),s=session;
@@ -177,8 +179,11 @@ function create(ctx,redraw,now=Date.now){
             const f=s.fields[key];
             return f && t>=f.at && t-f.at<=ms?f.value:null;
         };
-        if(s.model.update({front:fresh('front',850),road:fresh('road',400),centre:fresh('centre',400)},t))redraw();
+        const front=fresh('front',850),centre=fresh('centre',400);
+        if(!home)rear.stop();
+        const rearAngle=home?rear.sample(t,centre,front):null;
+        if(s.model.update({front,rear:rearAngle,road:fresh('road',400),centre},t))redraw();
     }
-    return {tick,stop,draw(cv,id,x,y,k){if(session)session.model.draw(cv,id,x,y,k);}};
+    return {tick,stop,quietUntil:rear.quietUntil,draw(cv,id,x,y,k){if(session)session.model.draw(cv,id,x,y,k);}};
 }
 module.exports={state,create,pose};

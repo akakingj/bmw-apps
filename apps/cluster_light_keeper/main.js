@@ -253,7 +253,7 @@ mgu.run({start(ctx) {
         if (page === 'wheels') {
             if (!wheels) wheels = require('./wheel-page').create(ctx,g12.tour,
                 () => page==='wheels' && visible(), () => { dirty=true; }, goHome);
-            wheels.start();
+            wheels.start(motion.quietUntil());
         }
         if (page === 'dpf') dpf.open();
         if (page === 'rear') { rear.setActive(true); rear.open(0); }
@@ -353,7 +353,7 @@ mgu.run({start(ctx) {
     for (const id of ['BTN_NIGHT', 'BTN_NIGHT_TOGGLE', 'BTN_NIGHT_SHORTCUT']) ctx.hideButton(id);
     for (const id of ['BTN_HOME', 'BTN_VIEW', 'BTN_TEST', 'BTN_POWER', 'BTN_REAR', 'BTN_CABIN', 'BTN_STOP'].concat(controls, 'BTN_BATTERIES', Object.keys(powerActions))) ctx.hideButton(id);
     function resume() {
-        if (page==='wheels' && visible()) wheels.start();
+        if (page==='wheels' && visible()) wheels.start(motion.quietUntil());
         if (page === 'dpf' && visible()) dpf.setActive(true);
         if (page === 'rear' && visible()) rear.setActive(true);
         dirty = true;
@@ -396,7 +396,7 @@ mgu.run({start(ctx) {
         if (page === 'night') night.tick();
         if (page === 'dpf') dpf.tick();
         motion.tick(visible() && (page==='home' || page==='status' ||
-            (page==='dpf' && dpf.hasCar()) || (page==='power' && power.hasCar())));
+            (page==='dpf' && dpf.hasCar()) || (page==='power' && power.hasCar())),page==='home' && !(ctx.display && ctx.display.sheet));
         if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);

@@ -1,6 +1,6 @@
 # THE 7
 
-**0.9.0** opens on your 740Ld. Select a label with the controller, or tap a label or marker on the car. The native fallback uses Previous, Next and Select.
+**0.9.1** opens on your 740Ld. Select a label with the controller, or tap a label or marker on the car. The native fallback uses Previous, Next and Select.
 
 ![THE 7 vehicle map](../../docs/seven-090/home.png)
 
@@ -11,7 +11,7 @@
 - **Wheels & xDrive** opens Wheel data, Dampers, Rolling comparison and History.
 - **Services** groups Weather & traffic, Diagnostic reports and Shut down.
 
-Home uses passive vehicle signals and reads rear temperatures when you highlight Rear cabin. It never starts a diagnostic session or sends control requests. Night Panel remains hidden.
+Home shows independent front and rear steering. While the map is visible, the app reads the measured rear steering angle at most four times a second during movement or briefly after steering at a stop. It uses the same read-only HSR signal as Wheel data. There is no background polling. Highlight Rear cabin to read rear temperatures. Night Panel remains hidden.
 
 The automatic green-light alert introduced in 0.8.23 uses the same single BMW POC request from Cluster Functions as **Test gong**. The sample gong is never used as a fallback. Camera and foresight events were replayed offline through Cluster Functions 0.18.4. Cabin sound still needs confirmation.
 
@@ -21,7 +21,7 @@ While parked, update **THE 7 background check** first, then **THE 7**. In **Clus
 
 Open **Wheels & xDrive**. The reader runs only with this page in focus. It uses read-only status requests and notifications. It does not change driving modes or damper settings.
 
-The artwork animates the visible wheels using fresh wheel speeds and nominal tyre sizes. It is an illustration, not a measured rotation source. On Wheel data, front and rear steering follow separate axle signals. Other screens use passive front steering and corroborated wheel speeds only. Missing data stops the corresponding motion. Brakes and lighting do not spin with the rims.
+The artwork animates the visible wheels using fresh wheel speeds and nominal tyre sizes. It is an illustration, not a measured rotation source. On the vehicle map and Wheel data, front and rear steering follow separate axle signals. Other screens use passive front steering and corroborated wheel speeds only. Missing data stops the corresponding motion. Brakes and lighting do not spin with the rims.
 
 ![Wheel data with simulated axle angles and speeds](../../docs/seven-090/wheels.png)
 
@@ -125,7 +125,7 @@ Open **Services → Diagnostic reports**. The page shows how many slots have rea
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.9.0. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.9.1. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -229,7 +229,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.9.0**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.9.1**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 
