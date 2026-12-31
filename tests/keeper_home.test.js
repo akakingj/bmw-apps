@@ -30,7 +30,7 @@ async function run(){
         const words=[],text=cv.text.bind(cv);
         cv.text=(v,...args)=>{words.push(v);return text(v,...args);};
         nav.render(cv,cfg,{gong:'ready',mini:true});
-        assert.strictEqual(cv.targets.length,14);
+        assert.strictEqual(cv.targets.length,6);
         assert.strictEqual(cv.images.size,1);
         screen=cv;
         return words;
@@ -43,7 +43,7 @@ async function run(){
     }
     render(0);
     const targets=screen.targets;
-    assert.strictEqual(new Set(targets.map(t=>t.key)).size,14);
+    assert.strictEqual(new Set(targets.map(t=>t.key)).size,6);
     for(const [i,t] of targets.entries()){
         assert(t.x >= 0 && t.y >= 0 && t.x+t.w <= 1600 && t.y+t.h <= 520, t.key+' outside frame');
         for(const other of targets.slice(i+1)){
@@ -59,7 +59,7 @@ async function run(){
     render(460);
     await flush();
     assert.strictEqual(reads,1);
-    display.focusKey='tgt:HOME:seats';
+    display.focusKey='tgt:HOME:wheels';
     render(520);
     release({statusTemperatureTarget2TierDR:50,statusTemperatureTarget2TierPS:48});
     await flush();
@@ -74,6 +74,14 @@ async function run(){
     display.focusKey='tgt:HOME:batteries';
     for(let n=0;n<4;n++)render(1200+n*100);
     preview('vehicle');
+    const shortcuts=[];
+    const taps=home.create(ctx,g12.tour,route=>shortcuts.push(route[0]),()=>{});
+    taps.touch(1,453,336);
+    taps.touch(3,188,336);
+    assert.deepStrictEqual(shortcuts,[]);
+    taps.touch(1,453,336);
+    taps.touch(3,453,337);
+    assert.deepStrictEqual(shortcuts,['wheels']);
     nav.stop();
     display.focusKey=null;
     render(1700);

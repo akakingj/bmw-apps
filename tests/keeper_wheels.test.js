@@ -123,7 +123,11 @@ const page=require('../apps/cluster_light_keeper/wheel-page');
 function preview(tab,name,s){
     const cv=new Recorder(1600,520).clear('#0b0d10');
     let car=0;
-    page.render(cv,(...args)=>{car++;art(...args);},tab,()=>{},()=>{},s,s);
+    const draw=(...args)=>{car++;art(...args);};
+    if(art.vehicle)draw.vehicle=(...args)=>{car++;art.vehicle(...args);};
+    const model=require('../apps/cluster_light_keeper/wheel-motion').state();
+    model.update(s,0);model.update(s,45);
+    page.render(cv,draw,tab,()=>{},()=>{},s,model.angle,model);
     if(tab===1)assert.strictEqual(car,1);
     save(cv,name);
 }
@@ -198,7 +202,7 @@ assert.deepStrictEqual(log.list(epoch).slice(-1).map(r=>r.source),['DA1D']);
 assert.strictEqual(log.list(epoch+90*86400000).length,0);
 assert.strictEqual(log.list(epoch-5*86400000).length,0);
 preview(2,'saved',{result:{reason:'Automatic rotation check at next stop',value:null,confidence:'—',n:0,sec:0},reported:stopped,history:log.list(epoch)});
-preview(2,'history',{showHistory:true,offset:0,canReset:true,history:log.list(epoch)});
+preview(3,'history',{offset:0,canReset:true,history:log.list(epoch)});
 const journal=JSON.parse(fs.readFileSync(oldFile));
 journal.rows[0].source='single';
 journal.rows[1].source='invalid';
@@ -275,9 +279,9 @@ async function integration(dir,archive,restart){
     d._place();tick();
     const knob=(n,p=0)=>d._ccu({frontRotaryEncoderOperation:n,
         frontRotaryEncoderPushButton:p,frontRotaryEncoderDeflection:0});
-    for(let i=0;i<=5;i++)knob(i);
+    for(let i=0;i<=4;i++)knob(i);
     assert.strictEqual(d.focusKey,'tgt:HOME:wheels');
-    knob(5,1);tick();
+    knob(4,1);tick();
 
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const clock=setInterval(tick,16);
@@ -309,7 +313,7 @@ async function integration(dir,archive,restart){
             fake[0xdbe4]=Buffer.alloc(19);fake[0xdbe4].fill(100,15);
             fake[0xda1d]=Buffer.from([128,0,128,0,128,0,128,0]);
             await wait(1250);
-            tap('WHEEL:history');tap('WHEEL:reset');
+            tap('WHEEL:3');tap('WHEEL:reset');
             assert(text.includes('Clear history'));
             tap('WHEEL:clear');await wait(500);
             assert(!text.some(x=>x.includes('Saved ·')));
@@ -352,6 +356,8 @@ async function integration(dir,archive,restart){
         await wait(550);
         assert(text.includes('0.594 A') && text.includes('11.32 V'));
         assert(text.includes('0.903 A') && text.includes('Target') && !text.includes('0.881 A'));
+        tap('WHEEL:targets');assert(!text.includes('Target') && text.includes('0.594 A'));
+        tap('WHEEL:targets');assert(text.includes('Target'));
         for(const pos of ['Front left','Front right','Rear left','Rear right'])
             assert.strictEqual(text.filter(t=>t===pos).length,1);
         assert(!text.join('').includes('Peak current'));
@@ -393,22 +399,25 @@ async function integration(dir,archive,restart){
         for(let i=0;i<165 && !text.some(x=>x.includes('% to '));i++)await wait(100);
         assert(text.some(x=>x.includes('% to ')),text.join(' | '));
         assert(text.includes('0.00%'),text.join(' | '));
+        actions.BTN_NEXT();tick();assert(text.includes('Saved comparisons'));
         actions.BTN_NEXT();tick();assert(text.includes('Front left'));
+        const closedWhileDriving=closed;
         tap('WHEEL:home');
         const n=events.length;
         await wait(260);
-        assert(text.includes('Wheels & xDrive') && closed===7 && events.length===n);
+        assert(text.includes('Wheels & xDrive') && closed-closedWhileDriving===7 && events.length===n);
         tap('HOME:wheels');await wait(800);
         assert(events.slice(n).some(e=>e[1]===0x6021),'same drive resumes rotation');
         assert(!events.slice(n).some(e=>e[1]===0xda1d));
+        const closedBeforeBlur=closed;
         ctx.focus=false;focus('MAIN',false);
         const m=events.length;await wait(250);
         assert.strictEqual(events.length,m);
-        assert.strictEqual(closed,14);
+        assert.strictEqual(closed-closedBeforeBlur,7);
         ctx.focus=true;focus('MAIN',true);await wait(800);
         assert(events.slice(m).some(e=>e[1]===0x6021));
         tap('WHEEL:2');tick();
-        tap('WHEEL:history');assert(text.includes('Saved comparisons'));
+        tap('WHEEL:3');assert(text.includes('Saved comparisons'));
         assert(text.includes('Gearbox · grouped') && text.includes('DSC · km/h'));
         save(frame,'saved-list',play,Canvas);
         tap('WHEEL:return');

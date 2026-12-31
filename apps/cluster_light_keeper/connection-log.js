@@ -200,7 +200,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const apps=snapshot.apps, events=snapshot.events.slice();
     const zero=zeroCheck(local(path.join(dir,ZERO),1024));
     if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.23',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.9.0',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
@@ -380,7 +380,16 @@ function reportStatus(dir,root=ROOT) {
     const system=systemHistory(root,apps);
     const journalFailed=system && !system.stale && ![system.status.apps,system.status.weatherTraffic]
         .some(v=>['ok','empty','partial'].includes(v));
+    // Reuse the same allowlisted snapshot for the on-screen inventory.
+    // A trace name or journal UID match does not imply a readable app log.
+    const traces=new Set(inventory && !inventory.stale?
+        inventory.rows.filter(r=>r[3]===true).map(r=>r[0]):[]);
+    const journal=new Set(system && !system.stale?
+        system.rows.filter(r=>r[7]==='uid').map(r=>r[1]+':'+r[6]):[]);
+    const entries=apps.map(([id,version,coverage],i)=>({id,version,coverage,
+        journal:journal.has(id+':'+version),trace:traces.has(i)}));
     return {enabled:enabled(dir),paired:!!credential(),total:apps.length,
+        entries,
         journalFailed:!!journalFailed,
         journal:system && !system.stale?system.rows.length:null,
         scanned:inventory && !inventory.stale?inventory.rows.length:null,

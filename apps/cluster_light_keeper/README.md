@@ -1,22 +1,31 @@
 # THE 7
 
-**0.8.23** sends the automatic green-light alert directly from Cluster Functions using the same single BMW POC request as **Test gong**. The sample gong is never used as a fallback. Camera and foresight events were replayed offline through Cluster Functions 0.18.4. Cabin sound still needs confirmation.
+**0.9.0** opens on your 740Ld. Select a label with the controller, or tap a label or marker on the car. The native fallback uses Previous, Next and Select.
 
-While parked, update **THE 7 background check** first, then **THE 7**. In **Driving → Green light gong**, **POC saved** means the patch was verified on disk. Allow Cluster Functions to start again normally. **BMW POC loaded** or a last-alert result confirms the new handler ran. Allow up to a minute for the status to refresh.
+![THE 7 vehicle map](../../docs/seven-090/home.png)
 
-![THE 7 home screen](../../docs/seven-080/home.png)
+- **DPF Monitor** opens the two gauges under **Overview**, with Regeneration, History, Health, Details and Settings in the same header.
+- **Cluster** groups Display, BC pages, Green light gong and DPF alerts.
+- **Rear cabin** opens Climate, Seats, Massage, Seat climate, Shades, Lights and Screens.
+- **Battery** opens the battery map, details and active systems.
+- **Wheels & xDrive** opens Wheel data, Dampers, Rolling comparison and History.
+- **Services** groups Weather & traffic, Diagnostic reports and Shut down.
 
-- **Driving:** DPF Monitor, Battery monitor, Cluster display, Green light gong, DPF alerts and Wheels & xDrive.
-- **Rear cabin:** Climate, Seats & massage, Sun shades, Lighting and Rear screens.
-- **Bottom row:** Weather & traffic, Diagnostic reports and Shut down.
+Home uses passive vehicle signals and reads rear temperatures when you highlight Rear cabin. It never starts a diagnostic session or sends control requests. Night Panel remains hidden.
 
-Tap a row or turn the dial and press to open it. The car rotates as you move between groups. The fallback display offers Previous, Next and Select. Highlighting Climate briefly reads the two rear temperatures. Home does not start a diagnostic session or send control requests. Night Panel remains hidden.
+The automatic green-light alert introduced in 0.8.23 uses the same single BMW POC request from Cluster Functions as **Test gong**. The sample gong is never used as a fallback. Camera and foresight events were replayed offline through Cluster Functions 0.18.4. Cabin sound still needs confirmation.
+
+While parked, update **THE 7 background check** first, then **THE 7**. In **Cluster → Green light gong**, **POC saved** means the patch was verified on disk. Allow Cluster Functions to start again normally. **BMW POC loaded** or a last-alert result confirms the new handler ran. Allow up to a minute for the status to refresh.
 
 ## Wheels & xDrive
 
-Open **Driving → Wheels & xDrive**. The reader runs only with this page in focus. It uses read-only status requests and notifications. It does not change driving modes or damper settings.
+Open **Wheels & xDrive**. The reader runs only with this page in focus. It uses read-only status requests and notifications. It does not change driving modes or damper settings.
 
-- **Wheels:** individual speeds (km/h), pressure (bar) and temperature (°C). The two front glyphs share the effective front axle angle; the two rear glyphs share the separate rear actuator angle. They do not measure individual toe. Native speed events update individual wheels after agreement with the brake controller. Amber numbers are last readings with an age limit in the footer. Expired readings disappear. Neither these held values nor the native speed overlay enter either calculation.
+The artwork animates the visible wheels using fresh wheel speeds and nominal tyre sizes. It is an illustration, not a measured rotation source. On Wheel data, front and rear steering follow separate axle signals. Other screens use passive front steering and corroborated wheel speeds only. Missing data stops the corresponding motion. Brakes and lighting do not spin with the rims.
+
+![Wheel data with simulated axle angles and speeds](../../docs/seven-090/wheels.png)
+
+- **Wheel data:** individual speeds (km/h), pressure (bar) and temperature (°C). The two front glyphs share the effective front axle angle; the two rear glyphs share the separate rear actuator angle. They do not measure individual toe. Native speed events update individual wheels after agreement with the brake controller. Amber numbers are last readings with an age limit in the footer. Expired readings disappear. Neither these held values nor the native speed overlay enter either calculation.
 - **Dampers:** the VDP's compression and rebound valve currents (A) and high-side voltages (V) for each corner, where available. Each measured pair is from the same VDP 400F frame (ADC current and high-side voltage). A fresh nonzero DC75 request in current-target mode may appear separately as Target. Its independently sampled actual current is not repeated or substituted. Amber readings are held, not live. No shared session peak is shown. Sampling for both comparisons pauses on Dampers.
 - **Rolling comparison:** open the page at a stop to verify zero rotation. Each GSZFBCE rotation check uses a fresh four-wheel DBE4 standstill reading both before and after the gearbox reply. A nonzero vehicle or wheel speed notification also vetoes confirmation. No reading is reused across a failed check. If unsupported or zero cannot be verified, the circumference estimate stays blank. Check the rotation status for the reason. Leave Wheels or Rolling comparison open and review after parking. A sample requires normal qualified wheel rotation, forward motion at 40 km/h or more, fresh steering on both axles, low yaw, stable speed, no detected braking and close left/right agreement. At least 15 samples and 8 seconds of accepted travel are needed. The last estimate can remain for up to three minutes; check the status before interpreting it.
 
@@ -38,15 +47,15 @@ Availability depends on the head unit and ECU variants. Front axle angle support
 
 ## DPF Monitor
 
-Open **Driving → DPF Monitor** for the same dashboard as [DPF Monitor 0.5.1](../dpf_monitor). **Sport** shows distance and engine running time since the last successful regeneration. A request appears while the engine waits to start. During an active cycle, the dashboard estimates progress, time and distance remaining as it learns the soot burn rate.
+Open **DPF Monitor**. **Overview** shows distance and engine running time since the last successful regeneration. A request appears while the engine waits to start. During an active cycle, the dashboard estimates progress, time and distance remaining as it learns the soot burn rate.
 
 Tap the car for **Regeneration**. [**To average interval**](../dpf_monitor#comparing-intervals) compares the current distance with past cycles. The time estimate uses only this cycle’s average speed, never the current speed. Distance and time to the average disappear when a regeneration is requested or active, or once the average is reached. They do not predict the next start.
 
 The soot dial starts at 0–60 g and expands in 20 g steps. **Health** shows raw differential pressure or, on D83BX7C0 when available, the engine’s corrected value. Either can be negative. **Details** lets you compare the two channels. The optional **Avg. soot at start** reading describes past cycles, not a trigger threshold.
 
-![Sport dashboard with demo data](../../docs/seven-083/dpf.png)
+![DPF Overview with demo data](../../docs/seven-090/dpf.png)
 
-Use the header for Sport, Regeneration, History, Health, Details or Settings. Choose **Home** to return to THE 7. The native bar provides Previous page, Next page, DPF settings and Back. The dashboard pauses diagnostic reads when hidden or out of focus. [Cluster and HUD alerts](#dpf-alerts) are separate.
+Use the header for Overview, Regeneration, History, Health, Details or Settings. Use the top-left arrow to return to THE 7. The native bar provides Previous page, Next page, DPF settings and Back. The dashboard pauses diagnostic reads when hidden or out of focus. [Cluster and HUD alerts](#dpf-alerts) are separate.
 
 **Moving from standalone DPF Monitor:** Leave it installed, keep iDrive awake for about 45 seconds after updating both packages, then open THE 7’s DPF Monitor. The helper can copy your saved soot target, refresh interval, temperature unit and colour theme once. It retries on later visits and respects any settings already chosen in THE 7. Demo mode, permission to try an unverified engine, and stored readings and history stay with the original app. The standalone app is optional.
 
@@ -58,11 +67,11 @@ Turn the dial to highlight a control and press to select it. With the full-scree
 
 Use the rear passenger shortcuts for G12 rear climate, seat adjustments, massage, shades, lights and entertainment. The available controls depend on the car's equipment. If you only want these features, **Rear Comfort** remains available separately.
 
-Tap a seat on the overview to open its controls. Tap an orange marker or choose a seat part in the list. Selecting a marker does not move the seat. Hold a direction to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
+Open **Seats** and tap a marker or choose a seat part in the list. Selecting a marker does not move the seat. Hold a direction to move it. Release or slide off to end the hold. **Stop adjustment** cancels the app's sequence; the car may continue a preset it already accepted.
 
 On **Shades**, use the door and rear window controls or the two separate **Panoramic roof shades** buttons. Each roof button sends one press and release for the selected fabric shade, with no command to the glass. The position comes from the car. A dash means it is unknown.
 
-On **Lighting**, each rear seat has a reading light and a courtesy light. Reading light buttons appear only when BMW FlexLight is connected and reports the respective seat. After a tap the app checks that seat's reported mode. This is not a measurement of light output.
+On **Lights**, each rear seat has a reading light and a courtesy light. Reading light buttons appear only when BMW FlexLight is connected and reports the respective seat. After a tap the app checks that seat's reported mode. This is not a measurement of light output.
 
 Use the overhead switches for the courtesy lights. FlexLight can report interior mode for a seat but its interior light switch is cabin-wide. THE 7 does not operate that switch. If FlexLight is unavailable, all four rows refer to the roof switches. The rear cabin illustration is generated artwork.
 
@@ -79,7 +88,7 @@ Keep the car stationary for the memory sequence. If BMW cannot confirm a step, c
 
 ## Vehicle services
 
-Battery monitor and Shut down are separate shortcuts. Selecting Shut down opens the prerequisites without sending a command.
+Open **Battery** from the map, or **Services → Shut down** for shutdown. Selecting Shut down opens the prerequisites without sending a command.
 
 On the paired BMW, stop the car, select Park, apply the parking brake and switch off the engine. Select **Shut down → Check parked vehicle**. When the checks pass, press **Confirm shutdown** within 12 seconds. Switching pages or losing focus cancels the pending confirmation. The app repeats the checks before sending one request. Acceptance does not confirm that the car has finished going to sleep.
 
@@ -93,7 +102,7 @@ Choose **Weather & traffic → Check DNS** for separate BMW DNS, local DNS and i
 
 ### Private app and ConnectedDrive reports
 
-Open **Diagnostic reports**. The page shows how many slots have readable log files, how many were checked for other sources, and the last confirmed private GitHub issue. Some slots belong to system services. The screenshot below uses sample data.
+Open **Services → Diagnostic reports**. The page shows how many slots have readable log files, how many were checked for other sources, and the last confirmed private GitHub issue. Some slots belong to system services. The screenshot below uses sample data.
 
 ![Simulated app coverage, last upload and automatic reports](../../docs/cockpit-071/upload.png)
 
@@ -116,7 +125,7 @@ Open **Diagnostic reports**. The page shows how many slots have readable log fil
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.8.23. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.9.0. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -220,8 +229,8 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.8.23**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
-2. In **THE 7 → Cluster display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
+1. Update both THE 7 packages to **0.9.0**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+2. In **THE 7 → Cluster → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 
 With the engine running, a supported D83BX7C0 DDE can trigger three silent banners, each shown for up to six seconds:

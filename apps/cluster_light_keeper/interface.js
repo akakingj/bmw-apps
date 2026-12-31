@@ -2,18 +2,10 @@
 
 // The HMI supplies the title and system bar. Keep navigation fixed below them.
 const T = {
-    bg: '#0b0d10', text: '#f5f6f7', dim: '#b3bbc4', line: '#424850',
-    orange: '#ff733c', green: '#8fd9ac', amber: '#ffbc68', red: '#ff7765'
+    bg: '#081522', text: '#f2f8ff', dim: '#adc3d6', line: '#35536a',
+    orange: '#85d6ff', green: '#8fd9ac', amber: '#ffbc68', red: '#ff7765'
 };
 const MID = {align:'center'}, RIGHT = {align:'right'};
-const tabs = [
-    ['home', 'THE 7', 'HOME'],
-    ['dpf', 'DPF Monitor', 'DPF'],
-    ['display', 'Cluster display', 'DISPLAY'],
-    ['status', 'Green light', 'STATUS'],
-    ['rear', 'Rear cabin', 'REAR'],
-    ['power', 'Vehicle services', 'POWER']
-];
 
 function tabIcon(cv, id, x, y, ink) {
     if(id==='monitor'||id==='dpf'||id==='regen'){
@@ -91,7 +83,7 @@ function tabIcon(cv, id, x, y, ink) {
 // The iDrive header, status icons and physical back affordance belong to the
 // host. The surfaces below continue its horizontal ruled lines into the app.
 function panel(cv, x, y, w, h) {
-    cv.gradientRect(x,y,w,h,[[0,'#1c1e22'],[0.48,'#292b2e'],[1,'#2d2e31']]);
+    cv.gradientRect(x,y,w,h,[[0,'#102336'],[0.48,'#0f2030'],[1,'#091826']]);
     cv.rampRect(x,y,w,h,0,['#03040522','#15161a00','#0a0c1022']);
 }
 function rule(cv, x, y, w) {
@@ -102,15 +94,27 @@ function divider(cv,x,y,h) {
     cv.fillRect(x+1,y,2,h,'#03050780');
 }
 function highlight(cv,x,y,w,h) {
-    cv.gradientRect(x,y,w,h,[[0,'#623222'],[0.12,'#462720'],[0.85,'#552b24'],[1,'#733022']]);
-    cv.rampRect(x,y,w,h,0,['#7d2c1728','#cd36142c','#48161130']);
-    const edge=['#b43d18','#ff7640','#ff591e','#c44423'];
-    cv.rampRect(x,y,w,2,0,edge);
-    cv.rampRect(x,y+h-3,w,3,0,edge);
+    cv.gradientRect(x,y,w,h,[[0,'#12304b'],[1,'#19547a']]);
+    cv.fillRect(x,y+h-3,w,3,T.orange);
+}
+function header(cv,title,labels,selected,pick,back,key) {
+    const start=256,step=(1600-start)/labels.length;
+    cv.gradientRect(0,0,1600,70,[[0,'#0e2031'],[1,'#081421']]);
+    cv.fillRect(0,69,1600,1,T.line);
+    arrow(cv,34,35,'left',T.orange,13);
+    fit(cv,title,65,46,34,start-74,T.text);
+    if(cv.own && back) cv.target(0,0,start,70,back,key+':home',2);
+    labels.forEach((label,i)=>{
+        const x=start+i*step, on=i===selected;
+        if(on) highlight(cv,x,0,step,70);
+        else cv.fillRect(x,15,1,40,T.line);
+        fit(cv,label,x+step/2,46,31,step-16,on?T.text:T.dim,MID);
+        if(cv.own && pick)cv.target(x,0,step,70,()=>pick(i),key+':'+i,2);
+    });
 }
 function keyFace(cv,x,y,w,h,on) {
     if (on) return highlight(cv,x,y,w,h);
-    cv.gradientRect(x,y,w,h,[[0,'#25272a'],[1,'#17191d']]);
+    cv.gradientRect(x,y,w,h,[[0,'#183047'],[1,'#0d1d2b']]);
     rule(cv,x,y,w);
     cv.fillRect(x,y+h-1,w,1,'#414349');
 }
@@ -136,27 +140,7 @@ function studio(cv,x,y,w,h) {
         }
     }
     cv.rampRect(x,floor,w,1,0,['#70768000','#a9b5c280','#70768000']);
-    cv.rampRect(x,y,w,h,0,['#0b0d10ee','#0b0d1022','#0b0d1000','#0b0d1022','#0b0d10ee']);
-}
-
-function menu(cv, current, select) {
-    // Compressed navigation stays dark so controller focus reads in the
-    // adjacent list. Its marker is a lit fin at the edge, not a second focus.
-    cv.gradientRect(0,0,346,520,[[0,'#191b20'],[0.4,'#101216'],[1,'#0b0c0e']]);
-    tabs.forEach(([id,label,key],i)=>{
-        const h=520/tabs.length, y=i*h, on=current===id;
-        if(on) {
-            cv.rampRect(0,y,345,h,0,['#220f0800','#4a241781','#8c391c90']);
-            cv.quad([[336,y+12],[346,y+3],[346,y+h-3],[336,y+h-12]],T.orange);
-            cv.rampRect(294,y+13,42,h-26,0,['#ff4e0400','#ff571124']);
-            cv.fillRect(343,y+7,2,h-14,'#ffb083');
-        }
-        if(i) cv.rampRect(7,y,331,1,0,['#36383800','#4b4d51','#353538']);
-        tabIcon(cv,id,50,y+h/2,on ? T.orange : '#b7bdc3');
-        fit(cv,label,91,y+h/2+11,34,237,id==='home'?T.orange:on ? T.text : '#d8dadd');
-        if(cv.own) cv.target(3,y+1,340,h-2,()=>select(id),key,2);
-    });
-    cv.fillRect(345,0,1,520,'#47474a');
+    cv.rampRect(x,y,w,h,0,['#081522ee','#08152222','#08152200','#08152222','#081522ee']);
 }
 
 function fit(cv,text,x,y,size,width,ink,opts) {
@@ -180,14 +164,14 @@ function lines(cv, text, x, y, size, width, ink) {
 
 function segments(cv, x, y, w, h, labels, selected, pick, key) {
     const step = w / labels.length;
-    cv.gradientRect(x, y, w, h, [[0,'#2a2d32'],[1,'#15171a']]);
+    cv.gradientRect(x, y, w, h, [[0,'#162b3c'],[1,'#0b1925']]);
     labels.forEach((label,i) => {
         const left = x + i*step;
         if (selected === i) highlight(cv, left, y, step, h);
         else if (i > 0 && selected !== i-1) cv.fillRect(left,y+12,1,h-24,'#59616a');
-        cv.text(label, left+step/2, y+h/2+11, 32, selected === i ? T.text : '#ced4db', MID);
+        fit(cv,label, left+step/2, y+h/2+11, 32,step-12, selected === i ? T.text : '#ced4db', MID);
         if (cv.own && pick) cv.target(left, y, step, h, () => pick(i), key(i), 2);
     });
 }
 
-module.exports = Object.assign({ fit, panel, rule, divider, keyFace, check, arrow, studio, T, MID, RIGHT, tabIcon, menu, highlight, lines, segments }, require('./illustrations'));
+module.exports = Object.assign({ header, fit, panel, rule, divider, keyFace, check, arrow, studio, T, MID, RIGHT, tabIcon, highlight, lines, segments }, require('./illustrations'));

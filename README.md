@@ -16,13 +16,13 @@ The apps use the shared GPU renderer and controller gate from the Store's config
 
 | App | Package | Purpose |
 | --- | --- | --- |
-| [THE 7](apps/cluster_light_keeper) | `cluster_light_keeper` | Formerly Cockpit Tools. DPF Sport gauges, both batteries, rear cabin controls, cluster and HUD settings, BMW gong, ConnectedDrive reports and parked shutdown. |
+| [THE 7](apps/cluster_light_keeper) | `cluster_light_keeper` | G12 vehicle map with animated wheels, DPF Overview, both batteries, rear cabin controls, cluster and HUD settings, BMW gong, ConnectedDrive reports and parked shutdown. |
 | [DPF Monitor](apps/dpf_monitor) | `dpf_monitor` | Read-only Sport gauges, pressure and filter health, regeneration history and estimates for an active cycle. |
 | Rear Comfort | `rear_comfort` | Standalone G12 rear climate, seats, massage, shades and entertainment. Also available in THE 7 under **Rear cabin**. |
 
-### DPF Monitor Sport and alerts
+### THE 7 and DPF Monitor
 
-Update **THE 7 background check** first, then **THE 7**, both to **0.8.23**. Open **Diagnostic reports → Pair with iPhone** to set up [private reports](apps/cluster_light_keeper#private-app-and-connecteddrive-reports) without a PC. Open **Driving → Wheels & xDrive** for live wheel data, dampers and rolling comparison. Open **Driving → DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
+Update **THE 7 background check** first, then **THE 7**, both to **0.9.0**. Open **Services → Diagnostic reports → Pair with iPhone** to set up [private reports](apps/cluster_light_keeper#private-app-and-connecteddrive-reports) without a PC. Open **Wheels & xDrive** for live wheel data, dampers and rolling comparison. Open **DPF Monitor**, or install **[DPF Monitor 0.5.1](apps/dpf_monitor)** for the same dashboard on its own. [Cluster and HUD alerts](apps/cluster_light_keeper#dpf-alerts) are optional and require a supported Cluster Functions build and a D83BX7C0 engine controller.
 
 Between regenerations, **Sport** shows distance and engine running time since the last successful cycle. **Regeneration** compares that distance with the historical average. The average does not predict when the engine will start another cycle. During regeneration, the dashboard estimates progress, time and distance remaining.
 
@@ -49,7 +49,7 @@ The source and historical releases below remain available on GitHub. The current
 | Telemetry Studio | `telemetry_studio` | Read-only engine, thermal, tyre, chassis and xDrive telemetry. |
 | Vehicle Health Center | `vehicle_health` | Read-only tyres, fluids, service, Check Control, DPF and current faults. |
 | Vehicle Network | `vehicle_network` | Passive MGU network inventory and ENET laptop IPv4 guidance. |
-| [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Open **Shut down** in [THE 7](apps/cluster_light_keeper). The same vehicle pairing applies. |
+| [Vehicle Power Down](apps/vehicle_power_down) | `vehicle_power_down` | Open **Services → Shut down** in [THE 7](apps/cluster_light_keeper). The same vehicle pairing applies. |
 | Waze HUD | `waze_hud` | Controls CarPlay map placement and perspective in the HUD. |
 | xDrive Studio | `xdrive_studio` | Read-only xDrive torque distribution, wheel slip and chassis dynamics. |
 

@@ -3,7 +3,6 @@
 const { Diag } = require('./kit/diag');
 const UI = require('./interface');
 const { T } = UI;
-const sedan = require('./sedan');
 const g12 = require('./g12');
 const { createController } = require('./power-controller');
 
@@ -25,209 +24,216 @@ const PHASE = {
 };
 const MIN_CONFIRM_DELAY_MS = 500;
 
-// Keep the parked car on a studio floor rather than the driving illustration.
-function parkedCar(cv) {
-    UI.studio(cv, 956, 0, 644, 520);
-    // Soft tyre contact under the parked car.
-    // Layer low-opacity ramps so the edges feather in the software renderer too.
-    for (let i = 0; i < 8; i++) {
-        const w = 283 - 12 * i, h = 33 - 3 * i;
-        cv.rampRect(1278 - w, 433 - h, 2 * w, 2 * h, h,
-            ['#00010300', '#00010354', '#00010365', '#00010354', '#00010300']);
-    }
-    cv.gradientRect(956, 430, 644, 90, [[0,'#0b0d1000'], [0.7,'#0b0d10dc'], [1,T.bg]]);
-    if (!g12(cv,'park',1028,222)) sedan(cv,1068,245);
-}
+const services=['weather','logs','shutdown'];
+const titles=['Weather & traffic','Diagnostic reports','Shut down'];
 
 function serviceResults(cv,report) {
-    const labels = require('./dns-client').labels;
-    function section(y,title,s,detail,value) {
-        cv.text(title,994,y+44,36,T.text);
-        UI.rule(cv,994,y+58,564);
-        function line(name,code,offset) {
-            cv.text(name,994,y+offset,28,T.dim);
-            UI.fit(cv,labels[code],1558,y+offset,29,342,
-                code==='ok' ? T.green : code==='skipped' ? T.dim : T.amber,UI.RIGHT);
-        }
-        line('BMW DNS',s.remote,93);
-        line('Local DNS',s.loopback,132);
-        line('iDrive lookup',s.system,171);
-        cv.text(detail,994,y+210,28,T.dim);
-        UI.fit(cv,value,1558,y+210,28,332,T.text,UI.RIGHT);
-    }
+    const labels=require('./dns-client').labels;
     const cache=report.cache || {};
     const written=Number.isSafeInteger(cache.written) && cache.written>0 ? cache.written*1000 : NaN;
     const min=Math.floor((Date.now()-written)/60000);
     const age=cache.cache==='empty'?'Empty':cache.cache!=='present' || !(min>=0)?'Unknown':
         min<1?'Under 1 min ago':min<60?min+' min ago':min<1440?Math.floor(min/60)+' h ago':Math.floor(min/1440)+' d ago';
-    section(0,'Weather',report.weather,'Cache at check',age);
-    section(234,'RTTI',report.rtti,'Traffic feed','Not reported');
-    UI.rule(cv,994,463,564);
-    UI.fit(cv,'DNS and cache age do not confirm live data.',994,500,25,564,T.dim);
-}
-
-// The landing screen is a choice, not a pre-flight checklist. It makes no
-// reads; only an explicit selection starts monitoring or the parked check.
-function landing(cv, expired, enabled, batteries, check, dns, checkDns, fixDns, upload) {
-    if (dns.report) serviceResults(cv,dns.report);
-    else {
-        parkedCar(cv);
-        cv.text(expired ? 'Check expired' : 'Vehicle services', 1002, 65, 40, expired ? T.amber : T.text);
-        UI.lines(cv, expired ? 'Check the parked vehicle again to prepare for shutdown.' :
-            'View both batteries, check Weather and traffic or send a diagnostic report.', 1002, 119, 31, 555, T.text);
-        cv.text('Shutdown requires confirmation.',1002,207,28,T.dim);
-    }
-
-    cv.gradientRect(346,0,609,520,[[0,'#1c1e22'],[0.55,'#1b1e22'],[1,T.bg]]);
-    function choice(y, title, caption, key, run) {
-        // These are actions. The display draws focus on the current controller target.
-        UI.keyFace(cv,346,y,609,130,false);
-        const ink = enabled ? T.text : T.dim;
-        if (key === 'BATTERIES') {
-            cv.strokeRoundRect(378,y+50,44,28,4,2.5,ink);
-            cv.fillRect(424,y+57,4,14,ink);
-            for (let i=0;i<3;i++) cv.fillRect(383+12*i,y+55,9,18,ink);
-        } else UI.tabIcon(cv,'power',402,y+65,ink);
-        cv.text(title,458,y+57,39,ink);
-        UI.fit(cv,caption,459,y+99,28,435,T.dim);
-        if (enabled) {
-            UI.arrow(cv,917,y+65,'right',T.orange);
-            if (cv.own) cv.target(346,y,609,130,run,key,2);
-        }
-    }
-    choice(0,'Battery monitor','Charge, current and active systems','BATTERIES',batteries);
-    choice(130,'Prepare shutdown','Park, parking brake on, engine off','CHECK',check);
-    if (dns.busy || enabled) {
-        cv.text('ConnectedDrive',378,315,34,T.text);
-        const progress = dns.busy === 'upload' ? 'Saving and uploading logs…' : dns.busy === 'fix' ? 'Restoring and verifying BMW DNS…' : 'Checking Weather and RTTI…';
-        UI.fit(cv,dns.busy ? progress : dns.message || 'Weather and real-time traffic',
-            378,358,29,546,dns.busy || !dns.message ? T.dim : dns.ok ? T.green : T.amber);
-        if (!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,378,394,27,546,T.dim);
-        // Keep Check in place: a second tap must never turn into a repair.
-        function button(x, label, key, run) {
-            UI.keyFace(cv,x,418,174,78,false);
-            cv.text(label,x+87,468,28,dns.busy ? T.dim : T.orange,UI.MID);
-            if (cv.own && !dns.busy) cv.target(x,418,174,78,run,key,2);
-        }
-        button(378,dns.busy === 'check' ? 'Checking…' : 'Check DNS','DNS',checkDns);
-        button(564,dns.busy === 'upload' ? 'Sending…' : 'Upload logs','UPLOAD',upload);
-        if (dns.issue || dns.busy === 'fix')
-            button(750,dns.busy ? 'Fixing…' : 'Fix DNS','DNS_FIX',fixDns);
-    } else cv.text('Finishing battery check…',380,331,30,T.dim);
-    UI.divider(cv,955,0,520);
-}
-
-function conditions(cv, s) {
-    const r = s.results || {};
-    ITEMS.forEach(([key, label, yes, no], i) => {
-        const y = 96 + i * 82, value = r[key];
-        if (i) UI.rule(cv, 357, y, 587);
-        cv.text(label, 381, y+52, 35, T.text);
-        if (value === true) {
-            cv.text(yes, 874, y+52, 33, T.text, UI.RIGHT);
-            cv.polyline([[891,y+40],[902,y+50],[922,y+28]], 4, T.orange);
-        } else if (value === false) {
-            cv.text(no, 921, y+52, 33, T.amber, UI.RIGHT);
-        } else {
-            cv.text(s.phase === 'blocked' ? 'Unverified' : '—', 921, y+52, 33, T.dim, UI.RIGHT);
-        }
+    cv.text('Lookup',846,132,32,T.dim);
+    cv.text('Weather',1190,132,34,T.text,UI.MID);
+    cv.text('RTTI',1442,132,34,T.text,UI.MID);
+    [['BMW DNS','remote'],['Local DNS','loopback'],['iDrive lookup','system']].forEach(([name,key],i)=>{
+        const y=201+65*i;
+        UI.rule(cv,846,y-46,710);
+        cv.text(name,846,y,30,T.text);
+        [report.weather,report.rtti].forEach((item,j)=>{
+            const code=item[key];
+            UI.fit(cv,labels[code],1190+252*j,y,30,236,code==='ok'?T.green:code==='skipped'?T.dim:T.amber,UI.MID);
+        });
     });
+    UI.rule(cv,846,357,710);
+    cv.text('Weather cache',846,409,29,T.dim);
+    cv.text(age,1556,409,30,T.text,UI.RIGHT);
+    cv.text('Traffic feed',846,469,29,T.dim);
+    cv.text('Not reported',1556,469,30,T.text,UI.RIGHT);
 }
 
-// Constructed once, on first visit. The single-send latch survives every page switch.
-// Home shortcuts are destinations, never implicit commands. Keep upload,
-// repair and shutdown behind separate, explicit buttons on the next page.
-function shortcut(cv, section, expired, dns, enabled, invoke) {
-    UI.panel(cv,346,0,609,520);
-    UI.divider(cv,955,0,520);
-    const logs=section==='logs', shutdown=section==='shutdown';
-    const title=shutdown?'Shut down':logs?'Diagnostic reports':'Weather & traffic';
-    cv.text(title,380,67,42,T.text);
-    UI.rule(cv,377,88,544);
-    function button(x,y,w,label,key,action) {
-        UI.keyFace(cv,x,y,w,91,false);
-        UI.fit(cv,label,x+w/2,y+57,34,w-28,enabled[action]?T.orange:T.dim,UI.MID);
-        if(cv.own && enabled[action])cv.target(x,y,w,91,()=>invoke(action),key,2);
-    }
-    if(shutdown){
-        parkedCar(cv);
-        cv.text(expired?'Check expired':'Before shutdown',1002,65,39,expired?T.amber:T.text);
-        UI.lines(cv,'Select Park, apply the parking brake and switch off the engine.',380,148,34,539,T.text);
-        // The next screen places Confirm at y=424. Keep this hit area clear of it.
-        button(378,268,543,'Check parked vehicle','CHECK','check');
-        UI.lines(cv,'You will be asked to confirm.',380,436,30,539,T.dim);
-        return;
-    }
-    if (logs) {
-        const r=dns.summary || {};
-        if (dns.pair) {
-            const p=dns.pair;
-            if (p.phase==='scan') {
-                UI.lines(cv,'Scan with your iPhone camera. Open alexp50.github.io and match this code before pasting your token.',380,148,30,536,T.text);
-                cv.text(p.code,649,343,65,T.orange,UI.MID);
-                require('./pair-qr').draw(cv,p.url,1276,227,390);
-                const left=Math.max(0,Math.ceil((p.expires-Date.now())/1000));
-                cv.text('Code expires in '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'),1276,479,30,T.dim,UI.MID);
-            } else {
-                UI.lines(cv,p.phase==='checking'?'Checking private GitHub access…':'Opening a secure pairing session…',380,156,32,534,T.text);
-                UI.lines(cv,'Keep this screen open.',1002,155,33,548,T.dim);
-            }
-            button(378,375,543,'Cancel pairing','PAIR','pair');
-            return;
-        }
-        const info=!r.paired?'Pair your phone to send private reports.':
-            r.error==='auth' || r.error==='private'?'Check private GitHub access.':
-            r.error==='uplink'?'Offline. Reports saved in iDrive.':
-            r.error==='pending'?'Waiting for GitHub confirmation.':
-            r.error && r.error!=='unknown'?'Upload deferred. Logs saved.':
-            r.enabled?'Automatic reports are on.':'Send a report now or enable automatic uploads.';
-        UI.lines(cv,dns.busy?'Saving and uploading logs…':dns.message || info,380,130,30,534,
-            dns.busy?T.text:dns.message?dns.ok?T.green:T.amber:!r.paired?T.amber:T.text);
-        if (r.paired) {
-            button(378,196,543,'Upload now','UPLOAD','upload');
-            button(378,300,543,'Automatic reports: '+(r.enabled?'On':'Off'),'AUTO_REPORT','autoReport');
-            button(378,404,543,'Pair a new token','PAIR','pair');
-        } else {
-            UI.lines(cv,'A one-time QR code connects your iPhone and iDrive. No shared Wi-Fi needed.',380,248,29,530,T.dim);
-            button(378,375,543,'Pair with iPhone','PAIR','pair');
-        }
-        cv.text('Private GitHub',1002,65,39,T.text);
-        UI.rule(cv,1001,88,550);
-        UI.fit(cv,r.total?r.readable+' of '+r.total+' slots with readable log files':'Waiting for the background check',1002,141,32,548,T.text);
-        UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',1002,192,29,548,T.dim);
-        UI.rule(cv,1001,229,550);
-        UI.lines(cv,r.paired?'One daily report. Crashes are sent sooner, at most once an hour.':'Your phone encrypts the token for this car. The ppng.io relay carries only the encrypted copy.',1002,280,29,548,T.text);
-        UI.fit(cv,Number.isInteger(r.scanned)?'Log sources: '+r.scanned+' slots checked':'Waiting for log source inventory',1002,414,28,548,T.dim);
-        UI.fit(cv,r.journalFailed?'Journal unavailable. File logs only.':
-            Number.isInteger(r.journal)?'Journal: '+r.journal+' redacted entries':'Waiting for journal check',1002,460,28,548,T.dim);
-        return;
-    }
+function weather(cv,dns,button) {
+    const progress=dns.busy==='fix'?'Checking the repair…':'Checking Weather and traffic…';
+    UI.fit(cv,dns.busy?progress:dns.message||'ConnectedDrive',44,150,40,716,
+        dns.busy||!dns.message?T.text:dns.ok?T.green:T.amber);
+    if(!dns.busy && dns.mobile) UI.fit(cv,dns.mobile,44,210,32,716,T.dim);
+    // Keep Check in place: a second tap must never turn into a repair.
+    button(251,dns.busy==='check'?'Checking…':'Check DNS','DNS','dns',true,'weather');
+    if(dns.issue || dns.busy==='fix') button(352,dns.busy?'Fixing…':'Fix DNS','DNS_FIX','fixDns');
+    cv.text('DNS and cache age do not confirm live data.',44,492,28,T.dim);
     if(dns.report) serviceResults(cv,dns.report);
     else {
-        parkedCar(cv);
-        cv.text('ConnectedDrive',1002,65,39,T.text);
-        UI.lines(cv,'Checks BMW and local DNS. Live Weather and RTTI data cannot be verified here.',1002,116,29,548,T.dim);
+        UI.tabIcon(cv,'weather',888,211,T.orange);
+        cv.text('Weather and RTTI',860,288,46,T.text);
+        UI.lines(cv,'Check how the car looks up each service through BMW DNS, local DNS and iDrive.',860,357,32,666,T.dim);
     }
-    const progress=dns.busy==='fix'?'Checking the repair…':'Checking Weather and traffic…';
-    UI.lines(cv,dns.busy?progress:dns.message || 'Check the connection used by BMW Weather and real-time traffic.',380,147,32,534,
-        !dns.busy && dns.message ? dns.ok?T.green:T.amber : T.text);
-    if(!dns.busy && dns.mobile)UI.fit(cv,dns.mobile,380,290,29,535,T.dim);
-    button(378,375,262,'Check DNS','DNS','dns');
-    if(dns.issue || dns.busy==='fix')button(659,375,262,'Fix DNS','DNS_FIX','fixDns');
+}
+
+const sourceRows=4;
+function sourceList(cv,r,page,move,done) {
+    const first=page*sourceRows, end=Math.min(first+sourceRows,r.entries.length);
+    r.entries.slice(first,end).forEach((entry,i)=>{
+        const y=123+i*85;
+        const id=entry.id==='cluster_light_keeper'?'THE 7':entry.id.replace(/_/g,' ');
+        const tags=[];
+        if(entry.coverage==='read') tags.push('App log');
+        if(entry.coverage==='partial') tags.push('Partial');
+        if(entry.coverage==='unreadable') tags.push('Unreadable');
+        if(entry.journal) tags.push('Journal');
+        if(entry.trace) tags.push('Trace name');
+        if(i) UI.rule(cv,38,y-53,722);
+        UI.fit(cv,id+(entry.version?'  '+entry.version:''),44,y,32,396,T.text);
+        UI.fit(cv,tags.length?tags.join(' · '):'No readable log',755,y,30,300,tags.length?T.orange:T.dim,UI.RIGHT);
+    });
+    const actions=[['Previous',first>0,()=>move(-1)],['Next',end<r.entries.length,()=>move(1)],['Done',true,done]];
+    actions.forEach(([label,active,run],i)=>{
+        const x=32+i*248;
+        UI.keyFace(cv,x,416,240,88,i===2);
+        cv.text(label,x+120,471,32,active?T.text:T.dim,UI.MID);
+        if(cv.own && active) cv.target(x,416,240,88,run,'SRC:'+i,2);
+    });
+    cv.text('Log sources',858,167,43,T.text);
+    cv.text((first+1)+'–'+end+' of '+r.entries.length+' apps',858,228,34,T.orange);
+    UI.lines(cv,'Journal means a recent entry matched this app and version. A trace name alone does not mean the log was readable.',858,307,31,662,T.dim);
+}
+
+function reports(cv,dns,button,move,done) {
+    const r=dns.summary||{}, p=dns.pair;
+    if(dns.sourcePage>=0) return sourceList(cv,r,dns.sourcePage,move,done);
+    if(p) {
+        if(p.phase==='scan') {
+            UI.lines(cv,'Scan with your iPhone camera. Open alexp50.github.io and match this code before pasting your token.',44,146,33,701,T.text);
+            cv.text(p.code,400,341,65,T.orange,UI.MID);
+            require('./pair-qr').draw(cv,p.url,1200,266,366);
+            const left=Math.max(0,Math.ceil((p.expires-Date.now())/1000));
+            cv.text('Code expires in '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'),1200,497,30,T.dim,UI.MID);
+        } else {
+            UI.lines(cv,p.phase==='checking'?'Checking private GitHub access…':'Opening a secure pairing session…',44,198,36,710,T.text);
+            cv.text('Keep this screen open.',860,272,36,T.dim);
+        }
+        button(386,'Cancel pairing','PAIR','pair');
+        return;
+    }
+    const info=!r.paired?'Not paired':
+        r.error==='auth'||r.error==='private'?'Check private GitHub access.':
+        r.error==='uplink'?'Offline. Reports saved in iDrive.':
+        r.error==='pending'?'Waiting for GitHub confirmation.':
+        r.error && r.error!=='unknown'?'Upload deferred. Logs saved.':'Paired';
+    cv.text('Private GitHub',854,135,32,T.dim);
+    const ok=dns.message?dns.ok:info==='Paired';
+    UI.fit(cv,dns.busy?'Saving and uploading logs…':dns.message||info,854,201,40,689,
+        dns.busy?T.text:ok?T.green:T.amber);
+    UI.lines(cv,!r.paired?'Your phone encrypts the token for this car. The ppng.io relay carries only the encrypted copy.':
+        r.enabled?'One daily report. Crashes are sent sooner, at most once an hour.':'Manual uploads only.',854,259,29,680,T.text);
+    UI.rule(cv,854,346,686);
+    UI.fit(cv,r.total?r.readable+' of '+r.total+' slots with readable log files':'Waiting for the background check',854,399,30,685,T.text);
+    UI.fit(cv,r.journalFailed?'Journal unavailable. File logs only.':
+        Number.isInteger(r.journal)?'Journal: '+r.journal+' redacted entries':'Waiting for journal check',854,447,28,680,T.dim);
+    UI.fit(cv,r.number?'Last upload: #'+r.number+'  /  '+new Date(r.last*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'No confirmed upload yet',854,492,27,685,T.dim);
+    if(r.paired) {
+        button(100,'Upload now','UPLOAD','upload',true,'logs');
+        button(202,'Automatic reports: '+(r.enabled?'On':'Off'),'AUTO_REPORT','autoReport');
+        button(390,'Pair a new token','PAIR','pair');
+    } else {
+        cv.text('Send private reports',44,143,40,T.text);
+        UI.lines(cv,'Scan a one-time QR code to connect your iPhone and iDrive. No shared Wi-Fi needed.',44,201,32,699,T.dim);
+        button(374,'Pair with iPhone','PAIR','pair',true,'logs');
+    }
+    if(r.paired || r.entries && r.entries.length)
+        button(r.paired?296:274, Number.isInteger(r.scanned)?'Log sources: '+r.scanned+' slots checked':'Log sources','SOURCES','sources');
+}
+
+function shutdown(cv,s,enabled,button) {
+    UI.studio(cv,801,70,799,450);
+    if(g12.vehicle) g12.vehicle(cv,'batteryAux');
+    if(s.phase==='idle') {
+        const expired=s.message.includes('expired');
+        cv.text(expired?'Check expired':'Before shutdown',44,146,41,expired?T.amber:T.text);
+        UI.lines(cv,'Select Park, apply the parking brake and switch off the engine.',44,209,33,706,T.text);
+        button(293,'Check parked vehicle','CHECK','check',true,'power');
+        cv.text('You will be asked to confirm.',44,459,30,T.dim);
+        return;
+    }
+
+    const [title,ink]=PHASE[s.phase];
+    cv.text(title,850,122,37,ink);
+    const ready=s.phase==='ready';
+    const message=ready?'Confirm shutdown to switch off. The car will check again first.':s.message;
+    UI.lines(cv,message,851,454,29,704,T.text);
+    ITEMS.forEach(([key,label,yes,no],i)=>{
+        const y=113+i*59, value=s.results[key];
+        if(i) UI.rule(cv,38,y-40,716);
+        cv.text(label,48,y,31,T.dim);
+        const unknown=s.phase==='blocked'?'Unverified':'—';
+        cv.text(value===true?yes:value===false?no:unknown,748,y,32,
+            value===true?T.text:value===false?T.amber:T.dim,UI.RIGHT);
+    });
+    // The initial check and every retry are entirely above Confirm.
+    if(enabled.cancel) button(315,'Cancel','CANCEL','cancel');
+    if(enabled.check) button(315,'Check again','CHECK','check',true);
+    if(ready) {
+        button(424,'Confirm shutdown','POWER_DOWN','confirm',true,'power',s.seconds+' s left');
+        cv.fillRect(32,510,736*s.seconds/12,5,T.orange);
+    }
+}
+
+function servicePage(cv,section,s,dns,enabled,invoke,pick,home,move) {
+    UI.header(cv,'Services',titles,services.indexOf(section),pick,home,'SVC');
+    UI.panel(cv,0,70,800,450);
+    function button(y,label,key,action,selected,icon,detail) {
+        const active=!!enabled[action], color=active?T.text:T.dim;
+        UI.keyFace(cv,32,y,736,91,active&&selected);
+        if(icon) UI.tabIcon(cv,icon,84,y+45,color);
+        cv.text(label,icon?132:64,y+57,35,color);
+        if(detail) cv.text(detail,733,y+57,31,color,UI.RIGHT);
+        else if(active) UI.arrow(cv,730,y+46,'right',selected?T.text:T.orange);
+        if(cv.own && active) cv.target(32,y,736,91,()=>invoke(action),key,2);
+    }
+    if(section==='logs') reports(cv,dns,button,move,()=>invoke('sources'));
+    else if(section==='shutdown') shutdown(cv,s,enabled,button);
+    else weather(cv,dns,button);
+    UI.divider(cv,800,70,450);
 }
 
 function createPowerPage(ctx, visible, redraw, home) {
-    let section='overview';
-    function open(id){
-        stopPair();
-        section=id;
-        if (section==='logs') readStatus();
-        nativeMask='';
-        if(id==='batteries'){
+    let section='weather', batteryTab=0;
+    function open(id) {
+        const next=services.includes(id)||id==='batteries'?id:'weather';
+        if(showing && next==='batteries') return selectBattery(0);
+        if(next!==section) invalidateView();
+        // Keep a sent request and its result visible across page switches.
+        section=controller.state().phase!=='idle'?'shutdown':next;
+        if(section==='logs') readStatus();
+        if(section==='batteries') {
             batteries();
-            if(!showing)section='overview';
+            if(!showing) section='weather';
         }
+        nativeMask='';
         redraw();
+    }
+    function selectBattery(index) {
+        if(!visible() || !showing || index===batteryTab) return;
+        batteryTab=index;
+        nativeMask='';
+        redraw();
+    }
+    function selectService(index) {
+        if(!visible() || showing || services[index]===section) return;
+        open(services[index]);
+    }
+    function move(step) {
+        if(!visible()) return;
+        if(dns.sourcePage>=0) {
+            const last=Math.ceil(dns.summary.entries.length/sourceRows)-1;
+            dns.sourcePage=Math.min(last,Math.max(0,dns.sourcePage+step));
+            redraw();
+        } else if(showing) selectBattery((batteryTab+step+4)%4);
+        else selectService((services.indexOf(section)+step+3)%3);
+    }
+    function change() {
+        if(allowed(controller.state()).sources) invoke('sources');
+        else move(1);
     }
     const { ui, log } = ctx;
     function createLink() {
@@ -299,7 +305,11 @@ function createPowerPage(ctx, visible, redraw, home) {
     }
     function batteries() {
         if (!visible()) return;
-        if (showing) return section==='batteries' && home?home():invalidateView();
+        if (showing) return batteryTab?selectBattery(0):home?home():invalidateView();
+        if (section!=='batteries') {
+            if(controller.state().phase==='idle' && !dns.busy && !dns.pair) open('batteries');
+            return;
+        }
         if (!allowed(controller.state()).check) return;
         if (!monitor) {
             const cabin=require('./power-cabin').createCabin(ctx.signals);
@@ -313,6 +323,7 @@ function createPowerPage(ctx, visible, redraw, home) {
         }
         log.info('Battery monitor: opened');
         session++;
+        batteryTab=0;
         showing=true;
         nativeMask='';
         monitor.reset();
@@ -323,6 +334,10 @@ function createPowerPage(ctx, visible, redraw, home) {
         statusAt=Date.now();
         try { dns.summary=require('./connection-log').reportStatus(ctx.dataDir); }
         catch (_) { dns.summary=null; }
+        if(dns.sourcePage>=0) {
+            const entries=dns.summary && dns.summary.entries || [];
+            dns.sourcePage=Math.min(dns.sourcePage,Math.ceil(entries.length/sourceRows)-1);
+        }
     }
     function tick() {
         if (dns.pair && !visible()) stopPair();
@@ -355,7 +370,7 @@ function createPowerPage(ctx, visible, redraw, home) {
         if (readyAt !== null) readyTimer = setTimeout(() => { readyTimer = null; update(); }, MIN_CONFIRM_DELAY_MS);
     }
 
-    const dns = { busy:null };
+    const dns = { busy:null, sourcePage:-1 };
     let pairing=null, pairTick=0;
     function stopPair() {
         if (pairing) pairing.stop();
@@ -462,13 +477,16 @@ function createPowerPage(ctx, visible, redraw, home) {
         syncPhase(s.phase);
         if (dns.pair) return {pair:section==='logs' && visible(),dns:false,fixDns:false,check:false,cancel:false,confirm:false};
         if (dns.busy || !visible() || showing || (monitor && monitor.state().busy)) return { dns: false, fixDns: false, check: false, cancel: false, confirm: false };
+        const sources=section==='logs' && s.phase==='idle' && !!(dns.summary && dns.summary.entries && dns.summary.entries.length);
+        if(dns.sourcePage>=0) return {sources,dns:false,fixDns:false,check:false,cancel:false,confirm:false};
         return {
-            dns: (section==='overview'||section==='weather') && s.phase === 'idle',
+            sources,
+            dns: section==='weather' && s.phase === 'idle',
             pair:section==='logs' && s.phase==='idle',
             autoReport:section==='logs' && !!(dns.summary && dns.summary.paired) && s.phase==='idle',
-            upload:(section==='overview'||section==='logs' && !!(dns.summary && dns.summary.paired)) && s.phase === 'idle',
-            fixDns: (section==='overview'||section==='weather') && s.phase === 'idle' && !!dns.issue,
-            check: (section==='overview'||section==='shutdown'||section==='batteries') && (s.phase === 'idle' || s.phase === 'blocked'),
+            upload:section==='logs' && !!(dns.summary && dns.summary.paired) && s.phase === 'idle',
+            fixDns: section==='weather' && s.phase === 'idle' && !!dns.issue,
+            check: (section==='shutdown'||section==='batteries') && (s.phase === 'idle' || s.phase === 'blocked'),
             cancel: s.phase === 'checking' || s.phase === 'ready' || s.phase === 'rechecking',
             confirm: s.phase === 'ready' && s.seconds > 0 && readyAt !== null && Date.now() - readyAt >= MIN_CONFIRM_DELAY_MS
         };
@@ -477,6 +495,11 @@ function createPowerPage(ctx, visible, redraw, home) {
     function invoke(action) {
         const enabled = allowed(controller.state());
         if (!enabled[action]) return;
+        if(action==='sources') {
+            dns.sourcePage=dns.sourcePage>=0?-1:0;
+            update();
+            return;
+        }
         if (action==='pair') return togglePair();
         if (action==='check' && section==='batteries') return;
         if (action==='autoReport') {
@@ -506,8 +529,9 @@ function createPowerPage(ctx, visible, redraw, home) {
 
     function invalidateView() {
         stopPair();
+        dns.sourcePage=-1;
         if (showing) log.info('Battery monitor: closed');
-        if (section==='batteries') section='overview';
+        if (section==='batteries') section='weather';
         clearDns();
         session++;
         showing=false;
@@ -525,8 +549,9 @@ function createPowerPage(ctx, visible, redraw, home) {
         const mask = JSON.stringify([showing,enabled,s.phase]);
         if (mask !== nativeMask) {
             nativeMask = mask;
-            ui.enabled('BTN_BATTERIES', showing || enabled.check);
-            ui.text('BTN_BATTERIES', showing ? section==='batteries'?'THE 7':'Back to vehicle services' : 'Battery monitor');
+            ui.text('BTN_CHANGE',enabled.sources?(dns.sourcePage>=0?'Done':'Log sources'):'Next view');
+            ui.enabled('BTN_BATTERIES', showing);
+            ui.text('BTN_BATTERIES', batteryTab?'Battery':'Map');
             ui.text('BTN_CHECK', s.phase === 'blocked' ? 'Check again' : 'Prepare shutdown');
             ui.enabled('BTN_DNS', enabled.dns);
             ui.enabled('BTN_UPLOAD', !!enabled.upload);
@@ -540,65 +565,24 @@ function createPowerPage(ctx, visible, redraw, home) {
             ui.enabled('BTN_POWER_DOWN', enabled.confirm);
         }
 
-        if (showing) {
-            require('./power-view').render(cv, monitorState, batteries,section==='batteries');
+        if(showing) {
+            require('./power-view').render(cv, monitorState, batteries, batteryTab, selectBattery, g12.vehicle);
             return;
         }
-        lastSeconds = s.seconds;
-        if (s.phase === 'idle') {
-            if(section!=='overview' && section!=='batteries'){
-                shortcut(cv,section,s.message.includes('expired'),dns,enabled,invoke);
-                return;
-            }
-            landing(cv, s.message.includes('expired'), enabled.check, batteries, () => invoke('check'), dns,
-                () => invoke('dns'), () => invoke('fixDns'), () => invoke('upload'));
-            return;
-        }
-        const p = PHASE[s.phase];
-        const ready = s.phase === 'ready';
-        parkedCar(cv);
-        UI.fit(cv, p[0],1001,63,39,554,p[1]);
-        const message = ready ? 'Select Confirm shutdown to switch off. The car will check again first.' : s.message;
-        UI.lines(cv, message, 1002, 118, 32, 554, T.text);
-        if (enabled.check) {
-            UI.keyFace(cv, 990, 432, 576, 79, false);
-            cv.strokeRoundRect(1019, 458, 42, 26, 3, 2, T.orange);
-            cv.fillRect(1062, 464, 4, 14, T.orange);
-            for (let i=0;i<3;i++) cv.fillRect(1025+10*i,464,7,14,T.orange);
-            cv.text('Battery monitor',1092,483,34,T.text);
-            UI.arrow(cv,1529,472,'right');
-            if (cv.own) cv.target(990,432,576,79,batteries,'BATTERIES',2);
-        }
-        UI.panel(cv, 346, 0, 608, 520);
-        conditions(cv, s);
-        // Both Prepare shutdown and Check again stay above Confirm.
-        // Repeating either tap cannot send a shutdown request.
-        const active = enabled.check || enabled.cancel;
-        UI.keyFace(cv, 346, 0, 608, 96, enabled.check);
-        cv.text(enabled.cancel ? 'Cancel' : enabled.check ? 'Check again' : 'Vehicle check', 381, 61, 38, active ? T.text : T.dim);
-        if (active) UI.arrow(cv, 909, 48, enabled.check ? 'right' : 'left');
-        if (cv.own && active) {
-            const action = enabled.check ? 'check' : 'cancel';
-            cv.target(346, 0, 608, 96, () => invoke(action), enabled.check ? 'CHECK' : 'CANCEL', 2);
-        }
-
-        UI.keyFace(cv, 346, 424, 608, 96, enabled.confirm);
-        cv.text(ready ? 'Confirm shutdown' : 'Power down', 381, 485, 38, enabled.confirm ? T.text : '#93989d');
-        if (ready) {
-            cv.text(s.seconds + ' s left', 923, 485, 34, T.text, UI.RIGHT);
-            cv.fillRect(346, 514, 608 * s.seconds / 12, 6, T.orange);
-            if (cv.own && enabled.confirm) cv.target(346, 424, 608, 96, () => invoke('confirm'), 'POWER_DOWN', 2);
-        } else {
-            UI.tabIcon(cv, 'power', 906, 472, '#93989d');
-        }
-        UI.divider(cv, 955, 0, 520);
+        lastSeconds=s.seconds;
+        servicePage(cv,section,s,dns,enabled,invoke,selectService,home,move);
     }
 
     function countdownChanged() {
         return phase === 'ready' && lastSeconds !== controller.state().seconds;
     }
 
-    return { render, open, section:()=>section, invoke, invalidate: invalidateView, countdownChanged, batteries, tick, monitoring:()=>showing };
+    function hasCar() {
+        return showing ? batteryTab!==1 && !!monitor.state().sample :
+            section==='shutdown' && controller.state().phase==='idle';
+    }
+
+    return { render, open, move, change, hasCar, section:()=>section, invoke, invalidate: invalidateView, countdownChanged, batteries, tick, monitoring:()=>showing };
 }
 
 module.exports = { createPowerPage };

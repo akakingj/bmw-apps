@@ -15,7 +15,9 @@ const read = file => fs.readFileSync(require.resolve(root + file), 'utf8');
 const imports = {
     './connection-log':{save(){},async upload(){return 42;},auto:false,
         paired:true,
-        reportStatus(){return {total:19,readable:12,scanned:19,journal:3,paired:this.paired,enabled:this.auto,number:this.paired?41:null,last:1797857000};},
+        reportStatus(){return {total:19,readable:12,scanned:19,journal:3,paired:this.paired,enabled:this.auto,number:this.paired?41:null,last:1797857000,
+            entries:Array.from({length:19},(_,i)=>({id:['cluster_light_keeper','cluster_functions','ambient_config','rear_comfort'][i]||'log_'+i,
+                version:'1.0',coverage:i===1?'partial':i<12?'read':'no-log',journal:i===2,trace:i===3}))};},
         setAutomatic(dir,on){this.auto=on;}},
     ...require('./keeper_home_fixture'),
     './kit/diag': require('../kit/runtime/diag'),
@@ -36,9 +38,9 @@ const imports = {
     }},
     './batteries': require('../components/cluster-light-keeper-helper/files/batteries'),
 };
-function loadPower(requests) {
+function loadPower(requests,reports=imports['./connection-log']) {
     const page={exports:{}};
-    const deps=Object.assign({},imports,{'./dns-client':Object.assign({},require(root+'dns-client'),{
+    const deps=Object.assign({},imports,{'./connection-log':reports,'./dns-client':Object.assign({},require(root+'dns-client'),{
         mobile:async()=>'BMW mobile data: connected  /  LTE',
         request:(action,issue)=>new Promise(resolve=>requests.push({action,issue,resolve}))
     })});
@@ -50,6 +52,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function simulate(own) {
     const b = await bench();
     const requests=[];
+    const reports=Object.assign({},imports['./connection-log']);
     let directCheck;
     const shown = {}, warnings = [];
     const enabled = {}, buttons = {}, events = {};
@@ -92,7 +95,7 @@ async function simulate(own) {
     const mocks = Object.assign({}, imports, {
         fs: {statSync() { throw Error('Cluster Functions not installed'); }},
         './kit/mgu': {run: app => app.start(ctx)},
-        './power-page': loadPower(requests), './mini-preview': {}
+        './power-page': loadPower(requests,reports), './mini-preview': {}
     });
     vm.runInNewContext(read('main.js'), {require: name => mocks[name]});
     tick();
@@ -110,7 +113,9 @@ async function simulate(own) {
         }
     }
     const click = async id => {
-        const cb = own ? frame.targets.find(t => t.key === id).run : buttons['BTN_' + id];
+        const target=own&&frame.targets.find(t=>t.key===id);
+        if(own) assert(target,id+' missing from '+frame.targets.map(t=>t.key).join(', '));
+        const cb=own?target.run:buttons['BTN_'+id];
         const job = cb();
         tick();
         await job;
@@ -123,13 +128,33 @@ async function simulate(own) {
         play(frame.words(), cv);
         fs.writeFileSync(path.join(process.argv[2], 'power-' + name + (own ? '' : '-bar') + '.png'), cv.png());
     };
-    const back = own ? 'STATUS' : 'POWER';
+    // Enter the same map destinations through touch and the native dial.
+    let index=0;
+    async function enter(id) {
+        if(own) return click('HOME:'+id);
+        const dst=imports['./home'].routes.findIndex(r=>r[0]===id);
+        assert(dst!==-1,id);
+        while(index!==dst) {
+            await click('NEXT');
+            index=(index+1)%imports['./home'].routes.length;
+        }
+        await click('CHANGE');
+    }
+    const back=own?'SVC:home':'HOME';
+    const logs=()=>click(own?'SVC:1':'NEXT');
+    const weather=()=>click(own?'SVC:0':'PREV');
+    const shutdown=()=>click(own?'SVC:2':'PREV');
+    async function startCheckPage() {
+        await enter('weather');
+        await shutdown();
+        assert(frame.labels.includes('Shut down'));
+    }
     buttons.BTN_POWER_DOWN();
     if(own){
         const initial=requests.length;
-        const reports=imports['./connection-log'], pairing=imports['./pair-phone'];
+        const pairing=imports['./pair-phone'];
         reports.paired=false;
-        await click('HOME:logs');
+        await enter('weather'); await logs();
         assert.strictEqual(pairing.starts,0);
         assert(frame.labels.includes('Pair with iPhone') && !enabled.BTN_UPLOAD && !enabled.BTN_AUTO_REPORT);
         preview('unpaired');
@@ -145,18 +170,20 @@ async function simulate(own) {
         assert(!pairing.current() && !frame.labels.includes(scan.code));
         await click('PAIR');
         pairing.notify(scan); tick();
-        await click('HOME');
+        await click(back);
         assert(!pairing.current() && pairing.stops===2);
-        await click('HOME:logs');
+        await enter('weather'); await logs();
         await click('PAIR');
         pairing.notify({phase:'checking'}); tick();
         reports.paired=true;
         pairing.notify({phase:'paired'}); tick();
         assert(frame.labels.includes('Upload now') && frame.labels.includes('Pair a new token'));
         assert.strictEqual(requests.length,initial,'pairing does not implicitly upload');
-        await click('HOME');
+        await click(back);
         for(const [route,key] of [['weather','DNS'],['logs','UPLOAD'],['shutdown','CHECK']]){
-            await click('HOME:'+route);
+            await enter('weather');
+            if(route==='logs') await logs();
+            if(route==='shutdown') await shutdown();
             assert(frame.targets.some(t=>t.key===key),route);
             if(route==='shutdown')directCheck=frame.targets.find(t=>t.key==='CHECK');
             assert(!enabled.BTN_POWER_DOWN);
@@ -169,20 +196,15 @@ async function simulate(own) {
                 assert(frame.labels.includes('Automatic reports: On'));
             }
             preview('shortcut-'+route);
-            await click('HOME');
+            await click(back);
         }
         assert.strictEqual(requests.length,initial,'no automatic upload or check');
-        await click('HOME:gong');
+
     }
-    await click('POWER');
+    await enter('weather');
     preview('idle');
-    if (own) {
-        const monitor = frame.targets.find(t => t.key === 'BATTERIES');
-        const prepare = frame.targets.find(t => t.key === 'CHECK');
-        assert(monitor.y + monitor.h <= prepare.y, 'monitor should be first and separate from shutdown');
-    }
-    assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_CANCEL);
-    if (!own) assert(shown.BTN_CHECK && !shown.BTN_TEST && !shown.BTN_NEXT);
+    assert(!enabled.BTN_POWER_DOWN && !enabled.BTN_CANCEL && !enabled.BTN_CHECK);
+    if (!own) assert(!shown.BTN_CHECK && !shown.BTN_TEST && shown.BTN_NEXT);
     assert.strictEqual(binds, 0, 'entering Power must not contact the car');
     const before = requests.length;
     assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX);
@@ -235,11 +257,22 @@ async function simulate(own) {
     requests[reportIndex].resolve(sample);
     await runReport;
     const words=frame.labels.join(' ');
-    for (const word of ['Weather','RTTI','All six DNS checks passed.', 'Upload logs','connected','3 min ago','Not reported'])
+    for (const word of ['Weather','RTTI','All six DNS checks passed.', 'Diagnostic reports','connected','3 min ago','Not reported'])
         assert(words.includes(word),word);
     assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX);
     preview('dns-services');
+    await logs();
     const uploadIndex=requests.length;
+    await click(own?'SOURCES':'CHANGE');
+    assert(!enabled.BTN_UPLOAD && !enabled.BTN_PAIR && !enabled.BTN_AUTO_REPORT);
+    assert(frame.labels.includes('App log · Journal') && frame.labels.includes('App log · Trace name'));
+    preview('sources');
+    await click(own?'SRC:1':'NEXT');
+    assert(frame.labels.includes('log 4  1.0'));
+    await click(own?'SRC:0':'PREV');
+    await click(own?'SRC:2':'CHANGE');
+    assert.strictEqual(requests.length,uploadIndex,'log inventory uses local metadata only');
+    assert(enabled.BTN_UPLOAD && enabled.BTN_PAIR);
     const sending=click('UPLOAD');
     buttons.BTN_UPLOAD();
     assert.strictEqual(requests.length,uploadIndex+1);
@@ -248,15 +281,17 @@ async function simulate(own) {
     await sending;
     assert(frame.labels.includes('Uploaded to private GitHub #42'));
     preview('uploaded');
+    await weather();
     const stale = requests.length;
     const checking = click('DNS');
     events.focus('MAIN',false);
     requests[stale].resolve('missing');
     await checking;
     assert(!enabled.BTN_DNS_FIX && !shown.BTN_DNS_FIX,'late result after losing focus');
-    assert(enabled.BTN_DNS && enabled.BTN_CHECK);
+    assert(enabled.BTN_DNS && !enabled.BTN_CHECK);
     assert.strictEqual(binds, 0, 'DNS repair must not start vehicle diagnostics');
-    await click('BATTERIES');
+    await click(back);
+    await enter('batteries');
     await wait(1);
     // Lose the renderer mid-read. The fallback canvas must show the same
     // monitor, and restoring the renderer must not clear BMW's stop warning.
@@ -282,13 +317,15 @@ async function simulate(own) {
     assert.strictEqual(b.calls.length,0,'a BMW load warning must not initiate any diagnostics');
     await click('BATTERIES');
     for (const event of ['focus', 'visible', 'shutdown']) {
-        await click('BATTERIES');
+        await enter('batteries');
         await wait(1);
         events[event]('MAIN', false);
         events.layout();
         tick();
-        assert(enabled.BTN_CHECK, event + ' must dismiss the monitor even after a layout change');
+        assert(!enabled.BTN_BATTERIES && enabled.BTN_DNS, event + ' must dismiss the monitor even after a layout change');
+        await click(back);
     }
+    await startCheckPage();
     const check = frame.targets.find(t => t.key === 'CHECK');
     await click('CHECK');
     checkTargets();
@@ -297,7 +334,7 @@ async function simulate(own) {
     await buttons.BTN_POWER_DOWN();
     assert.strictEqual(b.writes(), 0, 'immediate repeat');
     await click(back);
-    await click('POWER');
+    await startCheckPage();
     await wait(550);
     tick();
     await buttons.BTN_POWER_DOWN();
@@ -309,9 +346,9 @@ async function simulate(own) {
         assert(enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN, event + ' must clear the check');
     }
     await click('CHECK');
-    await click(own ? 'DISPLAY' : 'VIEW');
-    assert(!enabled.BTN_POWER_DOWN);
-    await click('POWER');
+    await click(own?'SVC:0':'NEXT');
+    assert(!enabled.BTN_POWER_DOWN && enabled.BTN_DNS,'switching tabs clears pending confirmation');
+    await shutdown();
     assert(enabled.BTN_CHECK && !enabled.BTN_POWER_DOWN);
     await click('CHECK');
     await click('CANCEL');
@@ -342,7 +379,7 @@ async function simulate(own) {
     assert.strictEqual(b.writes(), 1);
     preview('accepted');
     await click(back);
-    await click('POWER');
+    await startCheckPage();
     await buttons.BTN_CHECK();
     await buttons.BTN_POWER_DOWN();
     assert.strictEqual(b.writes(), 1, 'no second send after reopening');
@@ -404,10 +441,17 @@ async function delayedStartup(leave, failOnce=false) {
         const cv=new Recorder(1600,520),labels=[];
         cv.text=label=>labels.push(label);
         pg.render(cv);
-        assert(labels.includes('Consumer status') && labels.includes('12.46 V'));
+        assert(labels.includes('Main battery') && labels.includes('12.46 V'));
+        assert(pg.hasCar());
+        pg.move(1); pg.render(cv);
+        assert(labels.includes('Charge / Health') && !pg.hasCar());
+        pg.move(1); pg.render(cv);
+        assert(labels.includes('Supply voltage') && pg.hasCar());
+        labels.length=0;
+        pg.move(1); pg.render(cv);
+        assert(labels.includes('Active systems') && pg.hasCar());
         assert(!labels.includes('All off'), 'unknown consumers must never be treated as off');
-        const systems=labels.slice(labels.indexOf('Consumer status'));
-        assert.strictEqual(systems.filter(label=>label==='Unavailable').length,5);
+        assert.strictEqual(labels.filter(label=>label==='Unavailable').length,5);
     }
 }
 

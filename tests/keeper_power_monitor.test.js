@@ -6,6 +6,7 @@ const {Recorder,play}=require('../kit/runtime/record');
 const {Canvas}=require('../kit/runtime/canvas');
 const {createMonitor}=require('../apps/cluster_light_keeper/power-monitor');
 const {render}=require('../apps/cluster_light_keeper/power-view');
+const vehicle=require('./keeper_home_fixture')['./g12'].vehicle;
 const {readBatteries}=require('../components/cluster-light-keeper-helper/files/batteries');
 const {readAux}=require('../apps/cluster_light_keeper/power-aux');
 
@@ -45,19 +46,35 @@ async function run(){
     function displayed() {
         const cv=new Recorder(1600,520),labels=[];
         cv.text=label=>labels.push(label);
-        render(cv,monitor.state(),()=>{});
+        for(let tab=0;tab<=3;tab++) render(cv,monitor.state(),()=>{},tab,()=>{});
         return labels;
     }
     function preview(name) {
-        const cv=new Recorder(1600,520);
-        cv.own=true;
-        cv.clear('#0b0d10');
-        render(cv,monitor.state(),()=>{});
-        assert.deepStrictEqual(cv.targets.map(t=>t.key),['BATTERIES']);
-        if(!process.argv[2]) return;
-        const canvas=new Canvas(cv.w,cv.h);
-        play(cv.words(),canvas);
-        fs.writeFileSync(path.join(process.argv[2],'battery-'+name+'.png'),canvas.png());
+        const pages=['map','main','aux','loads'];
+        let current=0;
+        const back=()=>{current=0;};
+        const pick=i=>{current=i;};
+        const draw=()=>{
+            const cv=new Recorder(1600,520);
+            cv.own=true;
+            cv.clear('#0b0d10');
+            render(cv,monitor.state(),back,current,pick,vehicle);
+            if(process.argv[2]){
+                const canvas=new Canvas(cv.w,cv.h);
+                play(cv.words(),canvas);
+                fs.writeFileSync(path.join(process.argv[2],'battery-'+name+'-'+pages[current]+'.png'),canvas.png());
+            }
+            return cv;
+        };
+        const map=draw();
+        if(!sample()) return assert.deepStrictEqual(map.targets.map(t=>t.key),['BATTERIES']);
+        for(const [key,expected] of [['BAT:main',1],['BAT:aux',2],['BAT:details',1],['BAT:loads',3]]){
+            map.targets.find(t=>t.key===key).run();
+            assert.strictEqual(current,expected,key);
+            const detail=draw();
+            detail.targets.find(t=>t.key==='BAT:home').run();
+            assert.strictEqual(current,0);
+        }
     }
     await step(0);
     assert.strictEqual(sample().rate.minutes,null);
@@ -72,7 +89,7 @@ async function run(){
     assert(Math.abs(sample().rate.minutes-60)<1e-6);
     preview('main');
     let labels=displayed();
-    for(const text of ['Discharging','16.40 A','Power out','1 h','Accessory timer','All off','Since reset'])
+    for(const text of ['Discharging','16.40 A','Power out','1 h','Accessory timer','All off','In since reset','Out since reset'])
         assert(labels.includes(text),text);
     assert(!labels.includes('Battery current'),'converter current is not the auxiliary battery current');
     // Simulate 15 minutes of consecutive BUM readings. A 2 Ah delta
@@ -139,7 +156,7 @@ async function run(){
         labels=displayed();
         assert(labels.includes('Last reading 5 s ago') && labels.includes('Vehicle diagnostics busy'));
         assert(labels.includes('Last known status') && !labels.includes('Accessory timer'));
-        assert(!labels.includes('Est. time to reserve'));
+        assert(!labels.includes('Estimated time to start reserve'));
         if(!cycle) preview('interrupted');
         await step(1999);
         assert.strictEqual(calls.length,before+1);

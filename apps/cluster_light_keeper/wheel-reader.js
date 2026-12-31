@@ -435,6 +435,11 @@ function create(ctx,visible,changed,damperTab,now=Date.now){
         }
         if(damperTab()){
             if(!v.damper)v.damper=hold('damper',4000);
+            // The damper tab polls valves only. Reuse its active passive
+            // subscriptions for the artwork, outside all estimator inputs.
+            const age=t-s.when.centre;
+            v.centre=age>=0 && age<=400?s.data.centre:null;
+            v.speed=null;
         }else{
             for(const k of ['front','rear'])if(!Number.isFinite(v[k]))v[k]=hold(k,4000);
             for(const k of ['bar','temp'])v[k]=[0,1,2,3].map(i=>v[k] && Number.isFinite(v[k][i])?v[k][i]:hold(k+i,105000));

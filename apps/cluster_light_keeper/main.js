@@ -97,32 +97,26 @@ function displayState(status, cfg) {
 function statusPage(cv, s, test, testing, message) {
     const view = Object.prototype.hasOwnProperty.call(PHASES, s.phase) ? PHASES[s.phase] : WAITING;
     const saved = s.phase === 'watching' && s.pinned;
-    UI.panel(cv,346,0,609,520);
-    cv.text('Green light alert',381,59,39,T.text);
-    UI.speaker(cv,894,45,testing ? T.orange : T.dim);
-    UI.rule(cv,362,87,575);
-    cv.text('BMW gong',381,152,36,T.text);
-    UI.lines(cv,'Plays once when Cluster Functions detects a green light.',381,207,30,518,T.dim);
-    UI.keyFace(cv,375,309,551,103,false);
-    cv.quad([[415,345],[439,361],[415,377],[415,361]],testing ? T.dim : T.orange);
-    cv.text(testing ? 'Playing test...' : 'Test gong',469,374,36,testing ? T.dim : T.text);
-    if(cv.own && !testing) cv.target(375,309,551,103,test,'TEST',1);
+    UI.panel(cv,0,70,782,450);
+    cv.text('BMW gong',42,144,42,T.text);
+    UI.speaker(cv,714,127,testing ? T.orange : T.dim);
+    UI.lines(cv,'Plays once when a green light is detected.',42,201,31,665,T.dim);
+    UI.keyFace(cv,40,284,695,84,false);
+    cv.quad([[78,311],[101,326],[78,341],[78,326]],testing ? T.dim : T.orange);
+    cv.text(testing ? 'Playing test...' : 'Test gong',129,338,36,testing ? T.dim : T.text);
+    if(cv.own && !testing) cv.target(40,284,695,84,test,'TEST',1);
 
-    // The car and light here illustrate the configuration; no live signal feed.
-    UI.intersection(cv,saved,g12);
-    UI.divider(cv,955,0,520);
-    UI.fit(cv,view[0],995,56,39,573,T.text);
+    UI.fit(cv,view[0],827,134,37,706,view[2]);
     if (saved) {
-        cv.text('Profile B',996,105,29,T.dim);
-        cv.fillRect(1120,82,1,25,T.line);
-        cv.text('Green 2, red 0',1145,105,29,T.dim);
+        cv.text('Profile B',828,179,28,T.dim);
+        cv.text('Green 2, red 0',964,179,28,T.dim);
         const release = version(s.version, '');
         const count = Number.isInteger(s.restored) ? s.restored : 0;
-        UI.fit(cv,'Cluster Functions ' + release + '   /   '+ count + (count===1?' restore':' restores'),996,146,26,419,T.dim);
+        UI.fit(cv,'Cluster Functions ' + release + '   /   '+ count + (count===1?' restore':' restores'),828,480,28,710,T.dim);
     } else {
-        UI.lines(cv,view[1],996,102,28,422,T.dim);
+        UI.lines(cv,view[1],828,174,26,721,T.dim);
     }
-    UI.rule(cv,984,402,585);
+    g12.vehicle(cv,'gong');
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
     const result = s.greenEvent && s.greenEvent.result;
     let hint = gong[0], colour = gong[1];
@@ -139,7 +133,7 @@ function statusPage(cv, s, test, testing, message) {
         else hint = 'POC saved. Restart Cluster Functions when parked.';
         if (result !== 'loaded' && result !== 'requested') colour = T.amber;
     }
-    UI.lines(cv, message || hint,996,448,27,565,message ? T.text : colour);
+    UI.lines(cv, message || hint,42,422,28,690,message ? T.text : colour);
 
 }
 
@@ -156,39 +150,36 @@ const TIPS = [
 
 function settingsPage(cv, cfg, status, cursor, focus, change) {
     const [label, colour, hint] = displayState(status, cfg);
-    UI.panel(cv,346,0,609,520);
-    FIELDS.forEach(([field,title,values,names],i)=>{
-        const y=Math.round(i*520/FIELDS.length);
-        const h=Math.round((i+1)*520/FIELDS.length)-y;
-        const mid=y+Math.round(h/2);
+    const start=cursor===7?7:cursor>=5?5:0,count=start===7?1:start===5?2:5;
+    UI.panel(cv,0,70,782,450);
+    for(let i=start;i<start+count;i++){
+        const [field,title,values,names]=FIELDS[i];
+        const h=count===5?90:108,y=70+(i-start)*h,mid=y+h/2;
         const selected = cursor===i;
-        if(selected) UI.highlight(cv,346,y,608,h);
-        else if(i && cursor!==i-1) UI.rule(cv,358,y,582);
-        if(values===SWITCH) UI.check(cv,396,mid,cfg[field]);
-        cv.text(title,values===SWITCH?435:379,mid+12,34,T.text);
+        if(selected) UI.highlight(cv,0,y,782,h);
+        else UI.rule(cv,25,y,732);
+        if(values===SWITCH) UI.check(cv,55,mid,cfg[field]);
+        cv.text(title,values===SWITCH?98:39,mid+12,35,T.text);
         if(values!==SWITCH) {
-            cv.text(names[values.indexOf(cfg[field])],886,mid+11,32,selected ? T.text : T.dim,UI.RIGHT);
-            UI.arrow(cv,922,mid,'right',selected ? T.orange : T.dim,9);
+            cv.text(names[values.indexOf(cfg[field])],703,mid+11,32,selected ? T.text : T.dim,UI.RIGHT);
+            UI.arrow(cv,740,mid,'right',selected ? T.orange : T.dim,10);
         }
-        if(cv.own) cv.target(347,y,606,h,()=>focus(i),'FIELD:'+field,1);
-    });
-    const [field,title,values,names]=FIELDS[cursor];
-    UI.divider(cv,955,0,520);
-    cv.text(title,994,47,37,T.text);
-    if (field === 'enabled' || (status.display && status.display.phase === 'unsupported')) {
-        UI.fit(cv, 'Cluster Functions ' + version(status.version, ''), 995, 87, 27, 575, T.dim);
-        UI.fit(cv, hint, 995, 120, 27, 575, T.dim);
-    } else {
-        const tip = field === 'regen' && !cfg.enabled
-            ? 'Turn on Cluster display to show regeneration alerts in the cluster and HUD.'
-            : TIPS[cursor];
-        UI.lines(cv,tip,995,87,27,575,T.dim);
+        if(cv.own) cv.target(0,y,782,h,()=>focus(i),'FIELD:'+field,1);
     }
+    const [field,title,values,names]=FIELDS[cursor];
+    const showVersion=field==='enabled'||(status.display&&status.display.phase==='unsupported');
+    const tip = field === 'regen' && !cfg.enabled
+        ? 'Turn on Cluster display to show regeneration alerts in the cluster and HUD.'
+        : TIPS[cursor];
+    if(showVersion){
+        UI.fit(cv, 'Cluster Functions ' + version(status.version, ''), 831, 111, 28, 720, T.text);
+        UI.fit(cv, hint, 831, 147, 28, 720, T.dim);
+    }else UI.lines(cv,tip,831,111,28,720,T.dim);
     UI.cluster(cv,cfg,field);
-    UI.segments(cv,988,353,580,80,names,values.indexOf(cfg[field]),
+    UI.segments(cv,829,383,724,72,names,values.indexOf(cfg[field]),
         i=>change(cursor,values[i]), i=>field+':'+values[i]);
-    cv.text('Display status',994,490,28,T.dim);
-    UI.fit(cv,label,1560,490,28,384,colour,UI.RIGHT);
+    cv.text('Display status',831,499,28,T.dim);
+    UI.fit(cv,label,1553,499,28,500,colour,UI.RIGHT);
 }
 
 mgu.run({start(ctx) {
@@ -201,6 +192,7 @@ mgu.run({start(ctx) {
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     const nightAvailable = !!(ctx.spec && ctx.spec.config && ctx.spec.config.nightPanel === true);
     const goHome = () => selectPage('home');
+    const motion = require('./wheel-motion').create(ctx,()=>{dirty=true;});
     const home = require('./home').create(ctx,g12.tour,route=>{
         if(page!=='home' || !visible())return;
         const [id,,next,index]=route;
@@ -232,6 +224,7 @@ mgu.run({start(ctx) {
         if (!visible() || page === next || (next==='night' && !nightAvailable)) return;
         const fromHome = page==='home';
         home.stop();
+        motion.stop();
         cancelTest();
         if (ctx.display && ctx.display._focus) ctx.display._focus(null);
         if (page === 'wheels') wheels.stop();
@@ -268,11 +261,17 @@ mgu.run({start(ctx) {
         lastRead = 0;
         dirty = true;
     }
+    function clusterTab(tab){
+        if(!visible() || (page!=='display' && page!=='status'))return;
+        selectPage(tab===2?'status':'display');
+        if(tab!==2)focus([0,5,0,7][tab]);
+    }
     function switchView() { selectPage(page === 'display' ? 'status' : 'display'); }
     function switchPower() { selectPage(page === 'power' ? 'status' : 'power'); }
     function invalidateView(layoutOnly = false) {
         if (page==='wheels' && !layoutOnly) wheels.stop();
         home.stop();
+        motion.stop();
         cancelTest();
         // Switching between the GPU and iDrive's fallback canvas changes the
         // layout, not the page. Keep only the focused, read-only session.
@@ -300,6 +299,7 @@ mgu.run({start(ctx) {
     function move(step) {
         if (!visible()) return;
         if (page === 'wheels') return wheels.move(step);
+        if (page === 'power') return power.move(step);
         if (page === 'home') return home.move(step);
         if (page === 'dpf') return dpf.native(step < 0 ? 'prev' : 'next');
         if (page === 'rear') return rear.native(step < 0 ? 'prev' : 'next');
@@ -322,7 +322,7 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_NIGHT', () => page === 'night' ? night.exit() : selectPage('night'));
     ui.onClick('BTN_NIGHT_TOGGLE', () => page === 'night' && night.primary());
     ui.onClick('BTN_NIGHT_SHORTCUT', () => page === 'night' && night.shortcut());
-    ctx.onTouch((phase,x,y) => page === 'night' ? night.touch(phase) : page === 'rear' && rear.onTouch(phase,x,y));
+    ctx.onTouch((phase,x,y) => page==='home' ? home.touch(phase,x,y) : page === 'night' ? night.touch(phase) : page === 'rear' && rear.onTouch(phase,x,y));
     if (ctx.onBookmark) ctx.onBookmark(() => {
         if (!nightAvailable || !visible() || ctx.settings.get('nightFavorite') !== true) return;
         selectPage('night');
@@ -335,6 +335,7 @@ mgu.run({start(ctx) {
         if (!visible()) return;
         if (page === 'dpf') return dpf.native('change');
         if (page === 'wheels') return wheels.move(1);
+        if (page === 'power') return power.change();
         if (page === 'home') return home.enter();
         if (page === 'rear') return rear.native('change');
         const [field, , values] = FIELDS[cursor];
@@ -394,9 +395,12 @@ mgu.run({start(ctx) {
         if (page === 'power') power.tick();
         if (page === 'night') night.tick();
         if (page === 'dpf') dpf.tick();
+        motion.tick(visible() && (page==='home' || page==='status' ||
+            (page==='dpf' && dpf.hasCar()) || (page==='power' && power.hasCar())));
         if (!dirty && !(page === 'power' && power.countdownChanged())) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(T.bg);
+        cv.motion=motion;
         const isRear = page === 'rear';
         const isNight = page === 'night', labels = isNight ? night.bar() : [];
         const subpage = isRear && rear.section();
@@ -407,7 +411,7 @@ mgu.run({start(ctx) {
             if (cv.chrome) cv.chrome.tabs = cv.tabInfo;
         }
         const isWheels = page === 'wheels';
-        const hasControls = isWheels || isDpf || isRear || page === 'display' || page === 'home';
+        const hasControls = page === 'power' || isWheels || isDpf || isRear || page === 'display' || page === 'home';
         const monitor = page === 'power' && power.monitoring();
         const section = page==='power' && power.section();
         const barKey = section + ':' + page + ':' + subpage + ':' + cv.own + ':' + monitor + ':' + labels.concat(dpfLabels).join(':');
@@ -428,7 +432,7 @@ mgu.run({start(ctx) {
             }
             for (const id of controls) ui.visible(id, hasControls);
             ui.visible('BTN_CABIN', !!subpage || isDpf);
-            ui.text('BTN_CABIN', isDpf ? 'Back' : 'Cabin menu');
+            ui.text('BTN_CABIN', 'Back');
             ui.visible('BTN_STOP', subpage === 2);
             ui.visible('BTN_BATTERIES', !!monitor || section==='overview');
             for (const id of Object.keys(powerActions)) {
@@ -443,13 +447,16 @@ mgu.run({start(ctx) {
             ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear cabin');
             ui.text('BTN_PREV', isDpf ? dpfLabels[0] : 'Previous');
             ui.text('BTN_NEXT', isDpf ? dpfLabels[1] : 'Next');
-            ui.text('BTN_CHANGE', isDpf ? dpfLabels[2] : isWheels ? 'Next view' : isRear || page==='home' ? 'Select' : 'Change');
+            ui.text('BTN_CHANGE', isDpf ? dpfLabels[2] : isWheels || page==='power' ? 'Next view' : isRear || page==='home' ? 'Select' : 'Change');
             for (const id of controls) ui.enabled(id, hasControls);
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
         ui.enabled('BTN_TEST', page === 'status' && !testing);
-        if (page!=='home' && !isNight && !isWheels && !isDpf && !subpage && !monitor) UI.menu(cv, page, selectPage);
-        if (page==='home') home.render(cv,cfg,status);
+        if (page==='display' || page==='status') {
+            UI.header(cv,'Cluster',['Display','BC pages','Green light gong','DPF alerts'],
+                page==='status'?2:cursor===7?3:cursor>=5?1:0,clusterTab,goHome,'CL');
+        }
+        if (page==='home') home.render(cv);
         else if (isWheels) wheels.render(cv);
         else if (isDpf) dpf.render(cv);
         else if (isNight) night.render(cv);

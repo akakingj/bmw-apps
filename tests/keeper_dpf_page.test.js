@@ -8,18 +8,25 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seven-dpf-page-'));
 const root = path.resolve(__dirname, '..');
 process.on('exit', () => fs.rmSync(tmp, {recursive:true, force:true}));
 fs.cpSync(path.join(root, 'kit/runtime'), path.join(tmp, 'kit'), {recursive:true});
-for (const name of ['interface.js','illustrations.js','sedan.js','g12.pack'])
+for (const name of ['interface.js','illustrations.js','sedan.js','g12.js','g12.pack','map.pack','vehicle-map.js','dpf-screen.js'])
     fs.copyFileSync(path.join(root,'apps/cluster_light_keeper',name),path.join(tmp,name));
-for (const name of ['reader','dpf','dpf-session','demo','sport','catalog'])
+for (const name of ['reader','dpf','dpf-session','demo','catalog'])
     fs.copyFileSync(path.join(root,'apps/dpf_monitor',name+'.js'),path.join(tmp,name+'.js'));
 const local = id => require(path.join(tmp,id));
-const { Recorder } = local('kit/record');
-const { theme } = local('kit/themes');
-const Sport = local('sport');
+const { Recorder,play } = local('kit/record');
+const { Canvas } = local('kit/canvas');
+const screen = local('dpf-screen');
+if (process.argv[2]) fs.mkdirSync(process.argv[2],{recursive:true});
+function capture(cv,name) {
+    if (!process.argv[2]) return;
+    const drawn = new Canvas(cv.w,cv.h);
+    play(cv.words(),drawn);
+    fs.writeFileSync(path.join(process.argv[2],'dpf-'+name+'.png'),drawn.png());
+}
 const createSession = local('dpf-session').createSession;
 // An idle D83 with a reading above the old dial limit. The historical interval
 // is still 258 km away, but the DDE has not predicted a start time.
-function checkSport() {
+function checkOverview() {
     const ctx = {dataDir:tmp,settings:{get:()=>undefined}};
     const session = createSession(ctx, {data:()=>({coolant:105})});
     const reader = session.reader;
@@ -35,7 +42,7 @@ function checkSport() {
         cv.own = true; cv.chrome = {};
         const paint = cv.text.bind(cv);
         cv.text = (s,...args)=>{strings.push(s);paint(s,...args);};
-        Sport.draw(cv,theme(),page,session.snapshot(),()=>{});
+        screen.draw(cv,page,session.snapshot(),()=>{});
         return strings;
     }
     const idle = labels(0);
@@ -43,7 +50,7 @@ function checkSport() {
     assert(idle.includes('204') && !idle.includes('258') && idle.some(s=>s.includes('-8.0 hPa')));
     assert(labels(1).includes('258') && labels(1).includes('To average interval'));
     set('44F8',3.1); set('4B52',29.8);
-    assert(labels(0).some(s=>s.includes('3.1 hPa')) && labels(1).includes('29.8 g'));
+    assert(labels(0).some(s=>s.includes('3.1 hPa')) && labels(1).some(s=>s.includes('29.8 g')));
     assert(labels(4).includes('-8.0 hPa') && labels(4).includes('3.1 hPa'));
     reader.records['44F8'].at -= 16000;
     assert.strictEqual(session.snapshot().pressure,-8,'do not use a stale correction');
@@ -54,9 +61,9 @@ function checkSport() {
     set('44BB',4);
     assert(labels(0).includes('Regeneration requested') && !labels(1).includes('258'));
     set('467E',2);
-    assert(labels(0).includes('Remaining this cycle'));
+    assert(labels(0).includes('Learning soot burn rate') && labels(0).includes('Regeneration active'));
 }
-checkSport();
+checkOverview();
 const pageModule = {exports:{}};
 let handoff = null, reads = 0;
 const io = {
@@ -71,6 +78,9 @@ function frame(page, own=true) {
     const cv = new Recorder(1600,520);
     cv.own = own;
     if (own) cv.chrome = {};
+    cv.labels=[];
+    const text=cv.text.bind(cv);
+    cv.text=(s,...args)=>{cv.labels.push(s);text(s,...args);};
     page.render(cv);
     return cv;
 }
@@ -109,29 +119,33 @@ async function run() {
     const page = createDpfPage(ctx,()=>focused,()=>{},()=>{ exits++; page.setActive(false); });
     try {
         page.open();
-        const standalone = createSession({
-            dataDir:tmp, settings:{get:k=>k==='demo'?'on':undefined}, theme:()=>theme()
-        },{});
-        const expected = new Recorder(1600,520);
-        expected.chrome = {}; expected.own = true;
-        Sport.draw(expected, theme(), 0, standalone.snapshot(), ()=>{});
-        assert.deepStrictEqual(frame(page).words(),expected.words(),'Sport gauge graphics diverged');
-        for (let i=0;i<Sport.count;i++) {
+        assert(!page.hasCar(),'demo must not enable vehicle motion listeners');
+        const overview=frame(page);
+        assert(overview.labels.includes('18.9') && overview.labels.includes('610'));
+        const expected=['Soot mass','During regeneration','Regeneration history','Filter health',
+            'Soot and temperature','Soot mass · g','Regeneration codes'];
+        for (let i=0;i<expected.length;i++) {
             const rendered = frame(page);
             assert.strictEqual(rendered.chrome.tabs.badges[0].text,'DEMO');
-            assert(rendered.targets.length > 0);
-            assert(frame(page,false).n > 0);
+            assert.strictEqual(rendered.chrome.tabs.tabs.length,0,'only one navigation row');
+            assert(rendered.labels.includes('Overview') && !rendered.labels.includes('Sport'));
+            assert(rendered.labels.includes(expected[i]),expected[i]);
+            assert.strictEqual(rendered.images.size,i===0||i===3?1:0,'G12 art');
+            assert.strictEqual(rendered.targets.filter(t=>/^DPF:/.test(t.key)).length,7);
+            assert(frame(page,false).labels.some(s=>s.includes('DEMO')));
+            capture(rendered,i);
             page.native('next');
         }
         press(page,'soot-trend');
         press(page,'back-cycle');
-        press(page,'menu-4');
+        press(page,'DPF:4');
         press(page,'more-data');
-        press(page,'sport');
-        page.tab(6);
+        assert(frame(page).labels.includes('Regeneration codes'));
+        press(page,'DPF:0');
+        press(page,'DPF:5');
+        capture(frame(page),'settings');
         press(page,'DPF_theme:2');
-        press(page,'DPF_BACK');
-        page.tab(0);
+        press(page,'DPF:home');
         assert.strictEqual(exits,1);
         assert.strictEqual(subscriptions+links+calls.length,0,'demo must not touch the vehicle');
         // A delayed helper handoff must never replace a user choice or import test modes.
@@ -155,6 +169,11 @@ async function run() {
         assert.strictEqual(calls.length,1);
         assert.strictEqual(calls[0].udsData.readUInt16BE(0),0xf150);
         assert(!frame(page).chrome.tabs.badges.length,'live readings should not display demo badge');
+        assert(page.hasCar());
+        press(page,'DPF:1');
+        assert(!page.hasCar());
+        press(page,'DPF:3');
+        assert(page.hasCar());
         focused = false;
         page.setActive(false);
         await pause(580);
@@ -176,6 +195,6 @@ async function run() {
         assert.deepStrictEqual(errors,[]);
     } finally { await page.shutdown(); }
     assert.strictEqual(closed,2);
-    console.log('THE 7 DPF: Sport parity, all pages, preferences, demo isolation and reader pause/resume passed');
+    console.log('THE 7 DPF: Overview, gauges, all pages, preferences, demo isolation and reader pause/resume passed');
 }
 run().catch(e=>{ console.error(e); process.exitCode = 1; });

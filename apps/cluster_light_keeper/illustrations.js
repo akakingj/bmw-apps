@@ -67,7 +67,7 @@ function intersection(cv, on, g12) {
 // Subscale cluster. The preview shares the user's saved settings, never a speed
 // reading. A curved bezel clips the sketch to the instrument opening.
 function cluster(cv,cfg,field) {
-    const x=995,y=143,w=562,h=186;
+    const x=923,y=174,w=562,h=186;
     cv.card(x-4,y-4,w+8,h+8,26,[[0,'#73787d'],[0.10,'#373d45'],[0.57,'#12151a'],[1,'#51565a']]);
     cv.roundRect(x-2,y-2,w+4,h+4,24,'#05060a');
     cv.card(x,y,w,h,22,[[0,'#0e1928'],[0.42,'#0a1119'],[1,'#06080b']]);

@@ -1,22 +1,22 @@
 'use strict';
 
-// THE 7 hosts the same Sport pages as the standalone DPF Monitor. The parent
-// owns the kit event handlers and frame clock; this page never starts an app.
+// The standalone monitor supplies the read-only session; THE 7 owns its
+// navigation and layout. Never start a second application or frame clock.
 const fs = require('fs');
 const UI = require('./interface');
 const { theme } = require('./kit/themes');
 const { createSession } = require('./dpf-session');
-const Sport = require('./sport');
+const screen = require('./dpf-screen');
 
 const FIELDS = [
     ['regenTarget', 'End soot target', 6, [4,5,6,7,8,10], ' g'],
     ['liveInterval', 'Refresh interval', 2, [1,2,3,5,10], ' s'],
     ['tempUnit', 'Temperature', 'C', ['C','F'], ['Celsius','Fahrenheit']],
-    ['theme', 'Colour theme', 'm_tricolour', ['m_tricolour','ice','amber','m_red'], ['Sport orange','Ice white','Night amber','M red']],
+    ['theme', 'Colour theme', 'm_tricolour', ['m_tricolour','ice','amber','m_red'], ['Orange','Ice white','Night amber','M red']],
     ['variantPolicy', 'DDE compatibility', 'verified', ['verified','compatible'], ['Verified only','Try unverified DDE']],
     ['demo', 'Data source', 'off', ['off','on'], ['Vehicle','Demo']]
 ];
-const TABS = ['< Home', 'Sport', 'Regeneration', 'History', 'Health', 'Details', 'Settings'];
+const TABS = ['Overview', 'Regeneration', 'History', 'Health', 'Details', 'Settings'];
 const OFFER = '/var/opt/mgu-cluster-light-keeper/dpf-preferences.json';
 
 function preferences(settings) {
@@ -95,7 +95,7 @@ function createDpfPage(ctx, visible, redraw, home) {
         if (active) redraw();
     }
     function select(index) {
-        if (!here() || !Number.isInteger(index) || index < 0 || index >= Sport.count) return;
+        if (!here() || !Number.isInteger(index) || index < 0 || index >= screen.count) return;
         options = false;
         session.open(index);
         redraw();
@@ -126,33 +126,26 @@ function createDpfPage(ctx, visible, redraw, home) {
     function tab(i) {
         if (!here()) return;
         if (i === 0) return home();
-        if (i === TABS.length - 1) { options = true; redraw(); }
+        if (i === TABS.length) { options = true; redraw(); }
         else select(i-1);
     }
     function native(action) {
         if (!here()) return;
         if (action === 'back') return back();
         if (action === 'change') {
-            if (!options) return tab(TABS.length-1);
+            if (!options) return tab(TABS.length);
             const [key,,,values] = FIELDS[cursor];
             return change(cursor, (values.indexOf(settings.get(key))+1) % values.length);
         }
         const step = action === 'prev' ? -1 : action === 'next' ? 1 : 0;
         if (!step) return;
-        if (!options) return select((session.page() + step + Sport.count) % Sport.count);
+        if (!options) return select((session.page() + step + screen.count) % screen.count);
         cursor = (cursor + step + FIELDS.length) % FIELDS.length;
         redraw();
     }
     function drawOptions(cv) {
         const { T } = UI;
-        UI.panel(cv,0,0,1600,520);
-        UI.keyFace(cv,0,0,402,76,false);
-        UI.arrow(cv,40,38,'left',T.text,13);
-        UI.fit(cv, 'DPF Monitor', 79,50,37,300,T.orange);
-        if (cv.own) cv.target(0,0,402,76,back,'DPF_BACK',2);
-        UI.fit(cv,'DPF settings',448,50,37,700,T.text);
-        if (session.demo()) UI.fit(cv,'Demo data',1566,50,31,340,T.amber,UI.RIGHT);
-        UI.rule(cv,0,76,1600);
+        UI.panel(cv,0,70,1600,450);
         FIELDS.forEach(([key,label,,values,format],row) => {
             const y = 81 + row * 73, chosen = !cv.own && cursor === row;
             if (chosen) UI.highlight(cv,0,y,404,69);
@@ -164,14 +157,17 @@ function createDpfPage(ctx, visible, redraw, home) {
     }
     function render(cv) {
         lastFrame = Date.now();
+        const page = session.page();
+        const sel = options ? TABS.length - 1 : page === 5 ? 0 : page === 6 ? 4 : page;
+        const m = options ? null : session.snapshot();
+        const status = m ? m.status : session.demo() ? 'DEMO' : 'LIVE';
+        const badges = status === 'LIVE' ? [] : [{text:status,color:session.demo()?UI.T.orange:UI.T.amber}];
+        cv.tabInfo = { tabs:[], sel:-1, badges };
+        if (cv.chrome) cv.chrome.tabs = cv.tabInfo;
+        UI.header(cv, !cv.chrome && badges.length ? 'DPF · ' + status : 'DPF', TABS, sel,
+            i=>tab(i+1), () => tab(0), 'DPF');
         if (options) drawOptions(cv);
-        else Sport.draw(cv, colours(), session.page(), session.snapshot(), select);
-        if (cv.chrome) {
-            const badges = options ? [] : cv.chrome.tabs.badges;
-            // Trend is reached from Sport; the diagnostic link lives in Details.
-            const sel = options ? TABS.length - 1 : [1,2,3,4,5,1,5][session.page()];
-            cv.chrome.tabs = { tabs:TABS, sel, badges };
-        }
+        else screen.draw(cv,page,m,select);
     }
     function tick() {
         if (reader.visible !== live()) syncReader();
@@ -183,6 +179,8 @@ function createDpfPage(ctx, visible, redraw, home) {
         return Promise.all(subscriptions.splice(0).map(sub => sub.shutdown()));
     }
     return { open, setActive, native, tab, tick, render, shutdown,
+        hasCar: () => live() && !options && (session.page() === 0 || session.page() === 3) &&
+            !(reader.checked && !reader.supported),
         bar: () => options ? ['Previous setting','Next setting','Change'] : ['Previous page','Next page','DPF settings'] };
 }
 

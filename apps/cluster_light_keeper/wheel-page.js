@@ -3,6 +3,7 @@ const UI=require('./interface');
 const {T,MID,RIGHT}=UI;
 const {nominal}=require('./wheel-estimate');
 const journal=require('./wheel-journal');
+const motion=require('./wheel-motion');
 const names=['Front left','Front right','Rear left','Rear right'];
 const signed=(v,d)=>!Number.isFinite(v)?'—':(Math.abs(v)<.5*Math.pow(10,-d)?(0).toFixed(d):(v>0?'+':'-')+Math.abs(v).toFixed(d));
 const fmt=(v,d,unit)=>Number.isFinite(v)?v.toFixed(d)+unit:'—';
@@ -11,40 +12,48 @@ const band=r=>r.range.map(n=>signed(n,1)+'%').join(' to ');
 
 // Positive steering is to the left (screen Y grows downward). Both
 // tyres on an axle show the same reading; no invented Ackermann split.
-function tyre(cv,x,y,a){
+function tyre(cv,x,y,a,turn){
     if(!Number.isFinite(a)){
         cv.circle(x,y,28,'#363e48');
         cv.text('?',x,y+11,34,T.dim,MID);return;
     }
     const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const point=(u,v)=>[x+u*c+v*s,y-u*s+v*c];
     const line=(u,v,U,V,w,col)=>cv.line(x+u*c+v*s,y-u*s+v*c,x+U*c+V*s,y-U*s+V*c,w,col);
-    cv.line(x,y-62,x,y+62,2,'#616d78');
-    for(let i=-18;i<=18;i+=2)
-        line(i,-46,i,46,3,Math.abs(i)===18?'#aab6c2':i%12===0?'#15191e':'#44515d');
-    for(let i=-33;i<=40;i+=11){
-        line(-16,i-3,-7,i+1,3,'#15191e');line(16,i-3,7,i+1,3,'#15191e');
+    for(let i=-78;i<78;i+=10)cv.line(x,y+i,x,y+i+5,2,'#69869e');
+    const outline=[point(-22,-54),point(22,-54),point(22,54),point(-22,54)];
+    cv.quad(outline,'#435a6c');
+    cv.polyline(outline.concat([outline[0]]),2,'#9bb6c7');
+    for(let i=-8;i<=8;i+=8)line(i,-52,i,52,3,'#152736');
+    // The top tread travels towards the nose. Keep its texture phase
+    // independent of the arrow, which represents steering only.
+    const shift=((turn||0)%1+1)%1;
+    for(let j=0;j<10;j++){
+        const i=(j*10+100-shift*100)%100-47;
+        const ink=j===2?T.orange:'#152736';
+        line(-20,i-3,-9,i+1,3,ink);line(20,i-3,9,i+1,3,ink);
     }
-    line(-18,-45,18,-45,6,T.orange);
-    line(-18,46,18,46,3,'#adbac5');
-    line(-9,-54,0,-61,4,T.orange);line(9,-54,0,-61,4,T.orange);
+    line(-20,-53,20,-53,5,T.orange);
+    line(-9,-63,0,-72,4,T.orange);line(9,-63,0,-72,4,T.orange);
 }
-function centre(cv,art){
-    cv.gradientRect(444,70,712,378,[[0,'#0d1218'],[.46,'#3b4e60'],[.475,'#233342'],[.8,'#111820'],[1,T.bg]]);
-    cv.rampRect(444,70,712,378,0,['#090e1499','#090e1400','#090e1499']);
-    art(cv,'2',444,128);
+function centre(cv,art,tab,model){
+    cv.gradientRect(444,70,712,378,[[0,'#091724'],[.46,'#163550'],[.72,'#20425e'],[1,T.bg]]);
+    cv.rampRect(444,70,712,378,0,['#09182488','#09182400','#09182488']);
+    if(art.vehicle)art.vehicle(cv,tab?'dampers':'wheels',model);
+    else art(cv,'2',444,128);
     UI.divider(cv,443,70,378);UI.divider(cv,1155,70,378);
 }
-function wheelView(cv,s,angle){
+function wheelView(cv,s,angle,model){
     ['front','rear'].forEach((axle,i)=>{
         const y=i?411:123;
         cv.text((i?'Rear':'Front')+' axle',770,y,32,T.dim,RIGHT);
-        cv.text(Number.isFinite(s[axle])?signed(s[axle],1)+'°':'Unavailable',807,y,35,s.held && s.held[axle]?T.amber:T.text);
+        cv.text(Number.isFinite(s[axle])?signed(s[axle],1)+'°':'Unavailable',807,y,37,s.held && s.held[axle]?T.amber:T.orange);
     });
     names.forEach((name,i)=>{
         const x=i%2?1156:0,y=i<2?70:259,n=i%2?x+130:x+34;
         if(i>1)UI.rule(cv,x+15,y,414);
         const speeds=s.displaySpeed || s.speed,speed=speeds && speeds[i],p=s.bar && s.bar[i],temp=s.temp && s.temp[i];
-        tyre(cv,x+(i%2?65:379),y+98,angle[i<2?'front':'rear']);
+        tyre(cv,x+(i%2?65:379),y+98,angle[i<2?'front':'rear'],model && model.turns[i]);
         cv.text(name,n,y+43,31,T.dim);
         const number=fmt(speed && speed.speed,2,'');
         cv.text(number,n,y+111,60,s.held && s.held[i]?T.amber:T.text);
@@ -76,10 +85,16 @@ function damperView(cv,s){
     // asynchronous: only show a fresh, commanded target, never its IIST
     // as another measurement or as a substitute for missing ADC data.
     const stale=s.held && s.held.damper;
-    const target=(i,k)=>requested(s,i,k);
+    const target=(i,k)=>s.hideTargets?null:requested(s,i,k);
+    const available=names.some((_,i)=>requested(s,i,'comp')!==null || requested(s,i,'reb')!==null);
     cv.text('Adaptive dampers',800,126,35,T.text,MID);
     if(stale)cv.text('Last readings  ·  up to '+Math.ceil(s.age/1000)+' s old',800,411,31,T.amber,MID);
     else if(!s.damper)cv.text('Waiting for valve readings',800,411,31,T.dim,MID);
+    else if(available){
+        UI.keyFace(cv,628,378,344,60,!s.hideTargets);
+        cv.text(s.hideTargets?'Show target current':'Hide target current',800,418,30,T.text,MID);
+        if(cv.own && s.cmd)cv.target(628,378,344,60,()=>s.cmd('targets'),'WHEEL:targets',2);
+    }
     names.forEach((name,i)=>{
         const x=i%2?1156:0,y=i<2?70:259;
         if(i>1)UI.rule(cv,x+15,y,414);
@@ -100,7 +115,7 @@ function damperView(cv,s){
     cv.text('Valve current and high-side voltage',800,494,30,T.dim,MID);
     cv.text('Reb   Rebound',1566,494,30,T.dim,RIGHT);
 }
-function comparison(cv,s,cmd){
+function comparison(cv,s){
     const {result:r,reported}=s,t=Date.now();
     UI.divider(cv,805,70,378);
     const report=reported||{reason:'Waiting for wheel speeds',n:0,sec:0,value:null};
@@ -130,84 +145,68 @@ function comparison(cv,s,cmd){
             cv.text('Need 15 samples / 8 s',x+719,372,29,T.dim,RIGHT);
         cv.text(i?'Reported km/h only. Not a tyre size measurement.':'Nominal   '+pct(nominal)+'     255/35 R21  /  295/30 R21',x,422,28,T.dim);
     });
-    journal.button(cv,1310,278,'History','history',cmd);
     UI.fit(cv,s.saveFailed?'Could not save history. Readings are held in memory only.':
         r.coarse?'A gearbox range spanning zero cannot tell which tyres roll farther.':
         r.advice?'Persistent rolling difference. Check pressures, tread and tyre fitment. If it persists, consult a workshop.':
-        'Live window: 3 minutes of steady, straight travel above 40 km/h.',32,495,29,1246,r.advice||s.saveFailed?T.amber:T.dim);
+        'Live window: 3 minutes of steady, straight travel above 40 km/h.',32,495,29,1536,r.advice||s.saveFailed?T.amber:T.dim);
 }
-const labels=['Wheels','Dampers','Rolling comparison'];
-function render(cv,art,tab,pick,back,s,angle){
+const labels=['Wheel data','Dampers','Rolling comparison','History'];
+function render(cv,art,tab,pick,back,s,angle,model){
     UI.panel(cv,0,70,1600,378);
-    if(tab===2 && s.showHistory)journal.draw(cv,s.history,s.offset,s.confirm,s.canReset,s.cmd,
+    if(tab===3)journal.draw(cv,s.history||[],s.offset||0,s.confirm,s.canReset,s.cmd,
         item=>item.range?band(item):pct(item.value),Date.now());
-    else if(tab===2)comparison(cv,s,s.cmd);
+    else if(tab===2)comparison(cv,s);
     else{
-        centre(cv,art);
-        if(tab===0)wheelView(cv,s,angle);else damperView(cv,s);
+        centre(cv,art,tab,model);
+        if(tab===0)wheelView(cv,s,angle,model);else damperView(cv,s);
     }
     UI.rule(cv,0,448,1600);
-    UI.arrow(cv,38,35,'left',T.text,12);
-    cv.text('THE 7',73,47,33,T.orange);
-    if(cv.own)cv.target(0,0,268,70,back,'WHEEL:home',2);
-    UI.segments(cv,268,0,1332,70,labels,tab,pick,i=>'WHEEL:'+i);
+    UI.header(cv,'Wheels',labels,tab,pick,back,'WHEEL');
 }
 function create(ctx,art,visible,redraw,home){
-    let tab=0,lastPaint=0,dirty=true,angles={},signature=null;
-    const reader=require('./wheel-reader').create(ctx,visible,(key,value,t)=>{
-        if(key==='front'||key==='rear'){
-            const a=angles[key];
-            if(a && a.to===value){if(t-a.t>=700)dirty=true;return;}
-            angles[key]={from:a && t-a.t<850?a.to:value,to:value,t};
-        }
-        dirty=true;
-    },()=>tab===1);
-    let offset=0,showHistory=false,confirm=false;
+    let tab=0,lastPaint=0,dirty=true,model=motion.state(),signature=null;
+    const reader=require('./wheel-reader').create(ctx,visible,()=>{dirty=true;},()=>tab===1);
+    let offset=0,confirm=false,hideTargets=false;
     function pick(i){
         if(!visible())return;
-        showHistory=confirm=false;offset=0;
+        confirm=false;offset=0;
         tab=i;signature=null;redraw();
     }
     function cmd(action){
-        if(!visible() || tab!==2)return;
-        if(action==='history'){showHistory=true;offset=0;}
-        else if(action==='return'){pick(2);return;}
+        if(!visible())return;
+        if(tab===1 && action==='targets'){hideTargets=!hideTargets;redraw();return;}
+        if(tab!==3)return;
+        if(action==='return'){pick(2);return;}
         else if(action==='older')offset++;
         else if(action==='newer')offset=Math.max(0,offset-1);
-        else if(action==='clear' && confirm && showHistory && reader.resetTyres())pick(2);
-        confirm=showHistory && action==='reset';
+        else if(action==='clear' && confirm && reader.resetTyres()){pick(2);return;}
+        confirm=action==='reset';
         signature=null;redraw();
     }
     function tick(){
         if(!visible())return;
         const now=Date.now();
-        const moving=tab===0 && Object.keys(angles).some(k=>angles[k].from!==angles[k].to && now-angles[k].t<140);
-        if(now-lastPaint<32 || (!moving && !dirty && now-lastPaint<200))return;
+        if(now>=lastPaint && (now-lastPaint<32 || (tab>=2 && !dirty && now-lastPaint<200)))return;
         dirty=false;lastPaint=now;
         const s=reader.snapshot(now);
+        const moving=tab<2 && model.update(s,now);
         if(!s.canReset)confirm=false;
         const age=s.history && s.history.length?Math.floor(now/1000):0;
         const next=JSON.stringify(tab===1?[s.damper,s.held,Math.ceil(s.age/1000),
                 names.map((_,i)=>[requested(s,i,'comp'),requested(s,i,'reb')])]:
-            tab===2?[s.result,s.reported,age,s.canReset,s.saveFailed,confirm,showHistory]:[age,s.displaySpeed,s.front,s.rear,s.held,Math.ceil(s.age/1000),
-                s.bar,s.temp,s.result.reason,s.result.value,s.result.range,moving && now]);
-        if(next!==signature){signature=next;redraw();}
+            tab>=2?[s.result,s.reported,age,s.canReset,s.saveFailed,confirm]:[age,s.displaySpeed,s.front,s.rear,s.held,Math.ceil(s.age/1000),
+                s.bar,s.temp,s.result.reason,s.result.value,s.result.range]);
+        if(moving || next!==signature){signature=next;redraw();}
     }
     function draw(cv){
-        const now=Date.now(),s=reader.snapshot(now),angle={};
+        const now=Date.now(),s=reader.snapshot(now);
         if(!s.result)s.result=require('./wheel-estimate').create().result(now);
-        // Only animate the glyph between two received angles; the numeric
-        // text and estimator always use the latest real sample.
-        for(const k of ['front','rear']){
-            const a=angles[k];
-            angle[k]=Number.isFinite(s[k]) && a && Number.isFinite(a.from)?
-                a.from+(s[k]-a.from)*Math.min(1,Math.max(0,(now-a.t)/100)):s[k];
-        }
-        Object.assign(s,{showHistory,offset,confirm,cmd});
-        render(cv,art,tab,pick,home,s,angle);
+        if(tab<2)model.update(s,now);
+        Object.assign(s,{offset,confirm,cmd,hideTargets});
+        render(cv,art,tab,pick,home,s,model.angle,model);
     }
     return {start:reader.start,shutdown:reader.shutdown,
-        stop(){reader.stop();angles={};signature=null;dirty=true;showHistory=confirm=false;},
+        stop(){reader.stop();model=motion.state();signature=null;dirty=true;confirm=false;},
         move:step=>pick((tab+step+labels.length)%labels.length),tick,render:draw};
 }
 module.exports={create,render};

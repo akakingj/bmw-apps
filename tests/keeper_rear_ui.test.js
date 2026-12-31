@@ -113,24 +113,19 @@ async function simulate(own) {
     const loungeCalls=()=>calls.filter(([cmd])=>cmd==='loungeMode'||cmd==='forgetLounge');
     draw();
     assert(!client, 'rear services opened before navigation');
-    if(own){
-        for(const [route,title] of [['climate','Rear blower'],['seats','Lounge on'],['shades','Window shades'],['screens','Power on']]){
-            await click('HOME:'+route);
-            assert(labels.some(label=>label.includes(title)),route+' '+labels.join(','));
-            assert(!calls.length,'opening a shortcut must not move anything');
-            await click('REAR:page0');
-            assert(!live);
-        }
-        await click('HOME:gong');
-    }
-    await click('REAR','overview');
-    assert(live && !calls.length);
+    const next=async n=>{ for(let i=0;i<n;i++) await click('NEXT'); };
+    if(own) await click('HOME:climate','climate');
+    else { await next(2); await click('CHANGE'); }
+    assert(live && !calls.length && labels.includes('Set 22°C'));
     if(!own){
         assert(shown.BTN_NEXT && !shown.BTN_CHECK && !shown.BTN_TEST);
         await click('NEXT');
-        await click('CHANGE');
+        await click('CHANGE'); // Seats, focused on Left rear
         assert(shown.BTN_STOP && shown.BTN_CABIN);
-        for(let i=0;i<4;i++) await click('NEXT');
+        await next(4);
+        await click('CHANGE'); // Lounge
+        await click('PREV');
+        await click('PREV');
         await click('CHANGE'); // Lounge on
         assert(labels.includes('Start without saving'));
         await click('NEXT');
@@ -143,32 +138,29 @@ async function simulate(own) {
         await click('CHANGE'); // Cancel is the initial focus on confirmation.
         assert(labels.includes('Lounge on'));
         assert.deepStrictEqual(loungeCalls(),[]);
-        await click('CABIN');
+        await click('CABIN'); // Adjust
+        await next(5);
+        await click('CHANGE'); // Lights
         assert(!shown.BTN_STOP);
-        // The last two targets after Lighting are the direct seat shortcuts.
-        for (let i=0;i<3;i++) await click('PREV');
-        await click('CHANGE');
         assert(labels.includes('Left reading light'));
         await click('NEXT');
         await click('CHANGE');
         assert.deepStrictEqual(calls.pop(), ['setLight','left',true]);
         await click('CABIN');
-        await click('REAR');
         assert(!live);
         return;
     }
     const item = (id,label)=>click('REAR:'+id,label);
-    await item('seat-left');
-    assert(!frame.targets.some(t=>t.key==='REAR:part8'||t.key==='REAR:lounge0'));
-    await item('page0');
-    await item('seat-right');
-    assert(frame.targets.some(t=>t.key==='REAR:part8'));
-    await item('page1','climate');
+    assert.deepStrictEqual(frame.targets.filter(t=>/^REAR:\d$/.test(t.key)).length,7);
+    await item('home');
+    assert(!live);
+    await click('HOME:climate');
+    assert(live && !calls.length);
     await item('right+');
     assert.deepStrictEqual(calls.pop(),['setClimateTemperature','right',24]);
     await item('blower7');
     assert.deepStrictEqual(calls.pop(),['setBlower',7]);
-    await item('page2','seats');
+    await item('1','seats');
     const rightHead = find('REAR:marker6');
     const rightArtwork = [...frame.images];
     assert.strictEqual(rightArtwork.length,1);
@@ -177,6 +169,7 @@ async function simulate(own) {
     assert(labels.includes('Firmer') && labels.includes('Softer'));
     assert.strictEqual(calls.filter(([name])=>name==='moveSeat').length,beforeMarker);
     await item('left','left');
+    await item('parts');
     assert(!frame.targets.some(t=>t.key==='REAR:part8'));
     assert.strictEqual(frame.images.size,1,'Draw only the selected seat');
     assert(!frame.images.has(rightArtwork[0]),'Do not reuse the right seat on the left');
@@ -185,9 +178,18 @@ async function simulate(own) {
     assert(labels.includes('Raise') && labels.includes('Lower'));
     await item('move0');
     assert.deepStrictEqual(calls.pop(),['moveSeat','left','SEAT_ADJUSTMENT_HEADREST_UP',850,undefined]);
+    await item('memory','memory');
     await item('Recall2');
     assert.deepStrictEqual(calls.pop(),['recallSeatMemory','left',2]);
+    await item('Save1','memory-confirm');
+    assert(labels.includes('Overwrite left rear M1?'));
+    const savedCalls=calls.length;
+    await find('REAR:loungeConfirm').run();
+    assert.strictEqual(calls.length,savedCalls);
+    await item('loungeConfirm');
+    assert.deepStrictEqual(calls.pop(),['storeSeatMemory','left',1]);
     await item('right');
+    await item('lounge','lounge');
     await item('lounge0','lounge-pick');
     assert(!frame.targets.some(t=>t.key==='REAR:move0'||t.key==='REAR:Save1'));
     const cancel=find('REAR:loungeCancel');
@@ -200,10 +202,10 @@ async function simulate(own) {
     await item('loungeCancel');
     staleConfirm.run();
     const afterCancel=calls.length;
-    const forward=find('REAR:move0');
-    assert(cancelX>=forward.x && cancelX<forward.x+forward.w && cancelY>=forward.y && cancelY<forward.y+forward.h);
-    touch(1,cancelX,cancelY); // Immediate second tap at Cancel now lies on Forward.
-    await find('REAR:move0').run();
+    const off=find('REAR:lounge1');
+    assert(cancelX>=off.x && cancelX<off.x+off.w && cancelY>=off.y && cancelY<off.y+off.h);
+    touch(1,cancelX,cancelY); // Immediate second tap at Cancel now lies on Lounge off.
+    await off.run();
     assert.strictEqual(calls.length,afterCancel);
     assert.deepStrictEqual(loungeCalls(),[]);
     await item('lounge0');
@@ -220,8 +222,9 @@ async function simulate(own) {
     assert.deepStrictEqual(loungeCalls(),[['loungeMode',true,2]]);
     assert(labels.includes('Passenger M2 saved.'));
     assert(labels.includes('Lounge off (M2)'));
-    await item('page3');
-    await item('page2');
+    await item('2');
+    await item('1');
+    await item('lounge');
     assert(labels.some(label=>label.includes('restores front passenger M2')));
     await item('lounge0','lounge-forget');
     assert(!frame.targets.some(t=>t.key==='REAR:loungeSkip'||t.key==='REAR:loungeM2'));
@@ -245,6 +248,8 @@ async function simulate(own) {
     assert.deepStrictEqual(loungeCalls(),[['loungeMode',true,2],['loungeMode',true,3],['forgetLounge'],['forgetLounge']]);
     await item('lounge0');
     await item('loungeSkip');
+    assert(labels.includes('Start without saving?'));
+    await item('loungeConfirm');
     assert.deepStrictEqual(calls.pop(),['loungeMode',true]);
     assert(labels.includes('Lounge without return.'));
 
@@ -262,17 +267,24 @@ async function simulate(own) {
     let finish;
     client.pending=new Promise(resolve=>{finish=resolve;});
     await item('lounge0');
-    const pending=item('loungeSkip');
+    await item('loungeSkip');
+    const pending=item('loungeConfirm');
     draw(); // pending command has returned the user to the seat screen
-    await item('page1');
-    assert(labels.includes('Rear blower'));
+    await item('0');
+    assert(labels.includes('Set 22°C'));
     finish('Late response');
     await pending;
     assert(!labels.includes('Late response'));
     client.pending=null;
-    await item('page2');
+    await item('1');
+    await item('parts','parts');
+    assert(frame.targets.some(t=>t.key==='REAR:part8'));
     await item('part8');
     const t=find('REAR:move0'), x=t.x+5, y=t.y+5;
+    const justSelected=calls.length;
+    assert(touch(1,x,y));
+    assert.strictEqual(calls.length,justSelected,'a repeat tap on a seat part started a movement');
+    now+=600;
     assert(touch(1,x,y));
     assert.deepStrictEqual(calls.pop(),['moveSeat','right','SEAT_ADJUSTMENT_FOOTREST_SWING_OUT',30000,undefined]);
     draw();
@@ -289,13 +301,15 @@ async function simulate(own) {
     t.run();
     focused=true;events.focus('MAIN',true);draw();
     assert(live && calls.length===before);
-    await item('page3','massage');
+    await item('2','massage');
+    await item('left','massage-left');
+    await item('right');
     await item('intensity3');
     assert.deepStrictEqual(calls.pop(),['setMassage','right',3,3]);
-    await item('page4','heating');
+    await item('3','heating');
     await item('heat2');
     assert.deepStrictEqual(calls.pop(),['setSeatClimate','right','heat',2]);
-    await item('page5','shades');
+    await item('4','shades');
     await item('rear');
     assert.deepStrictEqual(calls.pop(),['shade','rear','toggle']);
     assert(labels.includes('Partly open') && labels.includes('Closed'));
@@ -305,7 +319,7 @@ async function simulate(own) {
     }
     await item('all0');
     assert.deepStrictEqual(calls.pop(),['shade','all','open']);
-    await item('page7','lighting');
+    await item('5','lighting');
     assert(labels.includes('Left courtesy light') && labels.includes('Right courtesy light'));
     assert(!frame.targets.some(t=>/^REAR:(ambient|brightness|colour|cabin|.*Courtesy)/.test(t.key)));
     for (const which of ['left','right']) {
@@ -316,7 +330,7 @@ async function simulate(own) {
     }
     const oldAction=find('REAR:rightOn').run;
     client.state.lighting.flexLight = 'No service';
-    await item('page7','lighting-unavailable');
+    await item('5','lighting-unavailable');
     assert(labels.includes('Roof switch'));
     assert(!frame.targets.some(t=>/^REAR:(left|right|cabin)(On|Off)$/.test(t.key)));
     const count=calls.length;
@@ -324,18 +338,18 @@ async function simulate(own) {
     assert.strictEqual(calls.length,count);
     client.state.lighting.flexLight='Online';
     client.state.lights.left=null;
-    await item('page7');
+    await item('5');
     assert(!frame.targets.some(t=>t.key==='REAR:leftOn'));
     assert(find('REAR:rightOn'));
-    await item('page6','screens');
+    await item('6','screens');
     await item('left');
     await item('remoteUp');
     assert.deepStrictEqual(calls.pop(),['remote','direction','UP','left']);
-    await item('page0');
-    await click('DISPLAY');
+    await item('home');
+    await click('HOME:layout');
     assert(!live);
     assert(!touch(1,x,y));
 }
 Promise.all([simulate(true),simulate(false)]).then(()=>{
-    console.log('Cockpit Tools: seven rear sections, hit areas, seat markers, Lounge confirmation, hold, resume and native bar passed.');
+    console.log('THE 7: seven rear tabs, hit areas, seat markers, memory/Lounge confirmation, hold, resume and native bar passed.');
 }).catch(e=>{console.error(e);process.exitCode=1;});
