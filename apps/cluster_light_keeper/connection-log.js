@@ -201,7 +201,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const apps=snapshot.apps, events=snapshot.events.slice();
     const zero=zeroCheck(local(path.join(dir,ZERO),1024));
     if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.8.21',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.8.22',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');

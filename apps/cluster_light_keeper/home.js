@@ -33,7 +33,8 @@ function caption(cv,i,cfg,status,temps) {
         monitor:'Soot, temperature and regeneration',
         batteries:'Charge, current and active systems',
         layout:cfg.enabled ? speedName[cfg.speed]+' speed digits   /   '+cfg.feather+' px map blend' : 'Map style, speed digits and cluster pages',
-        gong:status.gong==='ready' && status.mini ? 'BMW gong ready   /   Play a test' : 'Check the camera profile and test the gong',
+        gong:status.alertsOff ? 'Green light alert off in Cluster Functions' :
+            status.gong==='ready' && status.mini ? 'BMW gong ready   /   Play a test' : 'Check the camera profile and test the gong',
         regen:!cfg.enabled?'Enable Cluster display to show DPF alerts':
             'Cluster and head-up display   /   '+(cfg.regen?'On':'Off'),
         wheels:'Axle steering, dampers and tyre comparison',

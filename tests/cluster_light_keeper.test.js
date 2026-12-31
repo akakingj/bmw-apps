@@ -18,17 +18,18 @@ const SPEC = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8
 };
 const GONG_SCHEMA = 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json';
 const OLD_GONG = 'const GONG_CALL = { location: 0, identifier: 208, duration: 0, type: 16, distance: 0, angle: 0 };';
-const NEW_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
+const SAMPLE_GONG = "const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };";
+const NEW_GONG = SAMPLE_GONG.replace("'SAMPLE_GONG'", "'POC'");
 const INPUT = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : OLD_GONG + "\n" +
     "function call() { return Promise.resolve(this.signals.call(this.gong, 'requestGong', Object.assign({ handle: this.gongHandle }, GONG_CALL), 2500)); }\n";
 // Exercise the legacy repair with the old declaration, and the untouched
 // current declaration in the already-repaired and automatic playback paths.
-const SOURCE = INPUT.replace(NEW_GONG,OLD_GONG);
+const SOURCE = INPUT.replace(SAMPLE_GONG,OLD_GONG);
 const FIXED_SOURCE = SOURCE.replace(OLD_GONG,NEW_GONG);
-if(INPUT.includes(NEW_GONG))assert.strictEqual(FIXED_SOURCE,INPUT);
+if(INPUT.includes(SAMPLE_GONG))assert.strictEqual(FIXED_SOURCE,INPUT.replace(SAMPLE_GONG,NEW_GONG));
 const INTERFACE = {methods:{requestGong:{schema:{e:[
     {n:'duration',t:'Enum',e:{SINGLE:0}},
-    {n:'type',t:'Enum',e:{SAMPLE_GONG:16}},
+    {n:'type',t:'Enum',e:{SAMPLE_GONG:16,POC:12}},
 ]}}}};
 const originalUid = 12322;
 const tempBase = fs.realpathSync(os.tmpdir());
@@ -210,7 +211,23 @@ try {
     assert.strictEqual(expect('watching').gong,'unsupported');
     assert.strictEqual(fs.readFileSync(race,'utf8'),SOURCE);
 
-    // Already repaired by upstream; don't rewrite or take a new backup.
+    // A changed or absent POC enum is not a verified target.
+    const noPoc = JSON.parse(JSON.stringify(INTERFACE));
+    delete noPoc.methods.requestGong.schema.e[1].e.POC;
+    installGong(12342, SOURCE, noPoc);
+    assert.strictEqual(expect('watching').gong,'unsupported');
+    assert.strictEqual(fs.readFileSync(race,'utf8'),SOURCE);
+
+    // Upstream's named SAMPLE_GONG must also become POC before socket startup.
+    installGong(12342, SOURCE.replace(OLD_GONG,SAMPLE_GONG), INTERFACE);
+    assert.strictEqual(expect('watching').gongPatched,true);
+    assert.strictEqual(fs.readFileSync(race,'utf8'),FIXED_SOURCE);
+    put(again, Object.assign({},confirmed,{greenLightCluster:false}));
+    assert.strictEqual(expect('watching').alertsOff,true);
+    put(again, confirmed);
+    assert.strictEqual(expect('watching').alertsOff,false);
+
+    // Already repaired: don't rewrite or take a new backup.
     const backupBefore=fs.readFileSync(p.gongBackup,'utf8');
     installGong(12342,FIXED_SOURCE,INTERFACE);
     const native=expect('watching');
@@ -224,7 +241,7 @@ try {
     assert.strictEqual(keeper.run(p,opts).mini,true);
     const withMini = fs.readFileSync(race,'utf8');
     assert.ok(withMini.includes('mini-client.js') && withMini.includes('clip.play(fallback)'));
-    assert.ok(withMini.includes(NEW_GONG), 'Original gong stays available for fallback');
+    assert.ok(withMini.includes(NEW_GONG), 'The fallback must use POC too');
     assert.strictEqual(keeper.run(p,opts).gongPatched,undefined);
     assert.strictEqual(keeper.run(p,{authorizeMini:()=>false}).mini,false);
     assert.strictEqual(fs.readFileSync(race,'utf8'),withMini);

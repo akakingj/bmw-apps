@@ -8,7 +8,7 @@ const vm = require('vm');
 const manifest = require('../apps/cluster_light_keeper/app.json');
 const source = fs.readFileSync(require.resolve('../components/cluster-light-keeper-helper/files/mini-server'), 'utf8');
 
-async function request(version, saved) {
+async function request(version, saved, outcome) {
     const replies = [], stdin = new EventEmitter();
     stdin.setEncoding = () => {};
     let uid = 0, plays = 0, level;
@@ -45,7 +45,8 @@ async function request(version, saved) {
                 }
                 options.beforeRequest();
                 ++plays;
-                options.accepted();
+                if (outcome === 'declined') options.rejected();
+                else if (outcome !== 'unconfirmed') options.accepted();
             }
         }
     };
@@ -67,6 +68,8 @@ async function request(version, saved) {
     for (const v of ['0.6.13', '0.6.14', '0.6.15', '0.6.16', '0.6.17', '0.6.18', '0.6.19', '0.6.20', '0.6.21', '0.6.22', '0.6.23', '0.6.24', '0.6.25']) assert.deepStrictEqual(await request(v, 6), accepted('bmw'));
     for (const bad of [undefined, 0, 2, 4, 5, 6, '5', 100, -1, null])
         assert.deepStrictEqual(await request(manifest.version, bad), accepted('bmw'));
+    assert.deepStrictEqual((await request(manifest.version, undefined, 'declined')).replies, ['TRY','NO']);
+    assert.deepStrictEqual((await request(manifest.version, undefined, 'unconfirmed')).replies, ['TRY','HOLD']);
     assert.deepStrictEqual(await request('99.99.99'), { replies: ['NO'], plays: 0, level: undefined });
     console.log('Automatic POC: native BMW gong, ignored saved levels, legacy clients and unknown version rejection passed.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

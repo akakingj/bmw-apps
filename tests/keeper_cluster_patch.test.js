@@ -110,15 +110,23 @@ function run(release) {
         const current = read(target('green_light.js'));
         if (!patchedGong) {
             assert(!current.equals(gong));
-            assert(current.includes('mini-client.js') && current.includes('SAMPLE_GONG'));
+            assert(current.includes('mini-client.js') && current.includes("type: 'POC'") && !current.includes("type: 'SAMPLE_GONG'"));
             assert.strictEqual(get(p.gongBackup).original, gong.toString());
             patchedGong = current;
-            if (['0.18.0','0.18.1'].includes(pkg.version)) {
+            if (['0.18.0','0.18.1','0.18.2','0.18.3'].includes(pkg.version)) {
                 const code=current.toString().match(/    _playGong\(\) \{[\s\S]*?\n    \}/)[0];
                 let plays=0,native=0,pending;
-                const host=new Function('require','GONG_CALL','return {'+code+'};')(
-                    ()=>({play:fn=>{plays++;pending=fn;}}),{});
-                host.gong={};host.signals={call:()=>{native++;}};
+                const declaration=current.toString().match(/^const GONG_CALL = .+;$/m)[0];
+                const host=new Function('require',declaration+'return {'+code+'};')(
+                    ()=>({play:fn=>{plays++;pending=fn;}}));
+                host._slow=()=>true;
+                host.gongHandle=80;
+                host.gong={};host.signals={call:(proxy,method,params)=>{
+                    assert.strictEqual(method,'requestGong');
+                    assert.strictEqual(params.type,'POC');
+                    assert.strictEqual(params.duration,'SINGLE');
+                    native++;
+                }};
                 host.timer=null;
                 host._playGong();
                 assert.strictEqual(plays,0);
@@ -129,6 +137,16 @@ function run(release) {
                 pending();
                 assert.strictEqual(native,0);
                 host._playGong();
+                pending();
+                assert.strictEqual(native,1);
+                host._slow=()=>false;
+                host._playGong();
+                pending();
+                assert.strictEqual(native,1,'no late fallback after moving');
+                host.gong=null;
+                host._slow=()=>true;
+                host._playGong();
+                assert.strictEqual(plays,4,'missing startup proxy must not suppress the helper');
                 pending();
                 assert.strictEqual(native,1);
             }
@@ -157,11 +175,21 @@ function run(release) {
         put(path.join(home, 'someipInterfaces', 'de_bmw_infotainment_gp_gongplayer_IGPCommand.json'),
             { methods: { requestGong: { schema: { e: [
                 { n: 'duration', t: 'Enum', e: { SINGLE: 0 } },
-                { n: 'type', t: 'Enum', e: { SAMPLE_GONG: 16 } }
+                { n: 'type', t: 'Enum', e: { SAMPLE_GONG: 16, POC: 12 } }
             ] } } } });
         install(stock);
         // No companion settings -> original profile and gong maintenance only.
         expect('off', stock);
+        // Replay an update over the 0.8.18–21 wrapper with the wrong fallback.
+        if (patchedGong.includes('this.timer === session')) {
+            const previous=patchedGong.toString().replace("type: 'POC'", "type: 'SAMPLE_GONG'")
+                .replace('if (!this.timer) return;', 'if (!this.gong || !this.signals.call) return;')
+                .replace('this.timer === session && this.gong && this.signals.call && this._slow() && ', 'this.timer === session && ');
+            put(target('green_light.js'), Buffer.from(previous));
+            assert.strictEqual(expect('off', stock).gongPatched,true);
+            assert.strictEqual(get(p.gongBackup).original, gong.toString());
+            assert.strictEqual(expect('off', stock).gongPatched,undefined);
+        }
         put(path.join(path.dirname(p.registry), 'cluster_light_keeper.json'), { userId: 12323 });
         put(path.join(app, 'source', 'package.json'), { name: 'cluster_light_keeper' });
         choose({ enabled: 'true' });
@@ -373,7 +401,7 @@ function run(release) {
             const prior = Object.assign({},pins), proof = pins[pkg.version];
             const receipt = path.join(p.tool,'cluster-release.json');
             const companion = path.join(app,'source','package.json');
-            put(companion,{name:'cluster_light_keeper',version:'0.8.21'});
+            put(companion,{name:'cluster_light_keeper',version:'0.8.22'});
             const pkg7 = keeper.keeperPackage(p);
             let calls = 0;
             const verify = (hashes) => keeper.verifyPending(p,pkg7,5050,(_,args)=>{

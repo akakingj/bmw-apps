@@ -138,5 +138,15 @@
     "full_map.js": "1f0ace61dfa98f0ea9f6311ca18eb31c16d8d7f6d85ea1a8c080aad8fc714781",
     "app.js": "389b27c06f9abd32e61a0f2fcd8056e516855dab4d123672c6fdf4d97657b5fd",
     "hud_overlay.js": "b19a9540f383f37af9859fc43d55c38ab295daf6fa7e82968701bfeda9fe7bb9"
+  },
+  "0.18.2": {
+    "full_map.js": "1f0ace61dfa98f0ea9f6311ca18eb31c16d8d7f6d85ea1a8c080aad8fc714781",
+    "app.js": "389b27c06f9abd32e61a0f2fcd8056e516855dab4d123672c6fdf4d97657b5fd",
+    "hud_overlay.js": "b19a9540f383f37af9859fc43d55c38ab295daf6fa7e82968701bfeda9fe7bb9"
+  },
+  "0.18.3": {
+    "full_map.js": "1f0ace61dfa98f0ea9f6311ca18eb31c16d8d7f6d85ea1a8c080aad8fc714781",
+    "app.js": "4c61c4ef6b78d9efe6cc93d9b93564ace9e8c97102f4be18ce1dc07633afcdb8",
+    "hud_overlay.js": "b19a9540f383f37af9859fc43d55c38ab295daf6fa7e82968701bfeda9fe7bb9"
   }
 }

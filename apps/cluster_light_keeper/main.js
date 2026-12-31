@@ -124,9 +124,10 @@ function statusPage(cv, s, test, testing, message) {
     }
     UI.rule(cv,984,402,585);
     const gong = Object.prototype.hasOwnProperty.call(GONG_PHASES, s.gong) ? GONG_PHASES[s.gong] : GONG_WAITING;
-    const hint = s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic gong unavailable. You can still test the gong.' :
+    const hint = s.alertsOff ? 'In Cluster Functions, enable Green light alert on the HUD or cluster.' :
+        s.gong !== 'ready' ? gong[0] : !s.mini ? 'Automatic gong unavailable. You can still test the gong.' :
         'BMW gong ready. Restart Cluster Functions after an update.';
-    UI.lines(cv, message || hint,996,448,27,565,message ? T.text : s.gong==='ready'? T.text : gong[1]);
+    UI.lines(cv, message || hint,996,448,27,565,message ? T.text : s.alertsOff ? '#eeb66d' : gong[1]);
 }
 
 const TIPS = [

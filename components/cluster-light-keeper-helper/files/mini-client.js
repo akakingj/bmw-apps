@@ -23,7 +23,7 @@ function request() {
             while ((end = data.indexOf('\n')) >= 0) {
                 const word = data.slice(0,end);
                 data = data.slice(end+1);
-                if (word === 'OK') return done(true);
+                if (word === 'OK' || (word === 'HOLD' && claimed)) return done(true);
                 if (word === 'NO') return done(false);
                 if (word === 'TRY' && !claimed) {
                     claimed = true;
