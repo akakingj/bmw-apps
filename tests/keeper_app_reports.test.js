@@ -259,7 +259,14 @@ function errors() {
     const body=log.payload(home,home).body;
     assert.deepStrictEqual(JSON.parse(body.split('\n')[1]).greenLight,
         {version:'0.18.3',disk:'ready',route:'direct-poc',alertsOff:false,result:'requested',at:clock});
-    for (const word of banned) assert(!body.includes(word));
+    fs.writeFileSync(path.join(home,'status.json'),JSON.stringify({
+        version:'0.18.4',display:{phase:'ready'},gong:'ready',mini:true,alertsOff:false,
+        greenInstance:unsafe,greenEvent:{at:clock,result:'playing',route:'preview-poc',token:unsafe}
+    }));
+    const playback=log.payload(home,home).body;
+    assert.deepStrictEqual(JSON.parse(playback.split('\n')[1]).greenLight,
+        {version:'0.18.4',disk:'ready',route:'preview-poc',alertsOff:false,result:'playing',at:clock});
+    for (const word of banned) assert(!body.includes(word) && !playback.includes(word));
     const data=JSON.parse(body.split('\n')[1]);
     assert(data.shortened && body.length<60100);
     for (const name of ['high','cornL','cornR']) assert(data.events.some(e=>e[5].includes(name+' refused (NRC 22)')));
@@ -334,6 +341,8 @@ async function run(){
         assert.strictEqual(await background('0.9.0',12223),0);
         assert.strictEqual(await background('0.9.1',12222),1);
         assert.strictEqual(await background('0.9.1',12223),0);
+        assert.strictEqual(await background('0.9.2',12222),1);
+        assert.strictEqual(await background('0.9.2',12223),0);
         assert.strictEqual(await background('0.8.24',12222),0);
         startupErrors();
         errors();

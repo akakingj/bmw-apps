@@ -94,17 +94,23 @@ function displayState(status, cfg) {
     return ['Waiting for the next check', T.amber, 'The check can take up to 40 seconds.'];
 }
 
-function statusPage(cv, s, test, testing, message) {
+function statusPage(cv, s, test, testing, message, restart, restarting) {
     const view = Object.prototype.hasOwnProperty.call(PHASES, s.phase) ? PHASES[s.phase] : WAITING;
     const saved = s.phase === 'watching' && s.pinned;
     UI.panel(cv,0,70,782,450);
     cv.text('BMW gong',42,144,42,T.text);
     UI.speaker(cv,714,127,testing ? T.orange : T.dim);
-    UI.lines(cv,'Plays once when a green light is detected.',42,201,31,665,T.dim);
-    UI.keyFace(cv,40,284,695,84,false);
-    cv.quad([[78,311],[101,326],[78,341],[78,326]],testing ? T.dim : T.orange);
-    cv.text(testing ? 'Playing test...' : 'Test gong',129,338,36,testing ? T.dim : T.text);
-    if(cv.own && !testing) cv.target(40,284,695,84,test,'TEST',1);
+    cv.text('One chime when the light turns green.',42,188,30,T.dim);
+    const busy = testing || restarting;
+    UI.keyFace(cv,40,212,695,78,false);
+    cv.quad([[78,236],[101,251],[78,266],[78,251]],busy ? T.dim : T.orange);
+    cv.text(testing ? 'Playing test...' : 'Test gong',129,263,35,busy ? T.dim : T.text);
+    UI.keyFace(cv,40,300,695,78,false);
+    UI.fit(cv,restarting ? 'Checking Park...' : 'Restart green light',76,351,35,624,busy ? T.dim : T.text);
+    if (cv.own && !busy) {
+        cv.target(40,212,695,78,test,'TEST',1);
+        cv.target(40,300,695,78,restart,'RESTART_GREEN',2);
+    }
 
     UI.fit(cv,view[0],827,134,37,706,view[2]);
     if (saved) {
@@ -126,12 +132,13 @@ function statusPage(cv, s, test, testing, message) {
     } else if (s.gong === 'ready') {
         if (!s.mini) hint = 'Automatic gong unavailable. You can still test the gong.';
         else if (result === 'loaded') hint = 'BMW POC loaded in Cluster Functions.';
+        else if (result === 'playing') hint = 'Last green light: BMW confirmed POC playback.';
         else if (result === 'requested') hint = 'Last green light: BMW POC requested.';
         else if (result === 'blocked') hint = 'Last alert skipped: speed or alert changed.';
         else if (result === 'unavailable') hint = 'Last alert: BMW gong unavailable.';
         else if (result === 'unconfirmed') hint = 'Last alert: no reply from BMW gong.';
-        else hint = 'POC saved. Restart Cluster Functions when parked.';
-        if (result !== 'loaded' && result !== 'requested') colour = T.amber;
+        else hint = 'Update saved. Let iDrive sleep fully, then check for POC loaded.';
+        if (result !== 'loaded' && result !== 'playing') colour = T.amber;
     }
     UI.lines(cv, message || hint,42,422,28,690,message ? T.text : colour);
 
@@ -187,7 +194,7 @@ mgu.run({start(ctx) {
     if (ctx.display) require('./controller').bindController(ctx);
     const visible = () => ui.isVisible('MAIN') && ui.hasFocus('MAIN');
     let cfg = preferences(ctx.settings.get('keeperExtras'));
-    let testing = false, generation = 0, message = '', until = 0;
+    let testing = false, restarting = false, generation = 0, message = '', until = 0;
     let wheels = null, page = 'home', barPage = '', power = null, rear = null, night = null, dpf = null;
     let cursor = 0, dirty = true, status = {}, key = '', lastRead = 0;
     const nightAvailable = !!(ctx.spec && ctx.spec.config && ctx.spec.config.nightPanel === true);
@@ -202,7 +209,7 @@ mgu.run({start(ctx) {
         if(next==='power')power.open(id);
     },()=>{dirty=true;});
     async function testGong() {
-        if (page !== 'status' || testing || !visible()) return;
+        if (page !== 'status' || testing || restarting || !visible()) return;
         testing = true;
         dirty = true;
         message = 'Requesting gong...';
@@ -216,6 +223,23 @@ mgu.run({start(ctx) {
         } finally {
             until = Date.now() + 6000;
             testing = false;
+            dirty = true;
+        }
+    }
+    async function restartGreen() {
+        if (page !== 'status' || testing || restarting || !visible()) return;
+        const ticket = ++generation;
+        const active = () => generation === ticket && page === 'status' && visible();
+        restarting = dirty = true;
+        message = 'Checking Park and standstill...';
+        try {
+            const response = await require('./green-restart').restart(ctx, readStatus, active);
+            if (active()) message = response;
+        } catch (_) {
+            if (active()) message = 'No restart confirmed. Check Cluster Functions.';
+        } finally {
+            until = Date.now() + 7000;
+            restarting = false;
             dirty = true;
         }
     }
@@ -333,6 +357,7 @@ mgu.run({start(ctx) {
     ui.onClick('BTN_NEXT', () => move(1));
     ui.onClick('BTN_CHANGE', () => {
         if (!visible()) return;
+        if (page === 'status') return restartGreen();
         if (page === 'dpf') return dpf.native('change');
         if (page === 'wheels') return wheels.move(1);
         if (page === 'power') return power.change();
@@ -391,7 +416,7 @@ mgu.run({start(ctx) {
             const next = JSON.stringify(status);
             if (key !== next) { key = next; dirty = true; }
         }
-        if (message && !testing && Date.now() >= until) { message = ''; dirty = true; }
+        if (message && !testing && !restarting && Date.now() >= until) { message = ''; dirty = true; }
         if (page === 'power') power.tick();
         if (page === 'night') night.tick();
         if (page === 'dpf') dpf.tick();
@@ -430,7 +455,7 @@ mgu.run({start(ctx) {
                 ui.text('BTN_NIGHT_TOGGLE', labels[0]);
                 ui.text('BTN_NIGHT_SHORTCUT', labels[1]);
             }
-            for (const id of controls) ui.visible(id, hasControls);
+            for (const id of controls) ui.visible(id, hasControls || (id==='BTN_CHANGE' && page==='status'));
             ui.visible('BTN_CABIN', !!subpage || isDpf);
             ui.text('BTN_CABIN', 'Back');
             ui.visible('BTN_STOP', subpage === 2);
@@ -447,11 +472,12 @@ mgu.run({start(ctx) {
             ui.text('BTN_REAR', isRear ? 'Green light' : 'Rear cabin');
             ui.text('BTN_PREV', isDpf ? dpfLabels[0] : 'Previous');
             ui.text('BTN_NEXT', isDpf ? dpfLabels[1] : 'Next');
-            ui.text('BTN_CHANGE', isDpf ? dpfLabels[2] : isWheels || page==='power' ? 'Next view' : isRear || page==='home' ? 'Select' : 'Change');
+            ui.text('BTN_CHANGE', page==='status' ? 'Restart green light' : isDpf ? dpfLabels[2] : isWheels || page==='power' ? 'Next view' : isRear || page==='home' ? 'Select' : 'Change');
             for (const id of controls) ui.enabled(id, hasControls);
             if (page !== 'power') for (const id of Object.keys(powerActions)) ui.enabled(id, false);
         }
-        ui.enabled('BTN_TEST', page === 'status' && !testing);
+        ui.enabled('BTN_TEST', page === 'status' && !testing && !restarting);
+        if (page==='status') ui.enabled('BTN_CHANGE', !testing && !restarting);
         if (page==='display' || page==='status') {
             UI.header(cv,'Cluster',['Display','BC pages','Green light gong','DPF alerts'],
                 page==='status'?2:cursor===7?3:cursor>=5?1:0,clusterTab,goHome,'CL');
@@ -463,7 +489,7 @@ mgu.run({start(ctx) {
         else if (isRear) rear.render(cv);
         else if (page === 'power') power.render(cv);
         else if (page === 'display') settingsPage(cv, cfg, status, cursor, focus, change);
-        else statusPage(cv, status, testGong, testing, message);
+        else statusPage(cv, status, testGong, testing, message, restartGreen, restarting);
         return ui.image('MAIN_GFX', cv);
     });
 }});

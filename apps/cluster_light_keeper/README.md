@@ -1,6 +1,6 @@
 # THE 7
 
-**0.9.1** opens on your 740Ld. Select a label with the controller, or tap a label or marker on the car. The native fallback uses Previous, Next and Select.
+**0.9.2** opens on your 740Ld. Select a label with the controller, or tap a label or marker on the car. The native fallback uses Previous, Next and Select.
 
 ![THE 7 vehicle map](../../docs/seven-090/home.png)
 
@@ -13,9 +13,9 @@
 
 Home shows independent front and rear steering. While the map is visible, the app reads the measured rear steering angle at most four times a second during movement or briefly after steering at a stop. It uses the same read-only HSR signal as Wheel data. There is no background polling. Highlight Rear cabin to read rear temperatures. Night Panel remains hidden.
 
-The automatic green-light alert introduced in 0.8.23 uses the same single BMW POC request from Cluster Functions as **Test gong**. The sample gong is never used as a fallback. Camera and foresight events were replayed offline through Cluster Functions 0.18.4. Cabin sound still needs confirmation.
+The automatic green-light alert uses the **Test gong** player, including the matching BMW playback confirmation. The illustrated 629 wheels rotate using signed wheel speed and blend into motion blur as spoke detail exceeds the display frame rate. Calipers and reflections stay fixed.
 
-While parked, update **THE 7 background check** first, then **THE 7**. In **Cluster → Green light gong**, **POC saved** means the patch was verified on disk. Allow Cluster Functions to start again normally. **BMW POC loaded** or a last-alert result confirms the new handler ran. Allow up to a minute for the status to refresh.
+While parked, update **THE 7 background check** first, then **THE 7**. In **Cluster → Green light gong**, **Update saved** means the patch is on disk only. Allow a full iDrive sleep/wake after the background check has run. **BMW POC loaded** or a new alert result confirms the new handler ran. Allow up to a minute for the status to refresh.
 
 ## Wheels & xDrive
 
@@ -125,7 +125,7 @@ Open **Services → Diagnostic reports**. The page shows how many slots have rea
 
 **Pair with an iPhone (owner only)**
 
-Update **THE 7 background check**, then **THE 7**, both to 0.9.1. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
+Update **THE 7 background check**, then **THE 7**, both to 0.9.2. Allow up to a minute for the helper to prepare storage. Both devices need internet but do not need to be on the same network.
 
 1. Prepare a fresh [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=THE%207%20reports&target_name=alexp50&issues=write) restricted to **bmw-connecteddrive-logs**, with **Issues: Read and write** and mandatory metadata read only. Revoke any previously shared token.
 2. While parked, select **Diagnostic reports → Pair with iPhone** (or **Pair a new token**). Scan the on-screen QR code with Camera. Check that Safari opens **https://alexp50.github.io/bmw-apps/** and the six digits match iDrive.
@@ -195,7 +195,7 @@ Keep Cluster Functions connected to its original Store source. Install THE 7 whi
 
 On first use the helper saves profile B only if Cluster Functions already has it set and its saved camera learning agrees (green 2, red 0). While the head unit is awake the helper checks about every 40 seconds, skipping Store deployments in progress. If a compatible update resets the profile, it restores that single setting and preserves all other settings. If the installed version no longer describes B as green 2, red 0, or learned values contradict the profile, the tool leaves it alone.
 
-The same check replaces the known numeric or named sample gong with POC when the head unit confirms the expected audio interface. It also recognises the previous automatic alert code after an upgrade. It keeps a backup of the latest original source in the background tool's data directory and changes only the gong request. This check is independent of whether the camera profile has been saved. Builds with a different request or audio interface are left alone.
+The same check replaces the known numeric or named sample gong with POC when the head unit confirms the expected audio interface. It also recognises the previous automatic alert code after an upgrade. It keeps a backup of the latest original source in the background tool's data directory and updates the alert handler and adds its restart listener. This check is independent of whether the camera profile has been saved. Builds with a different request or audio interface are left alone.
 
 The background check verifies the replacement bytes and checks for a matching startup receipt from Cluster Functions. An update that restores the original file gets a new receipt ID. Old receipts cannot acknowledge a new patch. No app-only restart is supported by the verified Store interface, so the helper waits for a normal app start and never forces an exit. Uninstall the tool as well as the app to stop checking; reinstalling Cluster Functions from its original Store source restores its supplied app files.
 
@@ -203,9 +203,9 @@ The background check verifies the replacement bytes and checks for a matching st
 
 **Green light gong → Test gong** and the automatic alert request the same single BMW POC cue. BMW controls volume and mixing. THE 7 ignores older volume preferences. A request without a playback confirmation does not prove that the gong sounded.
 
-Leaving the page cancels pending tests. Calls and priority audio can still interrupt playback. Automatic green-light cues require an active GO alert and a fresh low-speed reading. There is no second request on interruption, rejection or timeout. Private reports distinguish a pending load, a loaded handler, a blocked or unavailable cue, an unconfirmed call and a POC request. A request does not prove that the gong was audible. If both green-light displays are off, enable the alert for the cluster or HUD inside Cluster Functions.
+Leaving the page cancels pending tests. Automatic cues require an active GO alert and a fresh low-speed reading. The local player checks speed again. If its socket is unreachable before anything is sent, Cluster Functions can make one POC request directly. There is no sample gong or retry after handoff. The status and private report distinguish a direct request from BMW's matching PLAYING notification, which still cannot prove the sound was audible. If both green-light displays are off, enable the alert for the cluster or HUD inside Cluster Functions.
 
-Update the app and background check together. Restart iDrive and allow about 40 seconds for the check. When ready, reopen Cluster Functions if it loaded the previous code.
+**Restart green light** restarts the running alert inside Cluster Functions. It checks Park and zero speed, refuses active alerts and Store installs, clears old light detections and waits for the running handler to acknowledge the new timer. It cannot load the first update into an already running older process. The Store has no supported standalone restart for one app; killing the process can trigger recovery and lose settings. There is no forced exit, platform restart or instrument cluster reset.
 
 ## Optional cluster display
 
@@ -229,7 +229,7 @@ The DPF page reuses fresh D83 request and activity readings from the dashboard o
 
 ### DPF alerts
 
-1. Update both THE 7 packages to **0.9.1**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
+1. Update both THE 7 packages to **0.9.2**. Keep a [supported Cluster Functions build](#optional-cluster-display) installed. In Cluster Functions, enable **Info bar** for the cluster and **Displays on HUD** for the head-up display.
 2. In **THE 7 → Cluster → Display**, switch on **Cluster display** and **DPF alerts**. **DPF page** controls the separate BC page. It can stay off.
 3. Wait for **Ready**, then restart Cluster Functions to load the updated files. Keep Cluster Functions running with both displays available. You can close THE 7 and DPF Monitor.
 

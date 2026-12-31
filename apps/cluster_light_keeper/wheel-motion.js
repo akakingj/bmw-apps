@@ -22,27 +22,52 @@ function pose(id,a,degrees){
         dx:side*half*(Math.sin(theta)-Math.sin(view))};
 }
 
-// Fixed budget: no per-frame images, pixel uploads, or transforms on the
-// underlying car. Only the paired spokes rotate. Brakes and illumination stay
-// in the camera frame as the whole wheel swivels around its centre plane.
-function paint(cv,id,a,left,top,k,turn,kmh,angle){
+// Integrate a soft shutter over the distance travelled in one display
+// frame. The 629's twenty tips disappear into a ring before the ten fork
+// roots, then the five bolt holes. Never slow or reverse the actual phase
+// to fake a readable spin (the wagon-wheel effect at native frame rates).
+function exposure(turns,pieces){
+    const sigma=tau*.425*turns*pieces;
+    const gain=Math.exp(-.5*sigma*sigma);
+    return gain<.02?0:gain;
+}
+
+// A single fixed studio reflection for the face-on camera. All ramp
+// stops are constant: the renderer retains every unique ramp it sees.
+const reflection={ramp:['#00020c68','#06080b22','#303a7007','#e7e5df22','#bcc2c508',
+    '#feffff18','#242f460a','#17192225','#00020c68']};
+const bands=[ // inner radius, visible rotor tone, rotational mean
+    [.905,8,48],[.862,21,59],[.839,30,67],[.795,8,54],[.745,15,62],
+    [.704,32,70],[.62,21,74],[.52,20,81],[.463,16,94],[.384,18,106],
+    [.352,8,125],[.313,14,146],[.275,34,132],[.19,42,83]
+];
+
+// Only the forked spokes and lug holes rotate. Illumination, lip and
+// caliper are anchored to the view, including when either axle steers.
+function paint(cv,id,a,left,top,k,turn,travel,angle){
     const [x,y,rx,ry,shear,hx,hy]=rims[id][a];
     const p=pose(id,a,angle),r=k*ry,ox=left+x*k,cy=top+y*k,cx=ox+k*p.dx;
     const hubX=cx+(hx-x)*k*p.scale,hubY=cy+(hy-y)*k;
     const width=k*rx*p.scale;
+    // Use the native circle primitive face-on. Other views project to
+    // ellipses, so retain the original artwork's perspective and shear.
+    const round=(w,h)=>Math.abs(w-h)<Math.max(.7,h*.025) && Math.abs(shear*k)<.25;
     function oval(mid,w,h,color){
+        if(round(w,h)){cv.circle(mid,cy,h,color);return;}
         let u=0,v=-1;
-        for(let j=1;j<=12;j++){
-            const t=(j-6)*Math.PI/12,m=Math.cos(t),n=Math.sin(t);
+        const rows=(h>r*.8 || !tips)?10:6;
+        for(let j=1;j<=rows;j++){
+            const t=(j/rows-.5)*Math.PI,m=Math.cos(t),n=Math.sin(t);
             const l=mid+v*shear*k,d=mid+n*shear*k;
-            // Overlap by one pixel to keep antialiasing from exposing the
-            // original silver spokes between adjacent trapezoids.
-            cv.quad([[l-u*w,cy+v*h-.6],[l+u*w,cy+v*h-.6],[d+m*w,cy+n*h+.6],[d-m*w,cy+n*h+.6]],color);
+            // Hide the original spokes between adjacent trapezoids.
+            const ink=Array.isArray(color)?metal(color[0]*(.93+.09*(n+v))):color;
+            cv.quad([[l-u*w,cy+v*h-.6],[l+u*w,cy+v*h-.6],[d+m*w,cy+n*h+.6],[d-m*w,cy+n*h+.6]],ink);
             u=m;v=n;
         }
     }
     const edge=(t,f)=>[cx+(width*Math.cos(t)+shear*k*Math.sin(t))*f,cy+r*Math.sin(t)*f];
     const line=(u,v,w,col)=>cv.line(u[0],u[1],v[0],v[1],w,col);
+    const tips=exposure(travel,20),roots=exposure(travel,10),bolts=exposure(travel,5);
     if(Math.abs(angle)>.2){
         const base=rx*k;
         oval(ox,base*1.08,r*1.065,'#08090a');
@@ -53,37 +78,67 @@ function paint(cv,id,a,left,top,k,turn,kmh,angle){
         }
     }
     if(width<1.6)return;
-    oval(cx,width*1.06,r*1.05,'#08090b');
+    // Conserve the average silver/graphite tone as the moving details
+    // fade into their circumferential mean. No per-frame texture uploads.
+    const metal=(v,alpha=1)=>[v,v,Math.min(v+2,255),alpha*255];
+    const steel=(base,peak,gain)=>metal(base+(peak-base)*(1-gain));
+    const face=round(width,r);
+    oval(cx,width*1.045,r*1.038,'#101012');
+    if(face){
+        let start=1;
+        for(const [end,base,peak] of bands){
+            cv.arc(cx,cy,end*r-.3,start*r+.3,0,360,steel(base,peak,end<.38?roots:tips));
+            start=end;
+        }
+    }else{
+        oval(cx,width*.98,r*.98,steel(6,55,tips));
+        oval(cx,width*.74,r*.74,steel(20,74,tips));
+        if(!tips)oval(cx,width*.57,r*.57,steel(17,88,tips));
+        oval(hubX,width*.416,r*.416,steel(12,107,roots));
+    }
     const side=p.side*(a?-1:1);
-    line([cx+side*width*.69,cy-r*.28],[cx+side*width*.69,cy+r*.18],
-        Math.max(1,width*.24),'#276295');
-    // Reduce contrast at speed; a highlight sweeping around with the
-    // spokes looks like the entire light source is revolving.
-    const soft=Math.abs(kmh)>28;
+    const pad=cx+side*width*.67;
+    line([pad,cy-r*.34],[pad,cy+r*.23],Math.max(1,width*.275),'#0a1a33');
+    line([pad,cy-r*.34],[pad,cy+r*.23],Math.max(1,width*.19),'#276295');
+    line([pad,cy-r*.22],[pad,cy+r*.16],Math.max(1,width*.068),'#16355c');
+    line([pad,cy-r*.092],[pad,cy+r*.024],Math.max(.75,width*.021),'#9badbe');
+    if(tips<1)line([pad,cy-r*.34],[pad,cy+r*.23],Math.max(1,width*.28),metal(66,.62*(1-tips)));
     const ray=(t,f)=>{
         const lip=edge(t,1);
         return [hubX+(lip[0]-hubX)*f,hubY+(lip[1]-hubY)*f];
     };
-    for(let i=0;i<10;i++){
+    if(roots)for(let i=0;i<10;i++){
         const t=tau*(i/10-p.side*turn);
-        const lit=Math.sin(t)<-.28;
-        const shade=lit?(soft?'#9a9791':'#d9d4c9'):(soft?'#807d78':'#adaaa6');
-        for(const side of [-1,1]){
-            const rod=t+side*.145;
-            const inset=ray(t+side*.095,.23),tip=ray(rod,.966);
-            line(inset,tip,Math.max(1.05,width*.112),lit?'#4b4b4d':'#3e3d3c');
-            line(ray(t+side*.14,.25),ray(rod+side*.036,.973),Math.max(.67,width*.048),shade);
+        // The studio light is brightest below the hub on the G12 render.
+        // Angular falloff is continuous rather than switching at a spoke.
+        const lit=206+45*Math.sin(t);
+        line(ray(t,.256),ray(t,.315),Math.max(1,width*.139),metal(lit,roots));
+        if(tips)for(const branch of [-1,1]){
+            const outer=t+branch*.154;
+            if(face)line(ray(t+branch*.13,.39),ray(outer,.965),Math.max(1,width*.086),metal(40,tips));
+            cv.quad([ray(t+branch*.028,.318),ray(t+branch*.213,.294),
+                ray(outer+branch*.019,.98),ray(outer-branch*.029,.98)],metal(lit,tips));
         }
     }
-    for(let i=0;i<24;i++)line(edge(tau*i/24,.98),edge(tau*(i+1)/24,.98),
-        Math.max(1,r*.046),i<12?'#93928f':'#e0dbd2');
-    oval(hubX,width*.234,r*.234,'#57565a');
-    for(let i=0;i<5;i++){
-        const t=tau*(i/5-p.side*turn);
-        cv.circle(hubX+width*.17*Math.cos(t),hubY+r*.17*Math.sin(t),Math.max(.6,width*.038),'#171615');
+    if(face){
+        cv.arc(cx,cy,r*.25,r*.96,0,360,'#ffffff',reflection);
+        cv.arc(cx,cy,r*.954,r*.981,0,360,'#a5a5a3');
+        cv.arc(cx,cy,r*.981,r*1.006,0,360,'#efede8');
+    }else{
+        for(let i=0;i<24;i++)line(edge(tau*i/24,.98),edge(tau*(i+1)/24,.98),
+            Math.max(1,r*.046),metal(205-32*Math.sin(tau*i/24)));
     }
-    cv.circle(hubX,hubY,Math.max(.75,width*.107),'#c4c4bf');
-    cv.circle(hubX,hubY,Math.max(.6,width*.079),'#243750');
+    oval(hubX,width*.239,r*.239,steel(64,55,bolts));
+    if(bolts)for(let i=0;i<5;i++){
+        const t=tau*(i/5-p.side*turn);
+        cv.circle(hubX+width*.167*Math.cos(t),hubY+r*.167*Math.sin(t),Math.max(.6,width*.047),metal(12,bolts));
+    }
+    cv.circle(hubX,hubY,Math.max(.75,width*.107),'#191a1c');
+    cv.circle(hubX,hubY,Math.max(.6,width*.068),'#6286a5');
+    if(width>17){
+        cv.arc(hubX,hubY,0,width*.064,0,90,'#e8e8e8');
+        cv.arc(hubX,hubY,0,width*.064,180,270,'#e8e8e8');
+    }
 }
 
 // On pages without DSC reads, accept only qualified per-corner values
@@ -104,19 +159,29 @@ function speed(s,i){
 }
 function state(){
     const turns=[0,0,0,0],speeds=[null,null,null,null],angle={},tracks={};
-    let previous=null;
+    const travel=[0,0,0,0],rolling=[false,false,false,false];
+    let previous=null,shutter=1000/30;
     function update(s,t){
         // The native software fallback redraws artwork at about 4 Hz.
         // Permit its scheduling jitter, never bridge a full road-signal TTL.
         const dt=previous!==null && t>=previous && t-previous<400?t-previous:0;
+        // Instant attack on a slow frame; ease back to avoid pumping from
+        // small timing variations. Duplicate paints do not advance time.
+        if(dt)shutter=Math.max(1000/30,dt,.91*shutter);
         let changed=false;
         for(let i=0;i<4;i++){
             const next=speed(s,i),old=speeds[i];
-            if(next!==old)changed=true;
+            const last=travel[i];
+            if(next)rolling[i]=true;
+            if(next!==null)travel[i]=Math.abs(next)*shutter/(3600*circumference[i>>1]);
             if(dt && next && old && Math.sign(next)===Math.sign(old)){
                 turns[i]=(turns[i]+dt*(old+next)/(7200*circumference[i>>1]))%1;
-                changed=true;
             }
+            // Keep phase current through a fully blurred interval so it
+            // emerges in the right place on braking. Do not redraw an
+            // identical exposure solely because the wheel is still turning.
+            if(next!==null && (next!==old || (dt && next)) &&
+                (exposure(last,5) || exposure(travel[i],5)))changed=true;
             speeds[i]=next;
         }
         for(const axle of axles){
@@ -139,11 +204,11 @@ function state(){
         if(!rims[id])return;
         for(let a=0;a<2;a++){
             const i=2*a+(id==='320'?1:0),degrees=angle[axles[a]];
-            if(speeds[i] || turns[i] || Math.abs(degrees)>.2)
-                paint(cv,id,a,x,y,k,turns[i],speeds[i]||0,degrees||0);
+            if(rolling[i] || Math.abs(degrees)>.2)
+                paint(cv,id,a,x,y,k,turns[i],travel[i],degrees||0);
         }
     }
-    return {update,draw,turns,angle};
+    return {update,draw,turns,angle,travel};
 }
 
 // Passive motion feeds are shared by all artwork pages. Only Home adds
@@ -186,4 +251,4 @@ function create(ctx,redraw,now=Date.now){
     }
     return {tick,stop,quietUntil:rear.quietUntil,draw(cv,id,x,y,k){if(session)session.model.draw(cv,id,x,y,k);}};
 }
-module.exports={state,create,pose};
+module.exports={state,create,pose,exposure};

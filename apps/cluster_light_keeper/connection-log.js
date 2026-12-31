@@ -200,7 +200,7 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
     const apps=snapshot.apps, events=snapshot.events.slice();
     const zero=zeroCheck(local(path.join(dir,ZERO),1024));
     if (!zero && !checks.length && !apps.length && !history.length) throw Error('empty');
-    const data={schema:2,version:'0.9.1',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
+    const data={schema:2,version:'0.9.2',classifier:snapshot.classifier||1,timeUnit:'UTC seconds',reason,history,checks,
         appFields:['id','version','coverage','lines','warnings','errors','crashes','lastWrite'],
         eventFields:['at','app','level','category','occurrences'],apps,events};
     if (snapshot.classifier===3) data.eventFields.push('message','version','timeSource');
@@ -212,8 +212,9 @@ function payload(dir,root=ROOT,reason='manual',snapshot=appHistory(root)) {
         data.greenLight={version:display.version, disk:choice(keeper.gong,['ready','retry','unsupported','error']),
             alertsOff:keeper.alertsOff===true};
         if (keeper.gong==='ready' && keeper.mini===true && sample.result) {
-            data.greenLight.route='direct-poc';
-            data.greenLight.result=choice(sample.result,['pending','loaded','requested','blocked','unavailable','unconfirmed']);
+            if (sample.route==='preview-poc' || sample.route==='direct-poc') data.greenLight.route=sample.route;
+            else if (!keeper.greenInstance) data.greenLight.route='direct-poc';
+            data.greenLight.result=choice(sample.result,['pending','loaded','requested','playing','blocked','unavailable','unconfirmed']);
             if (time(sample.at)) data.greenLight.at=sample.at;
         }
     }

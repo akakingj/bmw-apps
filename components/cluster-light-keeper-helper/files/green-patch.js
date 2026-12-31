@@ -5,13 +5,15 @@
 const crypto = require('crypto');
 const path = require('path');
 const checkout = path.basename(path.dirname(__dirname)) === 'cluster-light-keeper-helper';
+const restart = checkout ? require('../../../apps/cluster_light_keeper/green-restart') : require('./green-restart');
+const {requestPoc} = require('./mini-client');
 const pocRequest = checkout ? require('../../../apps/cluster_light_keeper/poc-request') : require('./poc-request');
 
 // These functions are embedded in green_light.js and run as Cluster Functions,
 // never as the privileged background check. The receipt is diagnostic only.
-function greenReceipt(token, result) {
+function greenReceipt(token, result, route) {
     try {
-        const entry = {token, result, at:Math.floor(Date.now()/1000)};
+        const entry = {token, result, route, at:Math.floor(Date.now()/1000)};
         require('fs').writeFileSync(__dirname + '/../../data/the7-green.json', JSON.stringify(entry), {mode:0o600});
     } catch (_) { /* playback must not depend on diagnostic storage */ }
 }
@@ -36,6 +38,11 @@ async function automaticPoc(host, token) {
         for (let i=0; i<10 && low === undefined && active(); ++i)
             await new Promise(resolve => setTimeout(resolve, 90));
         if (!low || !active()) return greenReceipt(token, 'blocked');
+        // Use the same player, app identity and PLAYING confirmation as Test gong.
+        // Once the helper has received any request never try a second player.
+        const playback = await requestPoc(start, () => low && active());
+        if (playback !== 'offline') return greenReceipt(token, playback, 'preview-poc');
+        if (!active() || !low) return greenReceipt(token, 'blocked');
         if (!host.gong) host.gong = await host.signals.proxy(GONG, '1');
         const proxy = host.gong;
         if (!proxy || (proxy.isAvailable && !proxy.isAvailable())) return greenReceipt(token, 'unavailable');
@@ -44,9 +51,9 @@ async function automaticPoc(host, token) {
         sent = true;
         await host.signals.call(proxy, 'requestGong', pocRequest(host.gongHandle), 1150);
         // This app may call requestGong but cannot subscribe to PLAYING.
-        greenReceipt(token, 'requested');
+        greenReceipt(token, 'requested', 'direct-poc');
     } catch (_) {
-        greenReceipt(token, sent ? 'unconfirmed' : 'unavailable');
+        greenReceipt(token, sent ? 'unconfirmed' : 'unavailable', 'direct-poc');
     } finally {
         if (speedWatch && speedWatch.shutdown) await speedWatch.shutdown();
     }
@@ -90,9 +97,13 @@ function legacyBody(prefix, condition, guard) {
 const timer = 'const session = this.timer; if (!session) return; ';
 const oldBodies = [legacyBody('', ''), legacyBody(timer, 'this.timer === session && '),
     legacyBody(timer, 'this.timer === session && this.gong && this.signals.call && this._slow() && ', 'if (!this.timer) return;')];
+const start = '    async start() {';
+const hooked = start + '\n        listenGreen(this, THE7_GREEN, ' + JSON.stringify(restart.request) +
+    ', ' + JSON.stringify(restart.reply) + ');';
 const direct = 'automaticPoc(this, THE7_GREEN)';
 function runtime(token) {
-    return ["const THE7_GREEN = '" + token + "';", pocRequest, greenReceipt, automaticPoc,
+    return ["const THE7_GREEN = '" + token + "';", pocRequest, requestPoc, greenReceipt, automaticPoc,
+        restart.slot, restart.idleStore, restart.listenGreen,
         "greenReceipt(THE7_GREEN, 'loaded');"].join('\n').replace(/\r\n/g, '\n');
 }
 function build(version, text, token) {
@@ -101,16 +112,24 @@ function build(version, text, token) {
     const tagged = /^const THE7_GREEN = '([a-f0-9]{24})';$/m.exec(text);
     let original = text;
     if (tagged) {
-        token = tagged[1];
-        original = text.replace(runtime(token), declarations[n]).replace(direct, stockBody);
+        // 0.8.23–0.9.1: only accept the exact shipped direct-player block.
+        // Replace its per-install nonce for hashing and issue a new one on upgrade.
+        const previous = text.slice(tagged.index, tagged.index + 2432);
+        const digest = crypto.createHash('sha256').update(previous.replace(tagged[1], '0'.repeat(24))).digest('hex');
+        if (digest === 'c968782d7ab8b4e918e12d6e1245f357793929d760dc6adc3c916f5699f42631') {
+            original = text.replace(previous, declarations[n]).replace(direct, stockBody);
+        } else {
+            token = tagged[1];
+            original = text.replace(runtime(token), declarations[n]).replace(direct, stockBody).replace(hooked, start);
+        }
     } else {
         for (const def of [sample, sample.replace("'SAMPLE_GONG'", "'POC'")])
             original = original.replace(def, declarations[n]);
         for (const body of oldBodies) original = original.replace(body, stockBody);
     }
     if (crypto.createHash('sha256').update(original).digest('hex') !== hashes[n]) return null;
-    const next = original.replace(declarations[n], () => runtime(token)).replace(stockBody, direct);
-    if (tagged && next !== text) return null;
+    const next = original.replace(declarations[n], () => runtime(token)).replace(stockBody, direct).replace(start, hooked);
+    if (!next.includes(hooked) || !next.includes(direct)) return null;
     return {original, next, token};
 }
 

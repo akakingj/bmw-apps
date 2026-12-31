@@ -66,6 +66,39 @@ for(const view of ['map','wheels','dampers']){
     assert.strictEqual(screenshot.brakes.length,2,view);
 }
 
+// Exercise the real renderer, including both camera views and the four
+// steering glyphs. At road speed every repeating detail is below display
+// resolution: a phase change must not strobe or appear to spin backwards.
+function frame(speed,dt,fullPage=false){
+    const m=state(),snapshot={...vehicle,speed:Array(4).fill({speed}),result:{reason:'Sampling',value:null}};
+    m.update(snapshot,0);m.update(snapshot,dt);
+    const render=()=>record(cv=>{
+        if(fullPage)require('../apps/cluster_light_keeper/wheel-page').render(
+            cv,g12.tour,0,()=>{},()=>{},snapshot,m.angle,m);
+        else g12.vehicle(cv,'map',m);
+    });
+    const first=render(),turn=m.turns[0],dirty=m.update(snapshot,2*dt),last=render();
+    assert.notStrictEqual(turn,m.turns[0],'phase remains accurate through a blurred interval');
+    assert.deepStrictEqual(first.brakes,last.brakes);
+    return {first,last,dirty};
+}
+for(const full of [false,true]){
+    const slow=frame(2,34,full),fast=frame(85,34,full);
+    assert.notDeepStrictEqual(slow.first.words,slow.last.words,'walking pace shows individual spokes');
+    assert.deepStrictEqual(fast.first.words,fast.last.words,'no shutter alias at speed');
+    assert(!fast.dirty && slow.dirty,'fully blurred phase alone needs no redraw');
+}
+const fallback=frame(9,256);
+assert.deepStrictEqual(fallback.first.words,fallback.last.words,'software cadence also filters unresolved spokes');
+const stop=state(),parked={speed:Array(4).fill({speed:0})},straight={speed:vehicle.speed};
+stop.update(straight,0);stop.update(straight,33);
+stop.update(parked,66);stop.update(parked,198);
+const rest=rim(stop),phase=stop.turns.slice();
+assert.strictEqual(rest.brakes.length,2,'stopping does not swap back to the original photograph');
+stop.update(straight,236);
+assert.deepStrictEqual(stop.turns,phase,'resume from parked phase');
+assert.deepStrictEqual(rim(stop).brakes,rest.brakes);
+
 async function passive(){
     let now=0,dirties=0,stops=0;
     const handlers={},links=[];

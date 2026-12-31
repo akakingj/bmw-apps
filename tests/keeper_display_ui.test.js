@@ -15,7 +15,7 @@ const defaults = {enabled: false, feather: 40, speed: 'standard', x: 0, y: 0, he
 function screen(own, saved, savedLevel) {
     const shown = {};
     let tick, time = 5000, frame;
-    const buttons = {}, texts = [], writes = [], levels = [], enabled = {}, tests = [];
+    const buttons = {}, texts = [], writes = [], levels = [], enabled = {}, tests = [], restarts = [];
     const status = {phase: 'watching', pinned: true, version: '0.9.163', restored: 2,
         gong: 'ready', mini: true, clips: { 6:'verified' }, display: {phase: 'off', config: defaults}};
     const ctx = {
@@ -52,6 +52,11 @@ function screen(own, saved, savedLevel) {
         fs: {statSync: () => ({size: 250}), readFileSync: () => JSON.stringify(status)},
         './kit/mgu': {run: app => app.start(ctx)},
         './interface': require(app + 'interface'),
+        './green-restart': {restart(_, read, active) {
+            assert.strictEqual(read().version, status.version);
+            restarts.push(active);
+            return Promise.resolve('Green light restarted in Cluster Functions.');
+        }},
         './mini-preview': {preview(ctx, cancelled) {
             assert.strictEqual(arguments.length, 2);
             tests.push({cancelled});
@@ -61,7 +66,7 @@ function screen(own, saved, savedLevel) {
     vm.runInNewContext(source, {require: name => imports[name], Date: {now: () => time}});
     tick();
     return {
-        status, ctx, writes, levels, enabled, tests, shown,
+        status, ctx, writes, levels, enabled, tests, shown, restarts,
         get frame() { return frame; },
         shows: str => texts.some(line => line.includes(str)),
         refresh() { time += 1100; tick(); },
@@ -149,13 +154,16 @@ assert(ui.shows('Profile protected') && ui.shows('BMW gong') && ui.shows('Green 
 ui.preview('keeper-status');
 ui.status.greenEvent={result:'pending'};
 ui.refresh();
-assert(ui.shows('Restart Cluster Functions') && !ui.shows('BMW gong ready'));
+assert(ui.shows('Let iDrive sleep') && !ui.shows('BMW gong ready'));
 ui.status.greenEvent={result:'loaded'};
 ui.refresh();
-assert(ui.shows('POC loaded') && !ui.shows('Restart'));
+assert(ui.shows('POC loaded') && ui.shows('Restart green light'));
 ui.status.greenEvent={result:'requested'};
 ui.refresh();
 assert(ui.shows('POC requested') && !ui.shows('playback confirmed'));
+ui.status.greenEvent={result:'playing'};
+ui.refresh();
+assert(ui.shows('BMW confirmed POC'));
 ui.status.alertsOff=true;
 ui.refresh();
 assert(ui.shows('enable Green') && !ui.shows('BMW gong ready'));
@@ -164,6 +172,13 @@ ui.refresh();
 assert(ui.shows('Test gong') && !ui.shows('Park'));
 assert(!declared.includes('BTN_GONG') && !ui.shows('dB'));
 assert(!ui.frame.targets.some(t => t.key.startsWith('GONG:')));
+const recovery = screen(true);
+recovery.press('HOME:layout');
+recovery.press('CL:2');
+recovery.press('RESTART_GREEN');
+assert(recovery.restarts.length===1 && recovery.restarts[0]() && !recovery.enabled.BTN_TEST);
+recovery.press('CL:0');
+assert(!recovery.restarts[0]());
 ui.press('CL:0');
 ui.press('enabled:false');
 assert.strictEqual(ui.writes.length, 0, 'opening settings does not enable display changes');
@@ -247,7 +262,10 @@ assert(!native.shown.BTN_TEST && !native.shown.BTN_NIGHT);
 native.press('BTN_NEXT');
 native.press('BTN_CHANGE');
 native.press('BTN_VIEW');
-assert(native.shown.BTN_TEST && !native.shown.BTN_CHECK);
+assert(native.shown.BTN_TEST && !native.shown.BTN_CHECK && native.shown.BTN_CHANGE);
+native.press('BTN_CHANGE');
+native.press('BTN_CHANGE');
+assert.strictEqual(native.restarts.length,1);
 native.press('BTN_VIEW');
 assert(!native.shown.BTN_TEST && native.shown.BTN_CHANGE);
 native.press('BTN_NEXT');

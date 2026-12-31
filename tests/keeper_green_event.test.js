@@ -1,8 +1,10 @@
 'use strict';
 
 // Replay the real Cluster Functions camera and BMW foresight subscriptions.
-// Only the signal transport, wall clock, timers and optional marker are fake.
+// The helper socket and BMW services are simulated, but both the embedded
+// client and the automatic/manual THE 7 preview player are real.
 const assert = require('assert');
+const {EventEmitter} = require('events');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -10,6 +12,7 @@ const patch = require('../components/cluster-light-keeper-helper/files/green-pat
 const {preview} = require('../apps/cluster_light_keeper/mini-preview');
 const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle2';
+const TOKEN = '0123456789abcdef01234567';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 // Each process owns its own handle sequence. Compare everything but its counter.
@@ -75,13 +78,73 @@ function clock() {
     };
 }
 
+// Mirror mini-server's TRY then OK/SKIP handshake without opening any socket.
+// Only the helper's own speed observation can authorize its player.
+function fakeHelper(env, mode, calls, blocked) {
+    const state = {connections:0, writes:[], speeds:0, closed:0, jobs:[]};
+    async function receive(socket) {
+        let gong, started = false, accepted = false;
+        const reply = word => socket.emit('data', Buffer.from(word+'\n'));
+        const signals = {
+            async watch(name, instance, hooks) {
+                if (instance !== '1') blocked.push(instance);
+                if (name === VEHICLE) {
+                    ++state.speeds;
+                    hooks.statusCarSpeed2({speedVehicleCentreOfGravity:mode === 'tooFast' ? 641 : 0});
+                    return {shutdown:async()=>++state.closed};
+                }
+                if (name !== GONG) blocked.push(name);
+                gong = hooks;
+                return {proxy:{name, instance, isAvailable:()=>true}};
+            },
+            async call(...args) {
+                calls.push(request(...args));
+                const {identifier,handle} = args[2];
+                gong.gongStatusChangeAndConfirmation({
+                    identifier, gongHandle:mode === 'foreign' ? (handle+1)&255 : handle,
+                    gongStatus:mode === 'declined' ? 'INTERRUPTED' : 'PLAYING'
+                });
+            }
+        };
+        const sleep = ms => new Promise(resolve => env.setTimeout(resolve, ms));
+        const result = await preview({signals}, ()=>false, undefined, sleep, {
+            automatic:true,
+            beforeRequest() { started = true; reply('TRY'); },
+            accepted() { accepted = started; }
+        });
+        if (mode === 'lost') return socket.emit('close');
+        if (mode === 'silent') return;
+        if (!started) reply('TRY');
+        reply(accepted && result === 'BMW reported POC playback.' ? 'OK' : 'SKIP');
+    }
+    state.createConnection = address => {
+        if (address !== '/run/mgu-cluster-light-keeper-mini/clip.sock') blocked.push(address);
+        ++state.connections;
+        const socket = new EventEmitter();
+        socket.destroy = () => {};
+        socket.write = line => {
+            state.writes.push(line);
+            if (mode === 'dropped') return socket.emit('close'); // no TRY; delivery still possible
+            state.jobs.push(receive(socket));
+        };
+        env.setTimeout(()=>mode === 'offline' ? socket.emit('error', Error('Unavailable')) : socket.emit('connect'), 5);
+        return socket;
+    };
+    return state;
+}
+
 async function replay(source, route, o, expected) {
     const {env, advance} = clock();
-    const calls = [], blocked = [], shown = [];
+    const calls = [], blocked = [], shown = [], receipts = [];
+    const helper = fakeHelper(env, o.helper, calls, blocked);
     const mod = {exports:{}};
-    vm.runInNewContext(source, {...env, module:mod, process:{pid:12345}, require(name) {
+    vm.runInNewContext(source, {...env, module:mod, __dirname:'/source/javascript', process:{pid:12345}, require(name) {
         if (name === 'events') return require('events');
-        if (name === 'fs') return {writeFileSync() {}};
+        if (name === 'net') return helper;
+        if (name === 'fs') return {watchFile() {}, writeFileSync(file, value) {
+            if (!file.endsWith('/data/the7-green.json')) blocked.push(file);
+            receipts.push(JSON.parse(value));
+        }};
         blocked.push(name);
         throw Error('Unexpected dependency: ' + name);
     }}, {filename:'green_light.js'});
@@ -146,11 +209,28 @@ async function replay(source, route, o, expected) {
     if (o.depart) speed = 25;
     if (o.duplicate) await transition();
     await advance(6000); // settle late signals, timeouts and any accidental retries
+    await Promise.all(helper.jobs);
     light.stop();
     const label = route + ' ' + JSON.stringify(o);
     assert.deepStrictEqual(blocked, [], label);
     assert.deepStrictEqual(calls, expected, label);
     assert.strictEqual(closed, watches, 'leaked speed watch: ' + label);
+    assert.strictEqual(receipts[0].result, 'loaded', label);
+    assert(receipts.every(r=>r.token===TOKEN), label);
+    const sent = expected.length > 0 || o.helper === 'tooFast' || o.helper === 'dropped';
+    const direct = o.helper === 'offline';
+    assert.strictEqual(helper.connections, sent ? 1 : 0, label);
+    assert.strictEqual(helper.writes.length, sent && !direct ? 1 : 0, label);
+    assert.strictEqual(helper.speeds, o.helper === 'dropped' ? 0 : helper.writes.length, label);
+    assert.strictEqual(helper.closed, helper.speeds, 'leaked helper speed watch: ' + label);
+    if (sent) {
+        if (!direct) assert.match(helper.writes[0], /^\d{13}\n$/, label);
+        assert.strictEqual(receipts.length, 2, label);
+        assert.strictEqual(receipts[1].route, direct ? 'direct-poc' : 'preview-poc', label);
+        const result = direct ? (o.reject || o.timeout ? 'unconfirmed' : 'requested') :
+            (o.helper ? 'unconfirmed' : 'playing');
+        assert.strictEqual(receipts[1].result, result, label);
+    }
     if (expected.length) assert.deepStrictEqual(shown, ['green'], 'GO/quiet time: ' + label);
 }
 
@@ -158,12 +238,15 @@ async function run(folder, expected) {
     const pkg = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
     assert.strictEqual(pkg.name, 'robertn_waze_cluster');
     const original = fs.readFileSync(path.join(folder, 'javascript', 'green_light.js'), 'utf8');
-    const built = patch.build(pkg.version, original, '0123456789abcdef01234567');
+    const built = patch.build(pkg.version, original, TOKEN);
     assert(built && built.original === original, 'No verified green-light patch for ' + pkg.version);
     for (const route of ['camera','foresight']) {
         for (const o of [{duplicate:true}, {raw:640, speed:10}, {missing:true}, {delay:80},
-            {reject:true}, {timeout:true}]) await replay(built.next, route, o, expected);
-        for (const o of [{greenOnly:true}, {stopped:true}, {speed:null}, {speed:-1}, {speed:11},
+            {helper:'lost'}, {helper:'silent'}, {helper:'declined'}, {helper:'foreign'},
+            {helper:'offline'}, {helper:'offline', missing:true}, {helper:'offline', reject:true},
+            {helper:'offline', timeout:true}]) await replay(built.next, route, o, expected);
+        for (const o of [{helper:'tooFast'}, {helper:'dropped'}, {greenOnly:true}, {stopped:true},
+            {speed:null}, {speed:-1}, {speed:11},
             {noSample:true}, {raw:-1}, {raw:641}, {raw:'0'}, {delay:4500},
             {delay:600, restart:true}, {delay:600, depart:true}]) await replay(built.next, route, o, []);
     }
@@ -175,7 +258,7 @@ async function run(folder, expected) {
     const dirs = process.argv.slice(2);
     if (!dirs.length) {
         for (const v of ['0.17.2','0.18.0','0.18.1','0.18.2','0.18.3','0.18.4']) {
-            const folder = ['../work', '../work/the7-audit-0817-0180']
+            const folder = ['../work', '../work/the7-audit-0817-0180', '../work/green-0823']
                 .map(base => path.resolve(__dirname, base, 'robertn_waze_cluster@'+v))
                 .find(dir => fs.existsSync(path.join(dir, 'javascript', 'green_light.js')));
             if (folder) dirs.push(folder);

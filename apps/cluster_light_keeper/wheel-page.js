@@ -12,7 +12,7 @@ const band=r=>r.range.map(n=>signed(n,1)+'%').join(' to ');
 
 // Positive steering is to the left (screen Y grows downward). Both
 // tyres on an axle show the same reading; no invented Ackermann split.
-function tyre(cv,x,y,a,turn){
+function tyre(cv,x,y,a,turn,travel){
     if(!Number.isFinite(a)){
         cv.circle(x,y,28,'#363e48');
         cv.text('?',x,y+11,34,T.dim,MID);return;
@@ -22,15 +22,18 @@ function tyre(cv,x,y,a,turn){
     const line=(u,v,U,V,w,col)=>cv.line(x+u*c+v*s,y-u*s+v*c,x+U*c+V*s,y-U*s+V*c,w,col);
     for(let i=-78;i<78;i+=10)cv.line(x,y+i,x,y+i+5,2,'#69869e');
     const outline=[point(-22,-54),point(22,-54),point(22,54),point(-22,54)];
-    cv.quad(outline,'#435a6c');
+    // Resolve the moving tread at the same shutter speed as the car.
+    // The steering outline and fixed arrow must always remain sharp.
+    const gain=motion.exposure(travel||0,10);
+    cv.quad(outline,[56+11*gain,79+11*gain,97+11*gain,255]);
     cv.polyline(outline.concat([outline[0]]),2,'#9bb6c7');
     for(let i=-8;i<=8;i+=8)line(i,-52,i,52,3,'#152736');
     // The top tread travels towards the nose. Keep its texture phase
     // independent of the arrow, which represents steering only.
     const shift=((turn||0)%1+1)%1;
-    for(let j=0;j<10;j++){
+    for(let j=0;gain && j<10;j++){
         const i=(j*10+100-shift*100)%100-47;
-        const ink=j===2?T.orange:'#152736';
+        const ink=j===2?[133,214,255,gain*255]:[21,39,54,gain*255];
         line(-20,i-3,-9,i+1,3,ink);line(20,i-3,9,i+1,3,ink);
     }
     line(-20,-53,20,-53,5,T.orange);
@@ -53,7 +56,8 @@ function wheelView(cv,s,angle,model){
         const x=i%2?1156:0,y=i<2?70:259,n=i%2?x+130:x+34;
         if(i>1)UI.rule(cv,x+15,y,414);
         const speeds=s.displaySpeed || s.speed,speed=speeds && speeds[i],p=s.bar && s.bar[i],temp=s.temp && s.temp[i];
-        tyre(cv,x+(i%2?65:379),y+98,angle[i<2?'front':'rear'],model && model.turns[i]);
+        tyre(cv,x+(i%2?65:379),y+98,angle[i<2?'front':'rear'],
+            model && model.turns[i],model && model.travel && model.travel[i]);
         cv.text(name,n,y+43,31,T.dim);
         const number=fmt(speed && speed.speed,2,'');
         cv.text(number,n,y+111,60,s.held && s.held[i]?T.amber:T.text);
